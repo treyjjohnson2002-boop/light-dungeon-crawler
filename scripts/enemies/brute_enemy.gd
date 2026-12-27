@@ -7,7 +7,7 @@ enum State { CHASE, WINDUP, SLAM, RECOVER }
 @export var slam_trigger_range: float = 3.2
 @export var slam_radius: float = 3.2
 @export var slam_damage: int = 24
-@export var slam_knockback: float = 16.0
+@export var slam_knockback: float = 9.5
 @export var windup_duration: float = 0.85
 @export var slam_active_duration: float = 0.16
 @export var recover_duration: float = 0.95

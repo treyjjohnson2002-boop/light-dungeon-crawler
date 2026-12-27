@@ -96,7 +96,7 @@ func _fire_bolt(aim_dir: Vector3) -> void:
 		"color": Color(0.95, 0.22, 0.48, 1.0),
 		"speed": bolt_speed,
 		"lifetime": 2.4,
-		"knockback": 7.0,
+		"knockback": 4.2,
 		"scale_mult": 1.25,
 	}
 	bolt.setup(aim_dir, "enemy", 0, bolt_damage, spell_cfg)

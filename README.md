@@ -19,6 +19,7 @@ A lightweight, modular 3D dungeon crawler designed for solo play first and clean
 | Drink Health Potion | `H` |
 | Toggle Inventory & Gear | `I` or `Tab` |
 | Open Boss Reward Chest | `E` (or walk up to chest) |
+| Pause Game | `Esc` or `P` |
 | Pick Level-Up Upgrade | Click or `1` / `2` / `3` |
 | Restart Run | `R` |
 

@@ -2,10 +2,10 @@ class_name FollowCamera
 extends Camera3D
 ## Smooth isometric-style follow camera that tracks the midpoint of all active players.
 
-@export var camera_offset: Vector3 = Vector3(0.0, 13.0, 10.5)
-@export var follow_speed: float = 7.0
+@export var camera_offset: Vector3 = Vector3(0.0, 9.6, 7.8)
+@export var follow_speed: float = 7.5
 @export var coop_zoom_factor: float = 0.45
-@export var max_extra_zoom: float = 8.0
+@export var max_extra_zoom: float = 7.5
 
 var _shake_intensity: float = 0.0
 var _shake_time_left: float = 0.0

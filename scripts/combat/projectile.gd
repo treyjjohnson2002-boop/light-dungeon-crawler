@@ -6,7 +6,7 @@ extends Area3D
 @export var speed: float = 18.0
 @export var lifetime: float = 1.8
 @export var damage: int = 18
-@export var knockback_force: float = 5.5
+@export var knockback_force: float = 3.2
 
 @onready var visual: MeshInstance3D = $Visual
 @onready var glow_light: OmniLight3D = $OmniLight3D

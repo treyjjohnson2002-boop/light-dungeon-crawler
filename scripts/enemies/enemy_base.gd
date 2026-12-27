@@ -8,7 +8,7 @@ signal enemy_died(enemy: EnemyBase)
 @export var enemy_name: String = "Enemy"
 @export var move_speed: float = 4.2
 @export var xp_reward: int = 35
-@export var knockback_friction: float = 26.0
+@export var knockback_friction: float = 34.0
 @export var knockback_resistance: float = 1.0
 @export var turn_speed: float = 10.0
 @export var gravity: float = 24.0

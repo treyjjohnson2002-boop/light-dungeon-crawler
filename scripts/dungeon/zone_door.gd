@@ -30,8 +30,8 @@ func _ready() -> void:
 
 func _build_doorway() -> void:
 	var frame_mat: StandardMaterial3D = StandardMaterial3D.new()
-	frame_mat.albedo_color = Color(0.24, 0.22, 0.28, 1.0)
-	frame_mat.roughness = 0.85
+	frame_mat.albedo_color = Color(0.34, 0.31, 0.39, 1.0)
+	DungeonTextures.apply_wall_texture(frame_mat, 0.55)
 
 	# Left & right stone archway columns + top lintel
 	var col_mesh: BoxMesh = BoxMesh.new()
@@ -67,9 +67,9 @@ func _build_doorway() -> void:
 	var gate_mesh_res: BoxMesh = BoxMesh.new()
 	gate_mesh_res.size = Vector3(door_width, door_height, 0.75)
 	var gate_mat: StandardMaterial3D = StandardMaterial3D.new()
-	gate_mat.albedo_color = Color(0.2, 0.17, 0.22, 1.0)
-	gate_mat.metallic = 0.45
-	gate_mat.roughness = 0.6
+	gate_mat.albedo_color = Color(0.28, 0.25, 0.32, 1.0)
+	gate_mat.metallic = 0.35
+	DungeonTextures.apply_wall_texture(gate_mat, 0.62)
 	gate_mesh_res.material = gate_mat
 
 	var gate_visual: MeshInstance3D = MeshInstance3D.new()

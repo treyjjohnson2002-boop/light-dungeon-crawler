@@ -136,7 +136,7 @@ func _physics_process(delta: float) -> void:
 	if _knockback_velocity.length_squared() > 0.01:
 		velocity.x += _knockback_velocity.x
 		velocity.z += _knockback_velocity.z
-		_knockback_velocity = _knockback_velocity.move_toward(Vector3.ZERO, 30.0 * delta)
+		_knockback_velocity = _knockback_velocity.move_toward(Vector3.ZERO, 38.0 * delta)
 
 	_update_facing(delta)
 	_apply_gravity(delta)
@@ -368,7 +368,7 @@ func _perform_melee() -> void:
 
 	var base_dmg: int = get_effective_melee_damage()
 	var step_damage: int = base_dmg
-	var step_knockback: float = 9.5
+	var step_knockback: float = 5.5
 	var slash_color: Color = Color(1.0, 0.9, 0.45, 0.55)
 	var slash_scale: Vector3 = Vector3(1.0, 1.0, 1.0)
 
@@ -378,7 +378,7 @@ func _perform_melee() -> void:
 		_melee_hitbox_end = 0.23
 		_melee_cooldown_timer = 0.40
 		step_damage = base_dmg
-		step_knockback = 9.5
+		step_knockback = 5.5
 		slash_color = Color(1.0, 0.92, 0.5, 0.55)
 	elif _combo_step == 2:
 		_melee_duration = 0.30
@@ -386,7 +386,7 @@ func _perform_melee() -> void:
 		_melee_hitbox_end = 0.25
 		_melee_cooldown_timer = 0.42
 		step_damage = int(round(base_dmg * 1.2))
-		step_knockback = 11.0
+		step_knockback = 6.5
 		slash_color = Color(1.0, 0.72, 0.32, 0.62)
 		slash_scale = Vector3(1.12, 1.0, 1.1)
 	else:
@@ -396,7 +396,7 @@ func _perform_melee() -> void:
 		_melee_hitbox_end = 0.38
 		_melee_cooldown_timer = 0.62
 		step_damage = int(round(base_dmg * 1.75))
-		step_knockback = 16.0
+		step_knockback = 9.5
 		slash_color = Color(1.0, 0.48, 0.2, 0.72)
 		slash_scale = Vector3(1.45, 1.3, 1.3)
 
@@ -409,7 +409,7 @@ func _perform_melee() -> void:
 		_slash_material.emission = Color(slash_color.r, slash_color.g, slash_color.b, 1.0)
 
 	# Small forward step into the swing
-	_knockback_velocity += _facing_dir * (4.5 if _combo_step == 3 else 2.2)
+	_knockback_velocity += _facing_dir * (3.2 if _combo_step == 3 else 1.6)
 
 
 func _update_melee_animation(delta: float) -> void:

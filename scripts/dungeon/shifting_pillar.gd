@@ -44,8 +44,8 @@ func _build_nodes() -> void:
 	var box_mesh: BoxMesh = BoxMesh.new()
 	box_mesh.size = pillar_size
 	var stone_mat: StandardMaterial3D = StandardMaterial3D.new()
-	stone_mat.albedo_color = _stone_color
-	stone_mat.roughness = 0.86
+	stone_mat.albedo_color = _stone_color.lightened(0.18)
+	DungeonTextures.apply_wall_texture(stone_mat, 0.52)
 	box_mesh.material = stone_mat
 
 	_mesh = MeshInstance3D.new()

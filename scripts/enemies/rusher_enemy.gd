@@ -6,7 +6,7 @@ enum State { CHASE, WINDUP, LUNGE, RECOVER }
 
 @export var attack_range: float = 2.6
 @export var attack_damage: int = 14
-@export var attack_knockback: float = 10.5
+@export var attack_knockback: float = 6.2
 @export var windup_duration: float = 0.42
 @export var lunge_duration: float = 0.22
 @export var lunge_speed: float = 11.5

@@ -47,12 +47,12 @@ var _core_mat: StandardMaterial3D
 
 func _on_enemy_ready() -> void:
 	cleave_hitbox.damage = cleave_damage
-	cleave_hitbox.knockback_force = 15.0
+	cleave_hitbox.knockback_force = 9.0
 	cleave_hitbox.team = "enemy"
 	cleave_hitbox.owner_id = 0
 
 	slam_hitbox.damage = slam_damage
-	slam_hitbox.knockback_force = 18.0
+	slam_hitbox.knockback_force = 11.0
 	slam_hitbox.team = "enemy"
 	slam_hitbox.owner_id = 0
 
@@ -316,7 +316,7 @@ func _spawn_orb(shot_dir: Vector3, spd: float, col: Color) -> void:
 		"color": col,
 		"speed": spd,
 		"lifetime": 2.8,
-		"knockback": 9.0,
+		"knockback": 5.2,
 		"scale_mult": 1.45,
 	}
 	bolt.setup(shot_dir, "enemy", 0, orb_damage, cfg)

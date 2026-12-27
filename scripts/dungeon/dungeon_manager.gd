@@ -73,6 +73,7 @@ func _cache_arena_visuals() -> void:
 	var floor_mesh = _arena.get_node_or_null("Floor/MeshInstance3D")
 	if floor_mesh is MeshInstance3D and floor_mesh.mesh and floor_mesh.mesh.surface_get_material(0) is StandardMaterial3D:
 		_floor_mat = (floor_mesh.mesh.surface_get_material(0) as StandardMaterial3D).duplicate()
+		DungeonTextures.apply_floor_texture(_floor_mat)
 		floor_mesh.set_surface_override_material(0, _floor_mat)
 
 	var wall_names: Array = ["WallNorthLeft", "WallNorthRight", "WallSouth", "WallWest", "WallEast"]
@@ -81,6 +82,7 @@ func _cache_arena_visuals() -> void:
 		if wall_mesh is MeshInstance3D and wall_mesh.mesh and wall_mesh.mesh.surface_get_material(0) is StandardMaterial3D:
 			if _wall_mat == null:
 				_wall_mat = (wall_mesh.mesh.surface_get_material(0) as StandardMaterial3D).duplicate()
+				DungeonTextures.apply_wall_texture(_wall_mat, 0.48)
 			wall_mesh.set_surface_override_material(0, _wall_mat)
 
 	for child in _arena.get_children():
@@ -242,9 +244,9 @@ func _start_zone(zone_idx: int, instant_terrain: bool = false) -> void:
 
 func _apply_zone_palette(zone: Dictionary) -> void:
 	if _floor_mat:
-		_floor_mat.albedo_color = zone["floor_color"]
+		_floor_mat.albedo_color = (zone["floor_color"] as Color).lightened(0.18)
 	if _wall_mat:
-		_wall_mat.albedo_color = zone["wall_color"]
+		_wall_mat.albedo_color = (zone["wall_color"] as Color).lightened(0.18)
 	for torch in _torches:
 		if is_instance_valid(torch) and torch is OmniLight3D:
 			torch.light_color = zone["torch_color"]

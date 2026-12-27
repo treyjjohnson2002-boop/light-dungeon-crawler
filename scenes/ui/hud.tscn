@@ -127,7 +127,7 @@ anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
 offset_left = -290.0
-offset_bottom = 240.0
+offset_bottom = 260.0
 grow_horizontal = 0
 theme_override_constants/margin_top = 16
 theme_override_constants/margin_right = 16
@@ -147,6 +147,7 @@ Space / Shift — Dash (i-frames)
 H — Drink Health Potion
 I / Tab — Inventory & Gear
 E — Open Reward Chest
+Esc / P — Pause Game
 R — Restart Run"
 
 [node name="EventMargin" type="MarginContainer" parent="."]
@@ -274,6 +275,52 @@ theme_override_constants/separation = 6
 custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 text = "Close Inventory (I / Tab)"
+
+[node name="PauseOverlay" type="CenterContainer" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="PausePanel" type="PanelContainer" parent="PauseOverlay"]
+custom_minimum_size = Vector2(360, 260)
+layout_mode = 2
+
+[node name="PauseVBox" type="VBoxContainer" parent="PauseOverlay/PausePanel"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="PauseTitle" type="Label" parent="PauseOverlay/PausePanel/PauseVBox"]
+layout_mode = 2
+text = "GAME PAUSED"
+horizontal_alignment = 1
+
+[node name="PauseStatusLabel" type="Label" parent="PauseOverlay/PausePanel/PauseVBox"]
+layout_mode = 2
+text = "Zone 1 — Lv 1  |  Gold: 0g"
+horizontal_alignment = 1
+
+[node name="ResumeButton" type="Button" parent="PauseOverlay/PausePanel/PauseVBox"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Resume (Esc / P)"
+
+[node name="PauseInventoryButton" type="Button" parent="PauseOverlay/PausePanel/PauseVBox"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "Open Inventory (I)"
+
+[node name="PauseRestartButton" type="Button" parent="PauseOverlay/PausePanel/PauseVBox"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "Restart Run (R)"
+
+[node name="QuitButton" type="Button" parent="PauseOverlay/PausePanel/PauseVBox"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "Quit Game"
 
 [node name="GameOverOverlay" type="CenterContainer" parent="."]
 visible = false

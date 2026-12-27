@@ -36,6 +36,13 @@ extends CanvasLayer
 @onready var bag_list: VBoxContainer = $InventoryOverlay/InventoryPanel/InventoryVBox/BagScroll/BagList
 @onready var close_inv_button: Button = $InventoryOverlay/InventoryPanel/InventoryVBox/CloseInvButton
 
+@onready var pause_overlay: CenterContainer = $PauseOverlay
+@onready var pause_status_label: Label = $PauseOverlay/PausePanel/PauseVBox/PauseStatusLabel
+@onready var resume_button: Button = $PauseOverlay/PausePanel/PauseVBox/ResumeButton
+@onready var pause_inventory_button: Button = $PauseOverlay/PausePanel/PauseVBox/PauseInventoryButton
+@onready var pause_restart_button: Button = $PauseOverlay/PausePanel/PauseVBox/PauseRestartButton
+@onready var quit_button: Button = $PauseOverlay/PausePanel/PauseVBox/QuitButton
+
 @onready var game_over_overlay: CenterContainer = $GameOverOverlay
 @onready var restart_button: Button = $GameOverOverlay/GameOverPanel/GameOverVBox/RestartButton
 
@@ -50,6 +57,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	level_up_overlay.visible = false
 	inventory_overlay.visible = false
+	pause_overlay.visible = false
 	game_over_overlay.visible = false
 	boss_panel.visible = false
 	banner_container.visible = false
@@ -59,6 +67,10 @@ func _ready() -> void:
 	choice_btn_2.pressed.connect(func() -> void: _select_choice(1))
 	choice_btn_3.pressed.connect(func() -> void: _select_choice(2))
 	close_inv_button.pressed.connect(_close_inventory)
+	resume_button.pressed.connect(_close_pause_menu)
+	pause_inventory_button.pressed.connect(_open_inventory_from_pause)
+	pause_restart_button.pressed.connect(_on_restart_pressed)
+	quit_button.pressed.connect(_on_quit_pressed)
 	restart_button.pressed.connect(_on_restart_pressed)
 
 	GameState.player_health_changed.connect(_on_player_health_changed)
@@ -117,17 +129,54 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if game_over_overlay.visible:
+		if event.is_action_pressed("restart_level"):
+			_on_restart_pressed()
+			get_viewport().set_input_as_handled()
+		return
+
+	if pause_overlay.visible and event.is_action_pressed("restart_level"):
+		_on_restart_pressed()
+		get_viewport().set_input_as_handled()
 		return
 
 	if event.is_action_pressed("toggle_inventory"):
 		if inventory_overlay.visible:
 			_close_inventory()
 		else:
+			pause_overlay.visible = false
 			_open_inventory()
 		get_viewport().set_input_as_handled()
-	elif inventory_overlay.visible and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
-		_close_inventory()
+		return
+
+	if event.is_action_pressed("pause_game"):
+		if inventory_overlay.visible:
+			_close_inventory()
+		elif pause_overlay.visible:
+			_close_pause_menu()
+		else:
+			_open_pause_menu()
 		get_viewport().set_input_as_handled()
+
+
+func _open_pause_menu() -> void:
+	var player: Player = _get_local_player()
+	var lvl: int = player.progression.level if (player and player.progression) else 1
+	var gold_amt: int = int(_last_inv_snapshot.get("gold", 0))
+	var z_name: String = GameState.current_zone_name if not GameState.current_zone_name.is_empty() else "Hall of Awakening"
+	pause_status_label.text = "Zone %d: %s  |  Lv %d  |  %dg" % [GameState.current_level_index, z_name, lvl, gold_amt]
+	pause_overlay.visible = true
+	get_tree().paused = true
+
+
+func _close_pause_menu() -> void:
+	pause_overlay.visible = false
+	if not level_up_overlay.visible and not inventory_overlay.visible:
+		get_tree().paused = false
+
+
+func _open_inventory_from_pause() -> void:
+	pause_overlay.visible = false
+	_open_inventory()
 
 
 func _open_inventory() -> void:
@@ -141,7 +190,7 @@ func _open_inventory() -> void:
 
 func _close_inventory() -> void:
 	inventory_overlay.visible = false
-	if not level_up_overlay.visible:
+	if not level_up_overlay.visible and not pause_overlay.visible:
 		get_tree().paused = false
 
 
@@ -279,6 +328,7 @@ func _on_player_leveled_up(peer_id: int, _new_level: int) -> void:
 	if peer_id != _local_peer_id:
 		return
 	inventory_overlay.visible = false
+	pause_overlay.visible = false
 	_open_level_up_menu()
 
 
@@ -287,6 +337,7 @@ func _on_player_died(peer_id: int) -> void:
 		return
 	level_up_overlay.visible = false
 	inventory_overlay.visible = false
+	pause_overlay.visible = false
 	game_over_overlay.visible = true
 
 
@@ -367,6 +418,11 @@ func _select_choice(index: int) -> void:
 func _on_restart_pressed() -> void:
 	get_tree().paused = false
 	get_tree().reload_current_scene()
+
+
+func _on_quit_pressed() -> void:
+	get_tree().paused = false
+	get_tree().quit()
 
 
 func _on_combat_event(message: String) -> void:
