@@ -1,15 +1,23 @@
 class_name Projectile
 extends Area3D
-## Reusable 3D projectile for player bolts and future enemy ranged attacks.
+## Reusable 3D projectile supporting elemental colors and effects
+## (Fire splash, Frost chill, Lightning chain).
 
 @export var speed: float = 18.0
 @export var lifetime: float = 1.8
 @export var damage: int = 18
 @export var knockback_force: float = 5.5
 
+@onready var visual: MeshInstance3D = $Visual
+@onready var glow_light: OmniLight3D = $OmniLight3D
+
 var direction: Vector3 = Vector3.FORWARD
 var team: String = "player"
 var owner_id: int = 1
+var element_id: String = "arcane"
+var splash_radius: float = 0.0
+var slow_duration: float = 0.0
+var chain_radius: float = 0.0
 
 var _age: float = 0.0
 var _consumed: bool = false
@@ -20,13 +28,22 @@ func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 
 
-func setup(spawn_dir: Vector3, proj_team: String, proj_owner_id: int, proj_damage: int = 18) -> void:
+func setup(spawn_dir: Vector3, proj_team: String, proj_owner_id: int, proj_damage: int = 18, spell_info: Dictionary = {}) -> void:
 	direction = Vector3(spawn_dir.x, 0.0, spawn_dir.z).normalized()
 	if direction.length_squared() < 0.001:
 		direction = Vector3.FORWARD
 	team = proj_team
 	owner_id = proj_owner_id
 	damage = proj_damage
+
+	if not spell_info.is_empty():
+		element_id = str(spell_info.get("id", "arcane"))
+		speed = float(spell_info.get("speed", speed))
+		splash_radius = float(spell_info.get("splash_radius", 0.0))
+		slow_duration = float(spell_info.get("slow_duration", 0.0))
+		chain_radius = float(spell_info.get("chain_radius", 0.0))
+		var col: Color = spell_info.get("color", Color(0.35, 0.85, 1.0, 1.0))
+		_apply_element_color(col)
 
 	# Layer 1 (world = 1) + opposing actor layer (players = 2, enemies = 4)
 	if team == "player":
@@ -44,6 +61,22 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 
 
+func _apply_element_color(col: Color) -> void:
+	if visual and visual.mesh and visual.mesh.surface_get_material(0) is StandardMaterial3D:
+		var mat: StandardMaterial3D = (visual.mesh.surface_get_material(0) as StandardMaterial3D).duplicate()
+		mat.albedo_color = col
+		mat.emission_enabled = true
+		mat.emission = col
+		mat.emission_energy_multiplier = 2.6
+		visual.set_surface_override_material(0, mat)
+	if glow_light:
+		glow_light.light_color = col
+	if element_id == "fire":
+		scale = Vector3.ONE * 1.35
+	elif element_id == "lightning":
+		scale = Vector3(0.85, 0.85, 1.7)
+
+
 func _on_area_entered(area: Area3D) -> void:
 	if _consumed:
 		return
@@ -55,6 +88,8 @@ func _on_area_entered(area: Area3D) -> void:
 
 	_consumed = true
 	hurtbox.receive_hit(damage, direction * knockback_force, owner_id)
+	var hit_actor: Node = hurtbox.get_parent()
+	_apply_elemental_effects(hit_actor)
 	queue_free()
 
 
@@ -62,4 +97,53 @@ func _on_body_entered(_body: Node3D) -> void:
 	if _consumed:
 		return
 	_consumed = true
+	if splash_radius > 0.0 and team == "player":
+		_trigger_fire_splash(null)
 	queue_free()
+
+
+func _apply_elemental_effects(primary_target: Node) -> void:
+	if team != "player":
+		return
+	if slow_duration > 0.0 and primary_target and primary_target.has_method("apply_chill"):
+		primary_target.apply_chill(slow_duration)
+	if splash_radius > 0.0:
+		_trigger_fire_splash(primary_target)
+	if chain_radius > 0.0:
+		_trigger_lightning_chain(primary_target)
+
+
+func _trigger_fire_splash(exclude_target: Node) -> void:
+	var splash_dmg: int = maxi(1, int(round(damage * 0.6)))
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if enemy == exclude_target or not (enemy is Node3D):
+			continue
+		var dist: float = global_position.distance_to(enemy.global_position)
+		if dist <= splash_radius:
+			var hb = enemy.get_node_or_null("HurtboxComponent")
+			if hb is HurtboxComponent:
+				var push: Vector3 = (enemy.global_position - global_position).normalized()
+				push.y = 0.0
+				hb.receive_hit(splash_dmg, push * knockback_force, owner_id)
+
+
+func _trigger_lightning_chain(primary_target: Node) -> void:
+	var nearest_enemy: Node3D = null
+	var nearest_dist: float = chain_radius
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if enemy == primary_target or not (enemy is Node3D):
+			continue
+		var health_comp = enemy.get_node_or_null("HealthComponent")
+		if health_comp is HealthComponent and health_comp.is_dead:
+			continue
+		var dist: float = global_position.distance_to(enemy.global_position)
+		if dist <= nearest_dist:
+			nearest_dist = dist
+			nearest_enemy = enemy
+
+	if nearest_enemy != null:
+		var hb = nearest_enemy.get_node_or_null("HurtboxComponent")
+		if hb is HurtboxComponent:
+			var chain_dmg: int = maxi(1, int(round(damage * 0.65)))
+			hb.receive_hit(chain_dmg, Vector3.ZERO, owner_id)
+			GameState.log_event("Lightning chained for %d bonus damage!" % chain_dmg)

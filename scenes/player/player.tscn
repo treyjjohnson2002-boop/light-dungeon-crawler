@@ -1,10 +1,11 @@
-[gd_scene load_steps=17 format=3]
+[gd_scene load_steps=22 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/player/player_input.gd" id="2_input"]
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="3_health"]
 [ext_resource type="Script" path="res://scripts/components/hurtbox_component.gd" id="4_hurtbox"]
 [ext_resource type="Script" path="res://scripts/components/hitbox_component.gd" id="5_hitbox"]
+[ext_resource type="Script" path="res://scripts/components/progression_component.gd" id="6_prog"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.4
@@ -27,6 +28,14 @@ roughness = 0.3
 material = SubResource("StandardMaterial3D_visor")
 size = Vector3(0.42, 0.16, 0.2)
 
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_arm"]
+albedo_color = Color(0.2, 0.38, 0.66, 1)
+roughness = 0.65
+
+[sub_resource type="BoxMesh" id="BoxMesh_arm"]
+material = SubResource("StandardMaterial3D_arm")
+size = Vector3(0.2, 0.2, 0.55)
+
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sword"]
 albedo_color = Color(0.82, 0.86, 0.92, 1)
 metallic = 0.75
@@ -34,7 +43,18 @@ roughness = 0.25
 
 [sub_resource type="BoxMesh" id="BoxMesh_sword"]
 material = SubResource("StandardMaterial3D_sword")
-size = Vector3(0.12, 0.12, 1.15)
+size = Vector3(0.12, 0.12, 1.2)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_orb"]
+albedo_color = Color(0.35, 0.85, 1, 1)
+emission_enabled = true
+emission = Color(0.35, 0.85, 1, 1)
+emission_energy_multiplier = 2.2
+
+[sub_resource type="SphereMesh" id="SphereMesh_orb"]
+material = SubResource("StandardMaterial3D_orb")
+radius = 0.16
+height = 0.32
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_slash"]
 transparency = 1
@@ -45,10 +65,10 @@ emission_energy_multiplier = 1.8
 
 [sub_resource type="BoxMesh" id="BoxMesh_slash"]
 material = SubResource("StandardMaterial3D_slash")
-size = Vector3(1.8, 0.08, 1.2)
+size = Vector3(1.85, 0.08, 1.25)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_melee"]
-size = Vector3(1.9, 1.1, 1.5)
+size = Vector3(2.0, 1.1, 1.6)
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_hurtbox"]
 radius = 0.46
@@ -74,30 +94,45 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, -0.32)
 mesh = SubResource("BoxMesh_visor")
 
 [node name="WeaponPivot" type="Node3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)
+
+[node name="RightArmMesh" type="MeshInstance3D" parent="Visual/WeaponPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.48, 0, -0.18)
+mesh = SubResource("BoxMesh_arm")
 
 [node name="SwordMesh" type="MeshInstance3D" parent="Visual/WeaponPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.45, 0, -0.55)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0, -0.82)
 mesh = SubResource("BoxMesh_sword")
 
+[node name="CastArmPivot" type="Node3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.48, 0.98, 0)
+
+[node name="LeftArmMesh" type="MeshInstance3D" parent="Visual/CastArmPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.26)
+mesh = SubResource("BoxMesh_arm")
+
+[node name="CastOrbMesh" type="MeshInstance3D" parent="Visual/CastArmPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.6)
+mesh = SubResource("SphereMesh_orb")
+
+[node name="RangedMuzzle" type="Marker3D" parent="Visual/CastArmPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.82)
+
 [node name="SlashArcMesh" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, -1.1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, -1.15)
 visible = false
 mesh = SubResource("BoxMesh_slash")
 
 [node name="MeleeHitbox" type="Area3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, -1.15)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, -1.2)
 collision_layer = 0
 collision_mask = 4
 script = ExtResource("5_hitbox")
 damage = 25
-knockback_force = 10.0
+knockback_force = 9.5
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Visual/MeleeHitbox"]
 shape = SubResource("BoxShape3D_melee")
-
-[node name="RangedMuzzle" type="Marker3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, -0.8)
 
 [node name="PlayerInput" type="Node" parent="."]
 script = ExtResource("2_input")
@@ -106,6 +141,9 @@ script = ExtResource("2_input")
 script = ExtResource("3_health")
 max_health = 100
 invuln_duration = 0.45
+
+[node name="ProgressionComponent" type="Node" parent="."]
+script = ExtResource("6_prog")
 
 [node name="HurtboxComponent" type="Area3D" parent="." node_paths=PackedStringArray("health_component")]
 collision_layer = 2

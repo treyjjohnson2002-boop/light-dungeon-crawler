@@ -1,47 +1,66 @@
 class_name Player
 extends CharacterBody3D
-## Light 3D dungeon crawler player controller (movement, dash, melee, ranged).
+## Light 3D dungeon crawler player controller with 3-hit melee combo,
+## dedicated casting arm, elemental sword glow, dash i-frames, and leveling.
 
 @export var peer_id: int = 1
-@export var move_speed: float = 7.5
-@export var acceleration: float = 48.0
-@export var friction: float = 38.0
+@export var move_speed: float = 7.2
+@export var acceleration: float = 44.0
+@export var friction: float = 36.0
 @export var gravity: float = 24.0
 
-@export var dash_speed: float = 18.0
-@export var dash_duration: float = 0.16
+@export var dash_speed: float = 17.5
+@export var dash_duration: float = 0.18
 @export var dash_cooldown: float = 0.9
 
 @export var melee_damage: int = 25
-@export var melee_cooldown: float = 0.34
-@export var melee_active_time: float = 0.14
+@export var combo_reset_window: float = 0.95
 
 @export var ranged_damage: int = 18
-@export var ranged_cooldown: float = 0.55
+@export var ranged_cooldown: float = 0.68
+@export var cast_anim_duration: float = 0.36
 @export var projectile_scene: PackedScene = preload("res://scenes/combat/projectile.tscn")
 
 @onready var player_input: PlayerInput = $PlayerInput
 @onready var health: HealthComponent = $HealthComponent
+@onready var progression: ProgressionComponent = $ProgressionComponent
 @onready var melee_hitbox: HitboxComponent = $Visual/MeleeHitbox
-@onready var ranged_muzzle: Marker3D = $Visual/RangedMuzzle
 @onready var visual: Node3D = $Visual
 @onready var body_mesh: MeshInstance3D = $Visual/BodyMesh
 @onready var weapon_pivot: Node3D = $Visual/WeaponPivot
+@onready var sword_mesh: MeshInstance3D = $Visual/WeaponPivot/SwordMesh
 @onready var slash_arc: MeshInstance3D = $Visual/SlashArcMesh
+@onready var cast_arm_pivot: Node3D = $Visual/CastArmPivot
+@onready var cast_orb_mesh: MeshInstance3D = $Visual/CastArmPivot/CastOrbMesh
+@onready var ranged_muzzle: Marker3D = $Visual/CastArmPivot/RangedMuzzle
 
 var _facing_dir: Vector3 = Vector3.FORWARD
 var _dash_timer: float = 0.0
 var _dash_cooldown_timer: float = 0.0
 var _dash_dir: Vector3 = Vector3.FORWARD
 
-var _melee_active_timer: float = 0.0
+# 3-hit melee combo state
+var _combo_step: int = 0
+var _combo_window_timer: float = 0.0
+var _melee_timer: float = 0.0
+var _melee_duration: float = 0.28
+var _melee_hitbox_start: float = 0.06
+var _melee_hitbox_end: float = 0.24
+var _melee_hitbox_active: bool = false
 var _melee_cooldown_timer: float = 0.0
-var _swing_sign: float = 1.0
 
+# Casting arm & sword glow state
 var _ranged_cooldown_timer: float = 0.0
+var _cast_anim_timer: float = 0.0
+var _sword_glow_timer: float = 0.0
+var _cast_arm_rest_pos: Vector3 = Vector3.ZERO
+
 var _knockback_velocity: Vector3 = Vector3.ZERO
 var _hit_flash_timer: float = 0.0
 var _base_body_material: StandardMaterial3D
+var _sword_material: StandardMaterial3D
+var _slash_material: StandardMaterial3D
+var _orb_material: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -49,17 +68,25 @@ func _ready() -> void:
 	melee_hitbox.owner_id = peer_id
 	melee_hitbox.team = "player"
 	slash_arc.visible = false
+	_cast_arm_rest_pos = cast_arm_pivot.position
 
-	if body_mesh.mesh and body_mesh.mesh.surface_get_material(0) is StandardMaterial3D:
-		_base_body_material = (body_mesh.mesh.surface_get_material(0) as StandardMaterial3D).duplicate()
-		body_mesh.set_surface_override_material(0, _base_body_material)
+	_base_body_material = _duplicate_mesh_material(body_mesh)
+	_sword_material = _duplicate_mesh_material(sword_mesh)
+	_slash_material = _duplicate_mesh_material(slash_arc)
+	_orb_material = _duplicate_mesh_material(cast_orb_mesh)
 
 	health.health_changed.connect(_on_health_changed)
 	health.damaged.connect(_on_damaged)
 	health.died.connect(_on_died)
 
+	progression.xp_changed.connect(_on_xp_changed)
+	progression.leveled_up.connect(_on_leveled_up)
+	progression.element_changed.connect(_on_element_changed)
+
 	GameState.register_player(peer_id, self)
 	GameState.report_player_health(peer_id, health.current_health, health.max_health)
+	GameState.report_player_xp(peer_id, progression.current_xp, progression.xp_to_next, progression.level)
+	_sync_active_spell_visuals()
 
 
 func _exit_tree() -> void:
@@ -79,6 +106,10 @@ func _physics_process(delta: float) -> void:
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	player_input.poll_local_input(cam, global_position)
 
+	if player_input.cycle_spell_pressed:
+		var info: Dictionary = progression.cycle_element()
+		GameState.log_event("Active Spell: %s (Lv %d)" % [info["label"], int(info["spell_level"])])
+
 	if player_input.dash_pressed and _dash_cooldown_timer <= 0.0 and _dash_timer <= 0.0:
 		_start_dash()
 
@@ -92,11 +123,33 @@ func _physics_process(delta: float) -> void:
 	if _knockback_velocity.length_squared() > 0.01:
 		velocity.x += _knockback_velocity.x
 		velocity.z += _knockback_velocity.z
-		_knockback_velocity = _knockback_velocity.move_toward(Vector3.ZERO, 32.0 * delta)
+		_knockback_velocity = _knockback_velocity.move_toward(Vector3.ZERO, 30.0 * delta)
 
 	_update_facing(delta)
 	_apply_gravity(delta)
 	move_and_slide()
+
+
+func gain_xp(amount: int) -> void:
+	progression.add_xp(amount)
+
+
+func apply_upgrade(choice: Dictionary) -> void:
+	var upgrade_id: String = str(choice.get("id", ""))
+	if upgrade_id == "damage":
+		melee_damage += 8
+		ranged_damage += 4
+		GameState.log_event("Level Up: +8 Sword Damage, +4 Spell Damage!")
+	elif upgrade_id == "health":
+		health.max_health += 25
+		health.heal(40)
+		GameState.report_player_health(peer_id, health.current_health, health.max_health)
+		GameState.log_event("Level Up: +25 Max HP & healed 40 HP!")
+	elif upgrade_id == "element":
+		var elem_id: String = str(choice.get("element_id", "fire"))
+		var info: Dictionary = progression.unlock_or_upgrade_element(elem_id)
+		GameState.log_event("Level Up: %s is now Lv %d! (Press Q to swap spells)" % [info["label"], int(info["spell_level"])])
+	progression.consume_level_up()
 
 
 func get_dash_ready_ratio() -> float:
@@ -123,14 +176,28 @@ func _tick_timers(delta: float) -> void:
 	if _ranged_cooldown_timer > 0.0:
 		_ranged_cooldown_timer = maxf(0.0, _ranged_cooldown_timer - delta)
 
-	if _melee_active_timer > 0.0:
-		_melee_active_timer = maxf(0.0, _melee_active_timer - delta)
-		var progress: float = 1.0 - (_melee_active_timer / maxf(0.001, melee_active_time))
-		weapon_pivot.rotation.y = lerpf(-1.15 * _swing_sign, 1.15 * _swing_sign, progress)
-		if _melee_active_timer <= 0.0:
-			melee_hitbox.deactivate()
-			slash_arc.visible = false
-			weapon_pivot.rotation.y = 0.0
+	if _melee_timer > 0.0:
+		_update_melee_animation(delta)
+	elif _combo_window_timer > 0.0:
+		_combo_window_timer = maxf(0.0, _combo_window_timer - delta)
+		if _combo_window_timer <= 0.0:
+			_combo_step = 0
+		weapon_pivot.rotation = weapon_pivot.rotation.lerp(Vector3.ZERO, 10.0 * delta)
+	else:
+		weapon_pivot.rotation = weapon_pivot.rotation.lerp(Vector3.ZERO, 10.0 * delta)
+
+	if _cast_anim_timer > 0.0:
+		_update_cast_arm_animation(delta)
+	else:
+		cast_arm_pivot.position = cast_arm_pivot.position.lerp(_cast_arm_rest_pos, 10.0 * delta)
+		cast_arm_pivot.rotation = cast_arm_pivot.rotation.lerp(Vector3.ZERO, 10.0 * delta)
+		cast_orb_mesh.scale = cast_orb_mesh.scale.lerp(Vector3.ONE, 10.0 * delta)
+
+	if _sword_glow_timer > 0.0:
+		_sword_glow_timer = maxf(0.0, _sword_glow_timer - delta)
+		if _sword_glow_timer <= 0.0 and _sword_material:
+			_sword_material.albedo_color = Color(0.82, 0.86, 0.92, 1.0)
+			_sword_material.emission_enabled = false
 
 	if _hit_flash_timer > 0.0:
 		_hit_flash_timer = maxf(0.0, _hit_flash_timer - delta)
@@ -141,10 +208,11 @@ func _tick_timers(delta: float) -> void:
 func _handle_movement(delta: float) -> void:
 	var input_vec: Vector2 = player_input.move_vector
 	var move_dir: Vector3 = Vector3(input_vec.x, 0.0, input_vec.y)
+	var speed_mult: float = 0.65 if _melee_timer > 0.0 else 1.0
 	if move_dir.length_squared() > 0.001:
 		move_dir = move_dir.normalized()
-		velocity.x = move_toward(velocity.x, move_dir.x * move_speed, acceleration * delta)
-		velocity.z = move_toward(velocity.z, move_dir.z * move_speed, acceleration * delta)
+		velocity.x = move_toward(velocity.x, move_dir.x * move_speed * speed_mult, acceleration * delta)
+		velocity.z = move_toward(velocity.z, move_dir.z * move_speed * speed_mult, acceleration * delta)
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, friction * delta)
 		velocity.z = move_toward(velocity.z, 0.0, friction * delta)
@@ -172,11 +240,108 @@ func _start_dash() -> void:
 
 func _perform_melee() -> void:
 	_snap_facing_to_aim()
-	_melee_cooldown_timer = melee_cooldown
-	_melee_active_timer = melee_active_time
-	_swing_sign *= -1.0
-	slash_arc.visible = true
-	melee_hitbox.activate()
+	_combo_step = (_combo_step % 3) + 1
+	_combo_window_timer = combo_reset_window
+	_melee_hitbox_active = false
+
+	var step_damage: int = melee_damage
+	var step_knockback: float = 9.5
+	var slash_color: Color = Color(1.0, 0.9, 0.45, 0.55)
+	var slash_scale: Vector3 = Vector3(1.0, 1.0, 1.0)
+
+	if _combo_step == 1:
+		_melee_duration = 0.28
+		_melee_hitbox_start = 0.06
+		_melee_hitbox_end = 0.23
+		_melee_cooldown_timer = 0.40
+		step_damage = melee_damage
+		step_knockback = 9.5
+		slash_color = Color(1.0, 0.92, 0.5, 0.55)
+	elif _combo_step == 2:
+		_melee_duration = 0.30
+		_melee_hitbox_start = 0.06
+		_melee_hitbox_end = 0.25
+		_melee_cooldown_timer = 0.42
+		step_damage = int(round(melee_damage * 1.2))
+		step_knockback = 11.0
+		slash_color = Color(1.0, 0.72, 0.32, 0.62)
+		slash_scale = Vector3(1.12, 1.0, 1.1)
+	else:
+		# Heavy 3rd-hit finisher with deliberate wind-up
+		_melee_duration = 0.44
+		_melee_hitbox_start = 0.14
+		_melee_hitbox_end = 0.38
+		_melee_cooldown_timer = 0.62
+		step_damage = int(round(melee_damage * 1.75))
+		step_knockback = 16.0
+		slash_color = Color(1.0, 0.48, 0.2, 0.72)
+		slash_scale = Vector3(1.45, 1.3, 1.3)
+
+	_melee_timer = _melee_duration
+	melee_hitbox.damage = step_damage
+	melee_hitbox.knockback_force = step_knockback
+	slash_arc.scale = slash_scale
+	if _slash_material:
+		_slash_material.albedo_color = slash_color
+		_slash_material.emission = Color(slash_color.r, slash_color.g, slash_color.b, 1.0)
+
+	# Small forward step into the swing
+	_knockback_velocity += _facing_dir * (4.5 if _combo_step == 3 else 2.2)
+
+
+func _update_melee_animation(delta: float) -> void:
+	_melee_timer = maxf(0.0, _melee_timer - delta)
+	var elapsed: float = _melee_duration - _melee_timer
+	var t: float = clampf(elapsed / maxf(0.001, _melee_duration), 0.0, 1.0)
+	var smooth_t: float = t * t * (3.0 - 2.0 * t)
+
+	if _combo_step == 1:
+		# Deliberate right-to-left horizontal slash
+		weapon_pivot.rotation = Vector3(
+			0.0,
+			lerpf(-1.35, 1.25, smooth_t),
+			0.18
+		)
+	elif _combo_step == 2:
+		# Left-to-right rising backhand slash
+		weapon_pivot.rotation = Vector3(
+			lerpf(-0.15, 0.2, smooth_t),
+			lerpf(1.35, -1.25, smooth_t),
+			-0.28
+		)
+	else:
+		# Heavy 3rd-hit finisher: wind-up lift, then wide heavy cleave
+		if t < 0.32:
+			var w: float = t / 0.32
+			weapon_pivot.rotation = Vector3(
+				lerpf(0.0, 0.85, w),
+				lerpf(-0.4, -1.55, w),
+				0.35
+			)
+		else:
+			var s: float = (t - 0.32) / 0.68
+			var ease_s: float = s * s * (3.0 - 2.0 * s)
+			weapon_pivot.rotation = Vector3(
+				lerpf(0.85, -0.35, ease_s),
+				lerpf(-1.55, 1.65, ease_s),
+				lerpf(0.35, -0.25, ease_s)
+			)
+
+	var should_hit: bool = elapsed >= _melee_hitbox_start and elapsed <= _melee_hitbox_end
+	if should_hit and not _melee_hitbox_active:
+		_melee_hitbox_active = true
+		slash_arc.visible = true
+		melee_hitbox.activate()
+	elif not should_hit and _melee_hitbox_active:
+		_melee_hitbox_active = false
+		slash_arc.visible = false
+		melee_hitbox.deactivate()
+
+	if _melee_timer <= 0.0:
+		if _melee_hitbox_active:
+			_melee_hitbox_active = false
+			melee_hitbox.deactivate()
+		slash_arc.visible = false
 
 
 func _perform_ranged() -> void:
@@ -184,11 +349,45 @@ func _perform_ranged() -> void:
 		return
 	_snap_facing_to_aim()
 	_ranged_cooldown_timer = ranged_cooldown
+	_cast_anim_timer = cast_anim_duration
+
+	var spell: Dictionary = progression.get_active_spell_info()
+	var spell_color: Color = spell["color"]
+	var total_damage: int = ranged_damage + int(spell["bonus_damage"])
+
+	# Tint & glow the sword blade with the cast element's color
+	_sword_glow_timer = 0.5
+	if _sword_material:
+		_sword_material.albedo_color = spell_color.lerp(Color.WHITE, 0.25)
+		_sword_material.emission_enabled = true
+		_sword_material.emission = spell_color
+		_sword_material.emission_energy_multiplier = 2.0
 
 	var bolt: Projectile = projectile_scene.instantiate() as Projectile
 	get_tree().current_scene.add_child(bolt)
 	bolt.global_position = ranged_muzzle.global_position
-	bolt.setup(_facing_dir, "player", peer_id, ranged_damage)
+	bolt.setup(_facing_dir, "player", peer_id, total_damage, spell)
+
+
+func _update_cast_arm_animation(delta: float) -> void:
+	_cast_anim_timer = maxf(0.0, _cast_anim_timer - delta)
+	var t: float = 1.0 - (_cast_anim_timer / maxf(0.001, cast_anim_duration))
+	# Smooth thrust forward during first 35%, deliberate settle back during rest
+	var thrust: float = sin(minf(t * 1.4, 1.0) * PI)
+	cast_arm_pivot.position = _cast_arm_rest_pos + Vector3(0.0, thrust * 0.08, -thrust * 0.32)
+	cast_arm_pivot.rotation = Vector3(thrust * 0.35, 0.0, -thrust * 0.12)
+	cast_orb_mesh.scale = Vector3.ONE * (1.0 + thrust * 0.75)
+
+
+func _sync_active_spell_visuals() -> void:
+	var spell: Dictionary = progression.get_active_spell_info()
+	var spell_color: Color = spell["color"]
+	if _orb_material:
+		_orb_material.albedo_color = spell_color
+		_orb_material.emission_enabled = true
+		_orb_material.emission = spell_color
+		_orb_material.emission_energy_multiplier = 2.2
+	GameState.report_player_element(peer_id, str(spell["id"]), str(spell["label"]), spell_color)
 
 
 func _snap_facing_to_aim() -> void:
@@ -201,7 +400,8 @@ func _update_facing(delta: float) -> void:
 	if player_input.aim_direction.length_squared() > 0.001:
 		_facing_dir = player_input.aim_direction
 	var target_yaw: float = atan2(-_facing_dir.x, -_facing_dir.z)
-	visual.rotation.y = lerp_angle(visual.rotation.y, target_yaw, 18.0 * delta)
+	var turn_speed: float = 10.0 if _melee_timer > 0.0 else 16.0
+	visual.rotation.y = lerp_angle(visual.rotation.y, target_yaw, turn_speed * delta)
 
 
 func _apply_gravity(delta: float) -> void:
@@ -211,13 +411,21 @@ func _apply_gravity(delta: float) -> void:
 		velocity.y = 0.0
 
 
+func _duplicate_mesh_material(mesh_node: MeshInstance3D) -> StandardMaterial3D:
+	if mesh_node and mesh_node.mesh and mesh_node.mesh.surface_get_material(0) is StandardMaterial3D:
+		var mat: StandardMaterial3D = (mesh_node.mesh.surface_get_material(0) as StandardMaterial3D).duplicate()
+		mesh_node.set_surface_override_material(0, mat)
+		return mat
+	return null
+
+
 func _on_health_changed(current: int, max_hp: int) -> void:
 	GameState.report_player_health(peer_id, current, max_hp)
 
 
 func _on_damaged(amount: int, knockback: Vector3, _source_id: int) -> void:
 	_knockback_velocity = knockback
-	_hit_flash_timer = 0.14
+	_hit_flash_timer = 0.16
 	if _base_body_material:
 		_base_body_material.emission_enabled = true
 		_base_body_material.emission = Color(1.0, 0.25, 0.25)
@@ -231,3 +439,21 @@ func _on_died(_source_id: int) -> void:
 	visual.rotation.x = deg_to_rad(85.0)
 	GameState.report_player_died(peer_id)
 	GameState.log_event("Player defeated! Press R to reset arena.")
+
+
+func _on_xp_changed(current_xp: int, xp_to_next: int, level: int) -> void:
+	GameState.report_player_xp(peer_id, current_xp, xp_to_next, level)
+
+
+func _on_leveled_up(new_level: int) -> void:
+	_hit_flash_timer = 0.35
+	if _base_body_material:
+		_base_body_material.emission_enabled = true
+		_base_body_material.emission = Color(1.0, 0.85, 0.3)
+		_base_body_material.emission_energy_multiplier = 2.0
+	GameState.report_player_leveled_up(peer_id, new_level)
+	GameState.log_event("LEVEL UP! Reached Level %d — Pick an upgrade!" % new_level)
+
+
+func _on_element_changed(_element_id: String, _spell_info: Dictionary) -> void:
+	_sync_active_spell_visuals()

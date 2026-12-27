@@ -12,9 +12,11 @@ A lightweight, modular 3D dungeon crawler designed for solo play first and clean
 | :--- | :--- |
 | Move | `W A S D` or Arrow Keys |
 | Aim | Mouse Cursor (falls back to movement direction) |
-| Melee Swing | `Left Click` or `J` |
-| Ranged Bolt | `Right Click` or `K` |
+| 3-Hit Sword Combo | `Left Click` or `J` |
+| Cast Elemental Spell | `Right Click` or `K` |
+| Cycle Unlocked Spells | `Q` |
 | Dash (brief invulnerability) | `Space` or `Shift` |
+| Pick Level-Up Upgrade | Click or `1` / `2` / `3` |
 | Reset Arena | `R` |
 
 ## Folder Layout

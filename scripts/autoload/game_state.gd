@@ -6,6 +6,9 @@ signal player_registered(peer_id: int, player: Node3D)
 signal player_unregistered(peer_id: int)
 signal player_health_changed(peer_id: int, current: int, max_hp: int)
 signal player_died(peer_id: int)
+signal player_xp_changed(peer_id: int, current_xp: int, xp_to_next: int, level: int)
+signal player_leveled_up(peer_id: int, new_level: int)
+signal player_element_changed(peer_id: int, element_id: String, label: String, color: Color)
 signal combat_event(message: String)
 
 var players: Dictionary = {}
@@ -49,6 +52,24 @@ func report_player_health(peer_id: int, current: int, max_hp: int) -> void:
 
 func report_player_died(peer_id: int) -> void:
 	player_died.emit(peer_id)
+
+
+func report_player_xp(peer_id: int, current_xp: int, xp_to_next: int, level: int) -> void:
+	player_xp_changed.emit(peer_id, current_xp, xp_to_next, level)
+
+
+func report_player_leveled_up(peer_id: int, new_level: int) -> void:
+	player_leveled_up.emit(peer_id, new_level)
+
+
+func report_player_element(peer_id: int, element_id: String, label: String, color: Color) -> void:
+	player_element_changed.emit(peer_id, element_id, label, color)
+
+
+func grant_xp(amount: int) -> void:
+	for player in get_all_players():
+		if player.has_method("gain_xp"):
+			player.gain_xp(amount)
 
 
 func log_event(message: String) -> void:
