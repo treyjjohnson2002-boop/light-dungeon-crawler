@@ -305,7 +305,7 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 	}
 
 
-static func upgrade_rusher(rusher: Node3D) -> void:
+static func upgrade_rusher(rusher: Node3D, variant_id: String = "base") -> void:
 	var visual: Node3D = rusher.get_node_or_null("Visual") as Node3D
 	if visual == null:
 		return
@@ -313,7 +313,27 @@ static func upgrade_rusher(rusher: Node3D) -> void:
 	var bone_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.84, 0.80, 0.71, 1.0), 0.0, 0.72)
 	var iron_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.26, 0.24, 0.28, 1.0), 0.62, 0.46)
 	var rust_trim: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.45, 0.24, 0.18, 1.0), 0.45, 0.58)
+	var eye_mat: StandardMaterial3D = null
+	var blade_mat: StandardMaterial3D = null
+	var accent_mat: StandardMaterial3D = null
 	var socket_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.06, 0.04, 0.06, 1.0), 0.0, 0.95)
+
+	if variant_id == "ashen":
+		bone_mat = LowPolyMeshes.make_mat(Color(0.24, 0.20, 0.22, 1.0), 0.12, 0.76)
+		iron_mat = LowPolyMeshes.make_mat(Color(0.16, 0.12, 0.14, 1.0), 0.70, 0.42)
+		rust_trim = LowPolyMeshes.make_mat(Color(1.0, 0.46, 0.10, 1.0), 0.25, 0.34, Color(1.0, 0.38, 0.06, 1.0), 2.4)
+		eye_mat = LowPolyMeshes.make_mat(Color(1.0, 0.64, 0.12, 1.0), 0.0, 0.25, Color(1.0, 0.48, 0.06, 1.0), 3.4)
+		blade_mat = LowPolyMeshes.make_mat(Color(1.0, 0.44, 0.12, 1.0), 0.35, 0.26, Color(1.0, 0.36, 0.06, 1.0), 2.6)
+		accent_mat = rust_trim
+	elif variant_id == "frostbone":
+		bone_mat = LowPolyMeshes.make_mat(Color(0.72, 0.90, 0.98, 1.0), 0.16, 0.44)
+		iron_mat = LowPolyMeshes.make_mat(Color(0.28, 0.44, 0.58, 1.0), 0.65, 0.32)
+		rust_trim = LowPolyMeshes.make_mat(Color(0.54, 0.94, 1.0, 1.0), 0.22, 0.22, Color(0.42, 0.88, 1.0, 1.0), 2.2)
+		eye_mat = LowPolyMeshes.make_mat(Color(0.62, 0.96, 1.0, 1.0), 0.0, 0.22, Color(0.46, 0.92, 1.0, 1.0), 3.2)
+		blade_mat = LowPolyMeshes.make_mat(Color(0.62, 0.95, 1.0, 1.0), 0.28, 0.18, Color(0.38, 0.86, 1.0, 1.0), 2.3)
+		accent_mat = rust_trim
+
+	var use_custom_mats: bool = (variant_id != "base")
 
 	# Ribcage torso
 	var body_mesh: MeshInstance3D = visual.get_node_or_null("BodyMesh") as MeshInstance3D
@@ -326,7 +346,8 @@ static func upgrade_rusher(rusher: Node3D) -> void:
 				Vector3(0.26, 0.12, 1.00),
 				Vector3(0.28, 0.26, 1.06),
 				Vector3(0.14, 0.32, 1.02),
-			], 6, 1.08, 0.78)
+			], 6, 1.08, 0.78),
+			bone_mat.duplicate() if use_custom_mats else null
 		)
 
 	for rib_name in ["Rib1", "Rib2"]:
@@ -334,27 +355,41 @@ static func upgrade_rusher(rusher: Node3D) -> void:
 		if rib:
 			LowPolyMeshes.swap_mesh(
 				rib,
-				LowPolyMeshes.beveled_block("skel_rib", Vector3(0.48, 0.07, 0.36), 0.022, Vector2(0.96, 0.94), Vector2(1.04, 1.02))
+				LowPolyMeshes.beveled_block("skel_rib", Vector3(0.48, 0.07, 0.36), 0.022, Vector2(0.96, 0.94), Vector2(1.04, 1.02)),
+				(accent_mat if variant_id == "ashen" else iron_mat) if use_custom_mats else null
 			)
 
 	var waist: MeshInstance3D = visual.get_node_or_null("WaistMesh") as MeshInstance3D
 	if waist:
 		LowPolyMeshes.swap_mesh(
 			waist,
-			LowPolyMeshes.beveled_block("skel_waist", Vector3(0.42, 0.20, 0.30), 0.04, Vector2(0.88, 0.9), Vector2(1.12, 1.04))
+			LowPolyMeshes.beveled_block("skel_waist", Vector3(0.42, 0.20, 0.30), 0.04, Vector2(0.88, 0.9), Vector2(1.12, 1.04)),
+			iron_mat if use_custom_mats else null
 		)
 
-	# Spiked iron pauldrons
+	# Spiked iron / elemental pauldrons
 	for side in ["L", "R"]:
 		var sh: MeshInstance3D = visual.get_node_or_null("Shoulder%s" % side) as MeshInstance3D
 		if sh:
-			LowPolyMeshes.swap_mesh(sh, LowPolyMeshes.pauldron("skel_pauldron", 0.30, 0.24, 0.34, 0.05))
-			sh.rotation_degrees = Vector3(0.0, 0.0 if side == "L" else 180.0, 18.0 if side == "L" else -18.0)
-			LowPolyMeshes.add_detail(
-				sh, "Spike",
-				LowPolyMeshes.curved_horn("skel_spike", 0.18, 0.045, 0.01, Vector3(-0.04, 0.0, 0.0), 2, 4),
-				iron_mat, Vector3(-0.06, 0.10, 0.0), Vector3(0.0, 0.0, 22.0)
+			LowPolyMeshes.swap_mesh(
+				sh,
+				LowPolyMeshes.pauldron("skel_pauldron", 0.30, 0.24, 0.34, 0.05),
+				iron_mat if use_custom_mats else null
 			)
+			sh.rotation_degrees = Vector3(0.0, 0.0 if side == "L" else 180.0, 18.0 if side == "L" else -18.0)
+			if variant_id == "frostbone":
+				LowPolyMeshes.add_detail(
+					sh, "FrostIcicle",
+					LowPolyMeshes.crystal("skel_frost_spike", 0.068, 0.34, 4),
+					accent_mat, Vector3(-0.08, 0.16, 0.0), Vector3(0.0, 0.0, 24.0)
+				)
+			else:
+				LowPolyMeshes.add_detail(
+					sh, "Spike",
+					LowPolyMeshes.curved_horn("skel_spike", 0.18, 0.045, 0.01, Vector3(-0.04, 0.0, 0.0), 2, 4),
+					accent_mat if variant_id == "ashen" else iron_mat,
+					Vector3(-0.06, 0.10, 0.0), Vector3(0.0, 0.0, 22.0)
+				)
 
 		var leg: MeshInstance3D = visual.get_node_or_null("LegPivot%s/Leg%s" % [side, side]) as MeshInstance3D
 		if leg:
@@ -364,16 +399,18 @@ static func upgrade_rusher(rusher: Node3D) -> void:
 					Vector3(0.08, -0.24, 0.84),
 					Vector3(0.058, -0.02, 0.94),
 					Vector3(0.088, 0.24, 1.04),
-				], 5)
+				], 5),
+				bone_mat if use_custom_mats else null
 			)
 		var foot: MeshInstance3D = visual.get_node_or_null("LegPivot%s/Foot%s" % [side, side]) as MeshInstance3D
 		if foot:
 			LowPolyMeshes.swap_mesh(
 				foot,
-				LowPolyMeshes.beveled_block("skel_boot", Vector3(0.18, 0.13, 0.30), 0.028, Vector2(0.82, 0.85), Vector2(1.06, 1.05))
+				LowPolyMeshes.beveled_block("skel_boot", Vector3(0.18, 0.13, 0.30), 0.028, Vector2(0.82, 0.85), Vector2(1.06, 1.05)),
+				iron_mat if use_custom_mats else null
 			)
 
-	# Angular low-poly skull with brow & hollow eye sockets
+	# Angular low-poly skull with brow, hollow eye sockets & variant headwear
 	var skull: MeshInstance3D = visual.get_node_or_null("SkullMesh") as MeshInstance3D
 	if skull:
 		LowPolyMeshes.swap_mesh(
@@ -384,7 +421,8 @@ static func upgrade_rusher(rusher: Node3D) -> void:
 				Vector3(0.24, 0.08, 1.04),
 				Vector3(0.19, 0.20, 1.08),
 				Vector3(0.0, 0.24, 1.10),
-			], 7, 0.92, 1.05, false, true)
+			], 7, 0.92, 1.05, false, true),
+			bone_mat if use_custom_mats else null
 		)
 		LowPolyMeshes.add_detail(
 			skull, "SocketL",
@@ -401,20 +439,50 @@ static func upgrade_rusher(rusher: Node3D) -> void:
 			LowPolyMeshes.beveled_block("skel_band", Vector3(0.36, 0.06, 0.34), 0.02),
 			iron_mat, Vector3(0.0, 0.14, 0.0)
 		)
+		if variant_id == "ashen":
+			# Curved demon-ember horns curving up from charred skull
+			LowPolyMeshes.add_detail(
+				skull, "AshenHornL",
+				LowPolyMeshes.curved_horn("skel_ashen_horn_l", 0.28, 0.052, 0.012, Vector3(-0.09, 0.0, -0.06), 3, 5),
+				accent_mat, Vector3(-0.15, 0.15, -0.03), Vector3(14.0, 0.0, 28.0)
+			)
+			LowPolyMeshes.add_detail(
+				skull, "AshenHornR",
+				LowPolyMeshes.curved_horn("skel_ashen_horn_r", 0.28, 0.052, 0.012, Vector3(0.09, 0.0, -0.06), 3, 5),
+				accent_mat, Vector3(0.15, 0.15, -0.03), Vector3(14.0, 0.0, -28.0)
+			)
+		elif variant_id == "frostbone":
+			# Triple jagged glacial crystal crown spires on skull
+			LowPolyMeshes.add_detail(
+				skull, "FrostCrownC",
+				LowPolyMeshes.crystal("skel_frost_crown", 0.065, 0.30, 4),
+				accent_mat, Vector3(0.0, 0.24, -0.04), Vector3(10.0, 0.0, 0.0)
+			)
+			LowPolyMeshes.add_detail(
+				skull, "FrostCrownL",
+				LowPolyMeshes.crystal("skel_frost_crown_s", 0.048, 0.22, 4),
+				accent_mat, Vector3(-0.13, 0.20, -0.02), Vector3(8.0, 0.0, 26.0)
+			)
+			LowPolyMeshes.add_detail(
+				skull, "FrostCrownR",
+				LowPolyMeshes.crystal("skel_frost_crown_s", 0.048, 0.22, 4),
+				accent_mat, Vector3(0.13, 0.20, -0.02), Vector3(8.0, 0.0, -26.0)
+			)
 
 	var jaw: MeshInstance3D = visual.get_node_or_null("JawMesh") as MeshInstance3D
 	if jaw:
 		LowPolyMeshes.swap_mesh(
 			jaw,
-			LowPolyMeshes.beveled_block("skel_jaw", Vector3(0.20, 0.13, 0.20), 0.025, Vector2(1.06, 1.0), Vector2(0.72, 0.78))
+			LowPolyMeshes.beveled_block("skel_jaw", Vector3(0.20, 0.13, 0.20), 0.025, Vector2(1.06, 1.0), Vector2(0.72, 0.78)),
+			bone_mat if use_custom_mats else null
 		)
 
 	for eye_name in ["EyeL", "EyeR"]:
 		var eye: MeshInstance3D = visual.get_node_or_null(eye_name) as MeshInstance3D
 		if eye:
-			LowPolyMeshes.swap_mesh(eye, LowPolyMeshes.crystal("skel_eye", 0.048, 0.09, 4))
+			LowPolyMeshes.swap_mesh(eye, LowPolyMeshes.crystal("skel_eye", 0.048, 0.09, 4), eye_mat)
 
-	# Left arm with battered iron buckler shield
+	# Left arm with battered iron or glacial crystal buckler shield
 	var l_arm: MeshInstance3D = visual.get_node_or_null("LeftArmMesh") as MeshInstance3D
 	if l_arm:
 		LowPolyMeshes.swap_mesh(
@@ -423,12 +491,14 @@ static func upgrade_rusher(rusher: Node3D) -> void:
 				Vector3(0.068, -0.24, 0.84),
 				Vector3(0.052, 0.0, 0.96),
 				Vector3(0.072, 0.24, 1.04),
-			], 5)
+			], 5),
+			bone_mat if use_custom_mats else null
 		)
 		LowPolyMeshes.add_detail(
 			l_arm, "BucklerShield",
 			LowPolyMeshes.shield("skel_buckler", 0.44, 0.56, 0.075),
-			iron_mat, Vector3(-0.08, -0.14, -0.08), Vector3(-42.0, -28.0, 12.0)
+			accent_mat if variant_id == "frostbone" else iron_mat,
+			Vector3(-0.08, -0.14, -0.08), Vector3(-42.0, -28.0, 12.0)
 		)
 		LowPolyMeshes.add_detail(
 			l_arm, "BucklerBoss",
@@ -436,7 +506,7 @@ static func upgrade_rusher(rusher: Node3D) -> void:
 			rust_trim, Vector3(-0.11, -0.14, -0.13), Vector3(45.0, -28.0, 0.0)
 		)
 
-	# Weapon pivot: curved jagged falchion blade
+	# Weapon pivot: curved jagged falchion blade + elemental blade VFX
 	var w_pivot: Node3D = visual.get_node_or_null("WeaponPivot") as Node3D
 	if w_pivot:
 		var r_arm: MeshInstance3D = w_pivot.get_node_or_null("RightArmMesh") as MeshInstance3D
@@ -447,84 +517,176 @@ static func upgrade_rusher(rusher: Node3D) -> void:
 					Vector3(0.068, -0.24, 0.84),
 					Vector3(0.052, 0.0, 0.96),
 					Vector3(0.072, 0.24, 1.04),
-				], 5)
+				], 5),
+				bone_mat if use_custom_mats else null
 			)
 		var guard: MeshInstance3D = w_pivot.get_node_or_null("GuardMesh") as MeshInstance3D
 		if guard:
 			LowPolyMeshes.swap_mesh(
 				guard,
-				LowPolyMeshes.beveled_block("skel_guard", Vector3(0.30, 0.08, 0.09), 0.02, Vector2(1.08, 0.9), Vector2(0.85, 1.0))
+				LowPolyMeshes.beveled_block("skel_guard", Vector3(0.30, 0.08, 0.09), 0.02, Vector2(1.08, 0.9), Vector2(0.85, 1.0)),
+				iron_mat if use_custom_mats else null
 			)
 		var blade: MeshInstance3D = w_pivot.get_node_or_null("BladeMesh") as MeshInstance3D
 		if blade:
 			LowPolyMeshes.swap_mesh(
 				blade,
-				LowPolyMeshes.sword_blade("skel_falchion", 1.12, 0.17, 0.06, 0.30, -0.11, 1.05)
+				LowPolyMeshes.sword_blade("skel_falchion", 1.12, 0.17, 0.06, 0.30, -0.11, 1.05),
+				blade_mat
 			)
-			# Keep bone_mat referenced cleanly
-			if bone_mat == null:
-				pass
+			if variant_id == "ashen":
+				var vfx: Node3D = ElementalVFX.attach_element_vfx(blade, "fire", 0.16, false, "WeaponVFX")
+				if vfx:
+					vfx.position = Vector3(0.0, 0.0, -0.32)
+			elif variant_id == "frostbone":
+				var vfx: Node3D = ElementalVFX.attach_element_vfx(blade, "frost", 0.16, false, "WeaponVFX")
+				if vfx:
+					vfx.position = Vector3(0.0, 0.0, -0.32)
 
 
-static func upgrade_brute(brute: Node3D) -> void:
+static func upgrade_brute(brute: Node3D, variant_id: String = "base") -> void:
 	var visual: Node3D = brute.get_node_or_null("Visual") as Node3D
 	if visual == null:
 		return
 
-	var magma_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+	var stone_mat: StandardMaterial3D = null
+	var dark_rock: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.24, 0.22, 0.22, 1.0), 0.08, 0.90)
+	var crystal_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
 		Color(1.0, 0.55, 0.14, 1.0), 0.15, 0.35, Color(1.0, 0.42, 0.08, 1.0), 2.8
 	)
-	var dark_rock: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.24, 0.22, 0.22, 1.0), 0.08, 0.90)
+	var copper_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.84, 0.56, 0.24, 1.0), 0.80, 0.28)
+
+	if variant_id == "glacier":
+		stone_mat = LowPolyMeshes.make_mat(Color(0.46, 0.64, 0.78, 1.0), 0.18, 0.46)
+		dark_rock = LowPolyMeshes.make_mat(Color(0.22, 0.35, 0.48, 1.0), 0.22, 0.42)
+		crystal_mat = LowPolyMeshes.make_mat(
+			Color(0.62, 0.96, 1.0, 1.0), 0.20, 0.18, Color(0.40, 0.88, 1.0, 1.0), 2.6
+		)
+	elif variant_id == "stormforged":
+		stone_mat = LowPolyMeshes.make_mat(Color(0.18, 0.20, 0.28, 1.0), 0.56, 0.44)
+		dark_rock = LowPolyMeshes.make_mat(Color(0.12, 0.13, 0.20, 1.0), 0.64, 0.40)
+		crystal_mat = LowPolyMeshes.make_mat(
+			Color(1.0, 0.95, 0.42, 1.0), 0.24, 0.20, Color(0.95, 0.90, 0.32, 1.0), 3.1
+		)
+
+	var use_custom_mats: bool = (variant_id != "base")
 
 	# Massive trapezoidal beveled monolith torso
 	var body_mesh: MeshInstance3D = visual.get_node_or_null("BodyMesh") as MeshInstance3D
 	if body_mesh:
 		LowPolyMeshes.swap_mesh(
 			body_mesh,
-			LowPolyMeshes.beveled_block("brute_torso", Vector3(1.30, 1.24, 0.94), 0.14, Vector2(1.14, 1.06), Vector2(0.76, 0.82))
+			LowPolyMeshes.beveled_block("brute_torso", Vector3(1.30, 1.24, 0.94), 0.14, Vector2(1.14, 1.06), Vector2(0.76, 0.82)),
+			stone_mat.duplicate() if use_custom_mats else null
 		)
-		# Glowing dorsal magma crystals emerging from back
-		LowPolyMeshes.add_detail(
-			body_mesh, "BackCrystalC",
-			LowPolyMeshes.crystal("brute_back_crys", 0.18, 0.52, 5),
-			magma_mat, Vector3(0.0, 0.52, 0.32), Vector3(-28.0, 0.0, 0.0)
-		)
-		LowPolyMeshes.add_detail(
-			body_mesh, "BackCrystalL",
-			LowPolyMeshes.crystal("brute_back_crys_s", 0.13, 0.38, 5),
-			magma_mat, Vector3(-0.32, 0.46, 0.28), Vector3(-24.0, 0.0, 18.0)
-		)
-		LowPolyMeshes.add_detail(
-			body_mesh, "BackCrystalR",
-			LowPolyMeshes.crystal("brute_back_crys_s", 0.13, 0.38, 5),
-			magma_mat, Vector3(0.32, 0.46, 0.28), Vector3(-24.0, 0.0, -18.0)
-		)
+		if variant_id == "glacier":
+			# Towering jagged glacier ice spires rising off the back
+			LowPolyMeshes.add_detail(
+				body_mesh, "BackCrystalC",
+				LowPolyMeshes.crystal("brute_ice_spire_c", 0.22, 0.88, 5),
+				crystal_mat, Vector3(0.0, 0.66, 0.30), Vector3(-24.0, 0.0, 0.0)
+			)
+			LowPolyMeshes.add_detail(
+				body_mesh, "BackCrystalL",
+				LowPolyMeshes.crystal("brute_ice_spire_s", 0.15, 0.62, 5),
+				crystal_mat, Vector3(-0.38, 0.56, 0.26), Vector3(-20.0, 0.0, 22.0)
+			)
+			LowPolyMeshes.add_detail(
+				body_mesh, "BackCrystalR",
+				LowPolyMeshes.crystal("brute_ice_spire_s", 0.15, 0.62, 5),
+				crystal_mat, Vector3(0.38, 0.56, 0.26), Vector3(-20.0, 0.0, -22.0)
+			)
+			var ice_vfx: Node3D = ElementalVFX.attach_element_vfx(body_mesh, "frost", 0.55, false, "VariantAuraVFX")
+			if ice_vfx:
+				ice_vfx.position = Vector3(0.0, 0.45, 0.0)
+		elif variant_id == "stormforged":
+			# Conductive copper/gold Tesla lightning-rod pylons on the back + crackling 3D tendrils!
+			var rod_mesh: ArrayMesh = LowPolyMeshes.lathe("brute_rod_tall", [
+				Vector3(0.11, 0.0, 0.84),
+				Vector3(0.08, 0.42, 0.98),
+				Vector3(0.13, 0.52, 1.08),
+				Vector3(0.06, 0.72, 1.04),
+				Vector3(0.0, 0.92, 1.12),
+			], 6, 1.0, 1.0, false, true)
+			var rod_side_mesh: ArrayMesh = LowPolyMeshes.lathe("brute_rod_side", [
+				Vector3(0.09, 0.0, 0.84),
+				Vector3(0.065, 0.34, 0.98),
+				Vector3(0.105, 0.44, 1.08),
+				Vector3(0.0, 0.68, 1.12),
+			], 6, 1.0, 1.0, false, true)
+			LowPolyMeshes.add_detail(body_mesh, "TeslaRodC", rod_mesh, copper_mat, Vector3(0.0, 0.52, 0.24), Vector3(-16.0, 0.0, 0.0))
+			LowPolyMeshes.add_detail(body_mesh, "TeslaRodL", rod_side_mesh, copper_mat, Vector3(-0.38, 0.48, 0.22), Vector3(-14.0, 0.0, 20.0))
+			LowPolyMeshes.add_detail(body_mesh, "TeslaRodR", rod_side_mesh, copper_mat, Vector3(0.38, 0.48, 0.22), Vector3(-14.0, 0.0, -20.0))
+			LowPolyMeshes.add_detail(
+				body_mesh, "TeslaTipC",
+				LowPolyMeshes.crystal("brute_rod_tip", 0.11, 0.22, 4),
+				crystal_mat, Vector3(0.0, 1.38, 0.46)
+			)
+			var bolt_vfx: Node3D = ElementalVFX.attach_element_vfx(body_mesh, "lightning", 0.52, false, "VariantAuraVFX")
+			if bolt_vfx:
+				bolt_vfx.position = Vector3(0.0, 0.72, 0.16)
+		else:
+			# Glowing dorsal magma crystals emerging from back (Base Stone Brute)
+			LowPolyMeshes.add_detail(
+				body_mesh, "BackCrystalC",
+				LowPolyMeshes.crystal("brute_back_crys", 0.18, 0.52, 5),
+				crystal_mat, Vector3(0.0, 0.52, 0.32), Vector3(-28.0, 0.0, 0.0)
+			)
+			LowPolyMeshes.add_detail(
+				body_mesh, "BackCrystalL",
+				LowPolyMeshes.crystal("brute_back_crys_s", 0.13, 0.38, 5),
+				crystal_mat, Vector3(-0.32, 0.46, 0.28), Vector3(-24.0, 0.0, 18.0)
+			)
+			LowPolyMeshes.add_detail(
+				body_mesh, "BackCrystalR",
+				LowPolyMeshes.crystal("brute_back_crys_s", 0.13, 0.38, 5),
+				crystal_mat, Vector3(0.32, 0.46, 0.28), Vector3(-24.0, 0.0, -18.0)
+			)
 
-	# Jagged boulder shoulders with crystal shards
+	# Jagged boulder shoulders with crystal/coil accents
 	for side in ["L", "R"]:
 		var sh: MeshInstance3D = visual.get_node_or_null("Shoulder%s" % side) as MeshInstance3D
 		if sh:
 			LowPolyMeshes.swap_mesh(
 				sh,
-				LowPolyMeshes.beveled_block("brute_shoulder", Vector3(0.64, 0.58, 0.68), 0.11, Vector2(0.86, 0.88), Vector2(1.06, 1.02))
+				LowPolyMeshes.beveled_block("brute_shoulder", Vector3(0.64, 0.58, 0.68), 0.11, Vector2(0.86, 0.88), Vector2(1.06, 1.02)),
+				stone_mat if use_custom_mats else null
 			)
-			LowPolyMeshes.add_detail(
-				sh, "MagmaShard",
-				LowPolyMeshes.crystal("brute_sh_crys", 0.11, 0.34, 5),
-				magma_mat, Vector3(-0.10 if side == "L" else 0.10, 0.30, 0.0), Vector3(0.0, 0.0, 22.0 if side == "L" else -22.0)
-			)
+			if variant_id == "stormforged":
+				LowPolyMeshes.add_detail(
+					sh, "StormCoil",
+					LowPolyMeshes.lathe("brute_rod_coil", [
+						Vector3(0.14, 0.0, 0.85),
+						Vector3(0.17, 0.12, 1.05),
+						Vector3(0.12, 0.24, 1.02),
+					], 6),
+					copper_mat, Vector3(-0.08 if side == "L" else 0.08, 0.28, 0.0), Vector3(0.0, 0.0, 18.0 if side == "L" else -18.0)
+				)
+				LowPolyMeshes.add_detail(
+					sh, "StormOrb",
+					LowPolyMeshes.crystal("brute_sh_crys", 0.11, 0.34, 5),
+					crystal_mat, Vector3(-0.12 if side == "L" else 0.12, 0.48, 0.0), Vector3(0.0, 0.0, 18.0 if side == "L" else -18.0)
+				)
+			else:
+				LowPolyMeshes.add_detail(
+					sh, "MagmaShard",
+					LowPolyMeshes.crystal("brute_sh_crys", 0.11, 0.34, 5),
+					crystal_mat, Vector3(-0.10 if side == "L" else 0.10, 0.30, 0.0), Vector3(0.0, 0.0, 22.0 if side == "L" else -22.0)
+				)
 
 		var leg: MeshInstance3D = visual.get_node_or_null("LegPivot%s/Leg%s" % [side, side]) as MeshInstance3D
 		if leg:
 			LowPolyMeshes.swap_mesh(
 				leg,
-				LowPolyMeshes.beveled_block("brute_leg", Vector3(0.42, 0.64, 0.46), 0.065, Vector2(1.06, 1.04), Vector2(0.88, 0.90))
+				LowPolyMeshes.beveled_block("brute_leg", Vector3(0.42, 0.64, 0.46), 0.065, Vector2(1.06, 1.04), Vector2(0.88, 0.90)),
+				dark_rock if use_custom_mats else null
 			)
 		var foot: MeshInstance3D = visual.get_node_or_null("LegPivot%s/Foot%s" % [side, side]) as MeshInstance3D
 		if foot:
 			LowPolyMeshes.swap_mesh(
 				foot,
-				LowPolyMeshes.beveled_block("brute_foot", Vector3(0.50, 0.20, 0.62), 0.05, Vector2(0.86, 0.86), Vector2(1.08, 1.06))
+				LowPolyMeshes.beveled_block("brute_foot", Vector3(0.50, 0.20, 0.62), 0.05, Vector2(0.86, 0.86), Vector2(1.08, 1.06)),
+				stone_mat if use_custom_mats else null
 			)
 
 	# Horned monolith head
@@ -532,26 +694,28 @@ static func upgrade_brute(brute: Node3D) -> void:
 	if head:
 		LowPolyMeshes.swap_mesh(
 			head,
-			LowPolyMeshes.beveled_block("brute_head", Vector3(0.60, 0.48, 0.54), 0.08, Vector2(0.92, 0.90), Vector2(1.04, 1.02))
+			LowPolyMeshes.beveled_block("brute_head", Vector3(0.60, 0.48, 0.54), 0.08, Vector2(0.92, 0.90), Vector2(1.04, 1.02)),
+			dark_rock if use_custom_mats else null
 		)
+		var horn_mat: StandardMaterial3D = crystal_mat if variant_id == "glacier" else (copper_mat if variant_id == "stormforged" else dark_rock)
 		LowPolyMeshes.add_detail(
 			head, "HornL",
 			LowPolyMeshes.curved_horn("brute_horn_l", 0.28, 0.08, 0.02, Vector3(-0.08, 0.0, -0.06), 3, 5),
-			dark_rock, Vector3(-0.22, 0.18, -0.04), Vector3(12.0, 0.0, 28.0)
+			horn_mat, Vector3(-0.22, 0.18, -0.04), Vector3(12.0, 0.0, 28.0)
 		)
 		LowPolyMeshes.add_detail(
 			head, "HornR",
 			LowPolyMeshes.curved_horn("brute_horn_r", 0.28, 0.08, 0.02, Vector3(0.08, 0.0, -0.06), 3, 5),
-			dark_rock, Vector3(0.22, 0.18, -0.04), Vector3(12.0, 0.0, -28.0)
+			horn_mat, Vector3(0.22, 0.18, -0.04), Vector3(12.0, 0.0, -28.0)
 		)
 
 	var eye: MeshInstance3D = visual.get_node_or_null("EyeVisor") as MeshInstance3D
 	if eye:
-		LowPolyMeshes.swap_mesh(eye, LowPolyMeshes.beveled_block("brute_eye", Vector3(0.38, 0.09, 0.12), 0.02))
+		LowPolyMeshes.swap_mesh(eye, LowPolyMeshes.beveled_block("brute_eye", Vector3(0.38, 0.09, 0.12), 0.02), crystal_mat if use_custom_mats else null)
 
 	var core: MeshInstance3D = visual.get_node_or_null("CoreMesh") as MeshInstance3D
 	if core:
-		LowPolyMeshes.swap_mesh(core, LowPolyMeshes.crystal("brute_core", 0.26, 0.50, 6))
+		LowPolyMeshes.swap_mesh(core, LowPolyMeshes.crystal("brute_core", 0.26, 0.50, 6), crystal_mat if use_custom_mats else null)
 		core.rotation_degrees = Vector3.ZERO
 		core.scale = Vector3(1.0, 1.0, 0.65)
 
@@ -563,29 +727,56 @@ static func upgrade_brute(brute: Node3D) -> void:
 			if arm:
 				LowPolyMeshes.swap_mesh(
 					arm,
-					LowPolyMeshes.beveled_block("brute_arm", Vector3(0.38, 0.86, 0.40), 0.065, Vector2(0.92, 0.92), Vector2(1.08, 1.08))
+					LowPolyMeshes.beveled_block("brute_arm", Vector3(0.38, 0.86, 0.40), 0.065, Vector2(0.92, 0.92), Vector2(1.08, 1.08)),
+					dark_rock if use_custom_mats else null
 				)
 			var fist: MeshInstance3D = arms.get_node_or_null("%sFistMesh" % prefix) as MeshInstance3D
 			if fist:
 				LowPolyMeshes.swap_mesh(
 					fist,
-					LowPolyMeshes.beveled_block("brute_fist", Vector3(0.56, 0.56, 0.58), 0.095, Vector2(0.92, 0.92), Vector2(1.08, 1.06))
+					LowPolyMeshes.beveled_block("brute_fist", Vector3(0.56, 0.56, 0.58), 0.095, Vector2(0.92, 0.92), Vector2(1.08, 1.06)),
+					stone_mat if use_custom_mats else null
 				)
 			var knuckle: MeshInstance3D = arms.get_node_or_null("%sKnuckleMesh" % prefix) as MeshInstance3D
 			if knuckle:
 				LowPolyMeshes.swap_mesh(
 					knuckle,
-					LowPolyMeshes.beveled_block("brute_knuckle", Vector3(0.46, 0.14, 0.16), 0.03)
+					LowPolyMeshes.beveled_block("brute_knuckle", Vector3(0.46, 0.14, 0.16), 0.03),
+					crystal_mat if use_custom_mats else null
 				)
 
 
-static func upgrade_cultist(cultist: Node3D) -> void:
+static func upgrade_cultist(cultist: Node3D, variant_id: String = "base") -> void:
 	var visual: Node3D = cultist.get_node_or_null("Visual") as Node3D
 	if visual == null:
 		return
 
 	var gold_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.92, 0.74, 0.28, 1.0), 0.75, 0.28)
-	var crimson_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.56, 0.12, 0.24, 1.0), 0.05, 0.76)
+	var robe_mat: StandardMaterial3D = null
+	var mantle_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.56, 0.12, 0.24, 1.0), 0.05, 0.76)
+	var hood_mat: StandardMaterial3D = null
+	var sash_mat: StandardMaterial3D = null
+	var orb_mat: StandardMaterial3D = null
+	var eye_mat: StandardMaterial3D = null
+
+	if variant_id == "storm":
+		robe_mat = LowPolyMeshes.make_mat(Color(0.14, 0.20, 0.42, 1.0), 0.08, 0.74)
+		mantle_mat = LowPolyMeshes.make_mat(Color(0.18, 0.30, 0.58, 1.0), 0.14, 0.66)
+		hood_mat = LowPolyMeshes.make_mat(Color(0.10, 0.15, 0.34, 1.0), 0.10, 0.76)
+		sash_mat = LowPolyMeshes.make_mat(Color(0.98, 0.86, 0.28, 1.0), 0.68, 0.28, Color(0.95, 0.82, 0.20, 1.0), 0.65)
+		orb_mat = LowPolyMeshes.make_mat(Color(1.0, 0.96, 0.45, 1.0), 0.15, 0.18, Color(0.95, 0.92, 0.30, 1.0), 3.0)
+		eye_mat = orb_mat
+		gold_mat = sash_mat
+	elif variant_id == "plague":
+		robe_mat = LowPolyMeshes.make_mat(Color(0.14, 0.24, 0.15, 1.0), 0.04, 0.82)
+		mantle_mat = LowPolyMeshes.make_mat(Color(0.20, 0.36, 0.18, 1.0), 0.06, 0.76)
+		hood_mat = LowPolyMeshes.make_mat(Color(0.11, 0.19, 0.12, 1.0), 0.04, 0.84)
+		sash_mat = LowPolyMeshes.make_mat(Color(0.36, 0.94, 0.24, 1.0), 0.12, 0.42, Color(0.28, 0.88, 0.18, 1.0), 0.9)
+		orb_mat = LowPolyMeshes.make_mat(Color(0.40, 1.0, 0.24, 1.0), 0.10, 0.22, Color(0.30, 0.96, 0.18, 1.0), 2.8)
+		eye_mat = orb_mat
+		gold_mat = LowPolyMeshes.make_mat(Color(0.62, 0.72, 0.44, 1.0), 0.45, 0.46)
+
+	var use_custom_mats: bool = (variant_id != "base")
 
 	# Draped fluted warlock robe
 	var body_mesh: MeshInstance3D = visual.get_node_or_null("BodyMesh") as MeshInstance3D
@@ -598,7 +789,8 @@ static func upgrade_cultist(cultist: Node3D) -> void:
 				Vector3(0.32, 0.14, 0.96),
 				Vector3(0.34, 0.50, 1.04),
 				Vector3(0.24, 0.68, 1.06),
-			], 9, 1.04, 0.96, true, true, 0.06)
+			], 9, 1.04, 0.96, true, true, 0.06),
+			robe_mat.duplicate() if use_custom_mats else null
 		)
 
 	# High-collared scalloped ritual mantle
@@ -611,7 +803,8 @@ static func upgrade_cultist(cultist: Node3D) -> void:
 				Vector3(0.44, 0.04, 0.98),
 				Vector3(0.34, 0.18, 1.06),
 				Vector3(0.22, 0.22, 1.08),
-			], 8, 1.12, 0.95)
+			], 8, 1.12, 0.95),
+			mantle_mat if use_custom_mats else null
 		)
 		LowPolyMeshes.add_detail(
 			mantle, "MantleClasp",
@@ -623,10 +816,11 @@ static func upgrade_cultist(cultist: Node3D) -> void:
 	if sash:
 		LowPolyMeshes.swap_mesh(
 			sash,
-			LowPolyMeshes.beveled_block("cultist_sash", Vector3(0.18, 1.16, 0.08), 0.022, Vector2(0.84, 1.0), Vector2(1.18, 1.0))
+			LowPolyMeshes.beveled_block("cultist_sash", Vector3(0.18, 1.16, 0.08), 0.022, Vector2(0.84, 1.0), Vector2(1.18, 1.0)),
+			sash_mat if use_custom_mats else null
 		)
 
-	# Pointed low-poly cowl hood
+	# Pointed low-poly cowl hood + variant headwear (Storm Horns / Plague Doctor Beak!)
 	var hood: MeshInstance3D = visual.get_node_or_null("HoodMesh") as MeshInstance3D
 	if hood:
 		LowPolyMeshes.swap_mesh(
@@ -637,19 +831,46 @@ static func upgrade_cultist(cultist: Node3D) -> void:
 				Vector3(0.27, 0.18, 1.04),
 				Vector3(0.14, 0.30, 1.08),
 				Vector3(0.0, 0.35, 1.10),
-			], 7, 1.0, 1.12, false, true)
+			], 7, 1.0, 1.12, false, true),
+			hood_mat if use_custom_mats else null
 		)
 		LowPolyMeshes.add_detail(
 			hood, "HoodTrim",
 			LowPolyMeshes.beveled_block("cultist_hood_trim", Vector3(0.42, 0.07, 0.10), 0.02),
 			gold_mat, Vector3(0.0, 0.16, -0.24), Vector3(14.0, 0.0, 0.0)
 		)
+		if variant_id == "storm":
+			# Twin gilded lightning-crown horns rising from the hood
+			LowPolyMeshes.add_detail(
+				hood, "StormHornL",
+				LowPolyMeshes.curved_horn("cultist_storm_horn_l", 0.34, 0.048, 0.012, Vector3(-0.08, 0.0, -0.05), 3, 5),
+				gold_mat, Vector3(-0.18, 0.16, -0.06), Vector3(12.0, 0.0, 26.0)
+			)
+			LowPolyMeshes.add_detail(
+				hood, "StormHornR",
+				LowPolyMeshes.curved_horn("cultist_storm_horn_r", 0.34, 0.048, 0.012, Vector3(0.08, 0.0, -0.05), 3, 5),
+				gold_mat, Vector3(0.18, 0.16, -0.06), Vector3(12.0, 0.0, -26.0)
+			)
+		elif variant_id == "plague":
+			# Iconic low-poly beaked Plague Doctor mask protruding forward from under the hood!
+			var mask_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.84, 0.80, 0.68, 1.0), 0.05, 0.66)
+			LowPolyMeshes.add_detail(
+				hood, "PlagueBeak",
+				LowPolyMeshes.lathe("cultist_plague_beak", [
+					Vector3(0.13, -0.02, 0.88),
+					Vector3(0.09, 0.14, 1.02),
+					Vector3(0.03, 0.30, 1.08),
+					Vector3(0.0, 0.36, 1.12),
+				], 5, 0.92, 1.10, false, true),
+				mask_mat, Vector3(0.0, -0.04, -0.22), Vector3(-102.0, 0.0, 0.0)
+			)
 
 	var cowl_tip: MeshInstance3D = visual.get_node_or_null("CowlTipMesh") as MeshInstance3D
 	if cowl_tip:
 		LowPolyMeshes.swap_mesh(
 			cowl_tip,
-			LowPolyMeshes.curved_horn("cultist_cowl_tip", 0.46, 0.20, 0.025, Vector3(0.0, 0.0, 0.16), 3, 6)
+			LowPolyMeshes.curved_horn("cultist_cowl_tip", 0.46, 0.20, 0.025, Vector3(0.0, 0.0, 0.16), 3, 6),
+			hood_mat if use_custom_mats else null
 		)
 
 	var face_shadow: MeshInstance3D = visual.get_node_or_null("FaceShadowMesh") as MeshInstance3D
@@ -666,9 +887,9 @@ static func upgrade_cultist(cultist: Node3D) -> void:
 	for eye_name in ["EyeL", "EyeR"]:
 		var eye: MeshInstance3D = visual.get_node_or_null(eye_name) as MeshInstance3D
 		if eye:
-			LowPolyMeshes.swap_mesh(eye, LowPolyMeshes.crystal("cultist_eye", 0.048, 0.09, 4))
+			LowPolyMeshes.swap_mesh(eye, LowPolyMeshes.crystal("cultist_eye", 0.048, 0.09, 4), eye_mat)
 
-	# Gnarled twisted warlock staff + curved crescent prongs + floating crystal
+	# Gnarled twisted warlock staff + curved crescent prongs + floating crystal + elemental VFX
 	var staff_pivot: Node3D = visual.get_node_or_null("StaffPivot") as Node3D
 	if staff_pivot:
 		var staff: MeshInstance3D = staff_pivot.get_node_or_null("StaffMesh") as MeshInstance3D
@@ -683,17 +904,17 @@ static func upgrade_cultist(cultist: Node3D) -> void:
 					Vector3(0.088, 0.84, 1.08),
 				], 6, 1.0, 1.0, true, true, 0.28)
 			)
-			# Cloth ribbon wrapped below staff crown
 			LowPolyMeshes.add_detail(
 				staff, "StaffRibbon",
 				LowPolyMeshes.beveled_block("cultist_ribbon", Vector3(0.13, 0.16, 0.13), 0.025),
-				crimson_mat, Vector3(0.0, 0.64, 0.0)
+				mantle_mat, Vector3(0.0, 0.64, 0.0)
 			)
 		var fork_l: MeshInstance3D = staff_pivot.get_node_or_null("StaffForkL") as MeshInstance3D
 		if fork_l:
 			LowPolyMeshes.swap_mesh(
 				fork_l,
-				LowPolyMeshes.curved_horn("cultist_prong_l", 0.36, 0.045, 0.015, Vector3(0.11, 0.0, 0.0), 3, 5)
+				LowPolyMeshes.curved_horn("cultist_prong_l", 0.36, 0.045, 0.015, Vector3(0.11, 0.0, 0.0), 3, 5),
+				gold_mat if use_custom_mats else null
 			)
 			fork_l.position = Vector3(-0.10, 0.78, -0.25)
 			fork_l.rotation_degrees = Vector3(0.0, 0.0, 24.0)
@@ -701,13 +922,18 @@ static func upgrade_cultist(cultist: Node3D) -> void:
 		if fork_r:
 			LowPolyMeshes.swap_mesh(
 				fork_r,
-				LowPolyMeshes.curved_horn("cultist_prong_r", 0.36, 0.045, 0.015, Vector3(-0.11, 0.0, 0.0), 3, 5)
+				LowPolyMeshes.curved_horn("cultist_prong_r", 0.36, 0.045, 0.015, Vector3(-0.11, 0.0, 0.0), 3, 5),
+				gold_mat if use_custom_mats else null
 			)
 			fork_r.position = Vector3(0.10, 0.78, -0.25)
 			fork_r.rotation_degrees = Vector3(0.0, 0.0, -24.0)
 		var orb: MeshInstance3D = staff_pivot.get_node_or_null("StaffOrbMesh") as MeshInstance3D
 		if orb:
-			LowPolyMeshes.swap_mesh(orb, LowPolyMeshes.crystal("cultist_orb", 0.20, 0.44, 6))
+			LowPolyMeshes.swap_mesh(orb, LowPolyMeshes.crystal("cultist_orb", 0.20, 0.44, 6), orb_mat.duplicate() if orb_mat else null)
+			if variant_id == "storm":
+				ElementalVFX.attach_element_vfx(orb, "lightning", 0.20, false, "StaffVFX")
+			elif variant_id == "plague":
+				ElementalVFX.attach_element_vfx(orb, "poison", 0.20, false, "StaffVFX")
 
 
 static func upgrade_boss_warden(boss: Node3D) -> void:

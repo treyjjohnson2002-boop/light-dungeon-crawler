@@ -1,6 +1,10 @@
 class_name BruteEnemy
 extends EnemyBase
 ## Heavy armored golem that marches slowly and unleashes a telegraphed AoE ground slam.
+## Variants:
+## - "base": Stone Brute (Physical)
+## - "glacier": Glacier Golem (Frost — icy crystal spires + chilling snow slam)
+## - "stormforged": Stormforged Colossus (Lightning — Tesla pylons + crackling 3D arc slam)
 
 enum State { CHASE, WINDUP, SLAM, RECOVER }
 
@@ -20,10 +24,26 @@ enum State { CHASE, WINDUP, SLAM, RECOVER }
 var _state: State = State.CHASE
 var _state_timer: float = 0.0
 var _telegraph_mat: StandardMaterial3D
+var _shockwave_mat: StandardMaterial3D
+
+
+func _apply_variant_config() -> void:
+	if variant_id == "glacier":
+		enemy_name = "Glacier Golem"
+		element_type = "frost"
+		xp_reward = 90
+		if health:
+			health.max_health = int(round(health.max_health * 1.18))
+			health.reset_health()
+	elif variant_id == "stormforged":
+		enemy_name = "Stormforged Colossus"
+		element_type = "lightning"
+		windup_duration = 0.76
+		xp_reward = 95
 
 
 func _upgrade_visual_model() -> void:
-	LowPolyStylizer.upgrade_brute(self)
+	LowPolyStylizer.upgrade_brute(self, variant_id)
 
 
 func _on_enemy_ready() -> void:
@@ -31,9 +51,22 @@ func _on_enemy_ready() -> void:
 	slam_hitbox.knockback_force = slam_knockback
 	slam_hitbox.team = "enemy"
 	slam_hitbox.owner_id = 0
+	slam_hitbox.damage_type = element_type
+	if variant_id == "glacier":
+		slam_hitbox.status_duration = 3.0
+	elif variant_id == "stormforged":
+		slam_hitbox.status_duration = 1.8
+
 	telegraph_ring.visible = false
 	shockwave_mesh.visible = false
 	_telegraph_mat = _duplicate_mesh_material(telegraph_ring)
+	_shockwave_mat = _duplicate_mesh_material(shockwave_mesh)
+	if _shockwave_mat and variant_id != "base":
+		var col: Color = ElementalVFX.get_element_color(element_type)
+		_shockwave_mat.albedo_color = Color(col.r, col.g, col.b, 0.72)
+		_shockwave_mat.emission_enabled = true
+		_shockwave_mat.emission = col
+		_shockwave_mat.emission_energy_multiplier = 3.2
 
 
 func _on_difficulty_scaled(damage_mult: float) -> void:
@@ -73,7 +106,14 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 			arms_pivot.rotation = Vector3(lerpf(0.0, 1.65, t), 0.0, 0.0)
 			telegraph_ring.scale = Vector3(lerpf(0.35, 1.0, t), 1.0, lerpf(0.35, 1.0, t))
 			if _telegraph_mat:
-				_telegraph_mat.albedo_color = Color(1.0, lerpf(0.55, 0.15, t), 0.1, 0.35 + t * 0.35)
+				if variant_id == "glacier":
+					_telegraph_mat.albedo_color = Color(0.45, lerpf(0.86, 0.96, t), 1.0, 0.36 + t * 0.36)
+					_telegraph_mat.emission = Color(0.42, 0.90, 1.0)
+				elif variant_id == "stormforged":
+					_telegraph_mat.albedo_color = Color(1.0, lerpf(0.95, 0.85, t), 0.25, 0.38 + t * 0.36)
+					_telegraph_mat.emission = Color(0.98, 0.92, 0.30)
+				else:
+					_telegraph_mat.albedo_color = Color(1.0, lerpf(0.55, 0.15, t), 0.1, 0.35 + t * 0.35)
 				_telegraph_mat.emission_energy_multiplier = 1.2 + t * 2.5
 			if _state_timer <= 0.0:
 				_trigger_slam()
@@ -112,6 +152,19 @@ func _trigger_slam() -> void:
 	shockwave_mesh.scale = Vector3(0.5, 1.0, 0.5)
 	slam_hitbox.activate()
 	GameState.request_camera_shake(0.32, 0.22)
+
+	var scene_root: Node = get_tree().current_scene
+	if scene_root:
+		var origin: Vector3 = global_position + Vector3(0.0, 0.45, 0.0)
+		if variant_id == "glacier":
+			ElementalVFX.spawn_impact_burst(scene_root, origin, "frost", 1.75)
+		elif variant_id == "stormforged":
+			ElementalVFX.spawn_impact_burst(scene_root, origin, "lightning", 1.65)
+			# Unleash 5 radial crackling 3D lightning tendrils shooting across the slam zone!
+			for i in range(5):
+				var ang: float = (TAU / 5.0) * float(i) + randf_range(-0.25, 0.25)
+				var end_p: Vector3 = origin + Vector3(cos(ang) * slam_radius, randf_range(-0.1, 0.65), sin(ang) * slam_radius)
+				ElementalVFX.spawn_lightning_arc(scene_root, origin + Vector3(0.0, 0.45, 0.0), end_p, Color(0.98, 0.96, 0.48, 1.0), 0.30, 0.055, 1)
 
 
 func _start_recover() -> void:

@@ -1,11 +1,14 @@
 class_name EnemyBase
 extends CharacterBody3D
-## Shared base class for dungeon enemies: health, chill, knockback, facing,
-## hit-flash feedback, XP drops, and clean death notification.
+## Shared base class for dungeon enemies: health, elemental variants, elemental
+## status effects (Burn, Chill, Shock, Poison), knockback, facing, hit-flash
+## feedback, XP drops, and clean death notification.
 
 signal enemy_died(enemy: EnemyBase)
 
 @export var enemy_name: String = "Enemy"
+@export var variant_id: String = "base"
+@export var element_type: String = "physical"
 @export var move_speed: float = 4.2
 @export var xp_reward: int = 35
 @export var knockback_friction: float = 34.0
@@ -26,15 +29,25 @@ var _walk_phase: float = 0.0
 var _knockback_velocity: Vector3 = Vector3.ZERO
 var _hit_flash_timer: float = 0.0
 var _chill_timer: float = 0.0
+var _burn_timer: float = 0.0
+var _burn_dps: int = 5
+var _burn_tick_accum: float = 0.0
+var _poison_timer: float = 0.0
+var _poison_dps: int = 6
+var _poison_tick_accum: float = 0.0
+var _shock_timer: float = 0.0
 var _death_timer: float = 0.0
 var _body_material: StandardMaterial3D
 var _leg_pivot_l: Node3D
 var _leg_pivot_r: Node3D
 var _cape_pivot: Node3D
+var _status_vfx_node: Node3D = null
+var _status_vfx_elem: String = ""
 
 
 func _ready() -> void:
 	add_to_group("enemies")
+	_apply_variant_config()
 	_upgrade_visual_model()
 	_body_material = _duplicate_mesh_material(body_mesh)
 	if visual:
@@ -48,8 +61,12 @@ func _ready() -> void:
 
 	if hp_label:
 		hp_label.visible = show_hp_label
-	_update_hp_label()
 	_on_enemy_ready()
+	_update_hp_label()
+
+
+func _apply_variant_config() -> void:
+	pass
 
 
 func _upgrade_visual_model() -> void:
@@ -122,16 +139,56 @@ func _tick_ai(_delta: float, _target: Node3D) -> void:
 
 
 func get_speed_multiplier() -> float:
-	return 0.48 if _chill_timer > 0.0 else 1.0
+	if _chill_timer > 0.0:
+		return 0.48
+	if _shock_timer > 0.0:
+		return 0.74
+	return 1.0
 
 
 func apply_chill(duration: float) -> void:
 	if health.is_dead:
 		return
+	var was_chilled: bool = _chill_timer > 0.0
 	_chill_timer = maxf(_chill_timer, duration)
 	_refresh_status_visual()
+	_sync_status_vfx()
 	_update_hp_label()
-	GameState.log_event("%s chilled for %.1fs!" % [enemy_name, duration])
+	if not was_chilled:
+		GameState.log_event("%s chilled for %.1fs!" % [enemy_name, duration])
+
+
+func apply_elemental_effect(elem_type: String, duration: float, tick_damage: int = 0) -> void:
+	if health.is_dead:
+		return
+	match elem_type:
+		"fire":
+			var was_burning: bool = _burn_timer > 0.0
+			_burn_timer = maxf(_burn_timer, maxf(2.0, duration))
+			_burn_dps = maxi(_burn_dps, tick_damage if tick_damage > 0 else 5)
+			if not was_burning:
+				_burn_tick_accum = 0.0
+				GameState.log_event("%s ignited! (Burn)" % enemy_name)
+		"frost":
+			apply_chill(maxf(2.0, duration))
+			return
+		"lightning":
+			var was_shocked: bool = _shock_timer > 0.0
+			_shock_timer = maxf(_shock_timer, maxf(1.2, duration))
+			if not was_shocked:
+				GameState.log_event("%s shocked by lightning!" % enemy_name)
+		"poison":
+			var was_poisoned: bool = _poison_timer > 0.0
+			_poison_timer = maxf(_poison_timer, maxf(3.0, duration))
+			_poison_dps = maxi(_poison_dps, tick_damage if tick_damage > 0 else 6)
+			if not was_poisoned:
+				_poison_tick_accum = 0.0
+				GameState.log_event("%s poisoned with acid!" % enemy_name)
+		_:
+			return
+	_refresh_status_visual()
+	_sync_status_vfx()
+	_update_hp_label()
 
 
 func apply_difficulty_scale(hp_mult: float, damage_mult: float, speed_mult: float = 1.0) -> void:
@@ -161,6 +218,8 @@ func _face_direction(dir: Vector3, delta: float, instant: bool = false) -> void:
 
 
 func _tick_status(delta: float) -> void:
+	var status_changed: bool = false
+
 	if _hit_flash_timer > 0.0:
 		_hit_flash_timer = maxf(0.0, _hit_flash_timer - delta)
 		if _hit_flash_timer <= 0.0:
@@ -169,8 +228,64 @@ func _tick_status(delta: float) -> void:
 	if _chill_timer > 0.0:
 		_chill_timer = maxf(0.0, _chill_timer - delta)
 		if _chill_timer <= 0.0:
-			_refresh_status_visual()
-			_update_hp_label()
+			status_changed = true
+
+	if _shock_timer > 0.0:
+		_shock_timer = maxf(0.0, _shock_timer - delta)
+		if _shock_timer <= 0.0:
+			status_changed = true
+
+	if _burn_timer > 0.0 and not health.is_dead:
+		_burn_timer = maxf(0.0, _burn_timer - delta)
+		_burn_tick_accum += delta
+		if _burn_tick_accum >= 0.65:
+			_burn_tick_accum -= 0.65
+			health.take_dot_damage(maxi(1, int(round(_burn_dps * 0.65))), 1)
+		if _burn_timer <= 0.0:
+			status_changed = true
+
+	if _poison_timer > 0.0 and not health.is_dead:
+		_poison_timer = maxf(0.0, _poison_timer - delta)
+		_poison_tick_accum += delta
+		if _poison_tick_accum >= 0.65:
+			_poison_tick_accum -= 0.65
+			health.take_dot_damage(maxi(1, int(round(_poison_dps * 0.65))), 1)
+		if _poison_timer <= 0.0:
+			status_changed = true
+
+	if status_changed:
+		_refresh_status_visual()
+		_sync_status_vfx()
+		_update_hp_label()
+
+
+func _get_dominant_status_element() -> String:
+	if _poison_timer > 0.0:
+		return "poison"
+	if _burn_timer > 0.0:
+		return "fire"
+	if _shock_timer > 0.0:
+		return "lightning"
+	if _chill_timer > 0.0:
+		return "frost"
+	return ""
+
+
+func _sync_status_vfx() -> void:
+	if visual == null:
+		return
+	var active_elem: String = _get_dominant_status_element()
+	if active_elem == _status_vfx_elem:
+		return
+	if _status_vfx_node != null and is_instance_valid(_status_vfx_node):
+		_status_vfx_node.queue_free()
+		_status_vfx_node = null
+	_status_vfx_elem = active_elem
+	if active_elem.is_empty():
+		return
+	_status_vfx_node = ElementalVFX.attach_element_vfx(visual, active_elem, 0.34, false, "StatusEffectVFX")
+	if _status_vfx_node:
+		_status_vfx_node.position = Vector3(0.0, 0.95, 0.0)
 
 
 func _refresh_status_visual() -> void:
@@ -180,6 +295,18 @@ func _refresh_status_visual() -> void:
 		_body_material.emission_enabled = true
 		_body_material.emission = Color(1.0, 0.92, 0.82)
 		_body_material.emission_energy_multiplier = 2.0
+	elif _poison_timer > 0.0:
+		_body_material.emission_enabled = true
+		_body_material.emission = Color(0.32, 0.98, 0.22)
+		_body_material.emission_energy_multiplier = 1.05
+	elif _burn_timer > 0.0:
+		_body_material.emission_enabled = true
+		_body_material.emission = Color(1.0, 0.42, 0.10)
+		_body_material.emission_energy_multiplier = 1.15
+	elif _shock_timer > 0.0:
+		_body_material.emission_enabled = true
+		_body_material.emission = Color(0.95, 0.95, 0.42)
+		_body_material.emission_energy_multiplier = 1.2
 	elif _chill_timer > 0.0:
 		_body_material.emission_enabled = true
 		_body_material.emission = Color(0.45, 0.88, 1.0)
@@ -198,10 +325,18 @@ func _update_hp_label() -> void:
 		return
 	if health.is_dead:
 		hp_label.text = ""
-	elif _chill_timer > 0.0:
-		hp_label.text = "%s\n%d / %d [CHILLED]" % [enemy_name, health.current_health, health.max_health]
-	else:
-		hp_label.text = "%s\n%d / %d" % [enemy_name, health.current_health, health.max_health]
+		return
+	var tags: Array = []
+	if _burn_timer > 0.0:
+		tags.append("BURN")
+	if _poison_timer > 0.0:
+		tags.append("POISON")
+	if _chill_timer > 0.0:
+		tags.append("CHILL")
+	if _shock_timer > 0.0:
+		tags.append("SHOCK")
+	var tag_str: String = (" [%s]" % ", ".join(tags)) if not tags.is_empty() else ""
+	hp_label.text = "%s\n%d / %d%s" % [enemy_name, health.current_health, health.max_health, tag_str]
 
 
 func _duplicate_mesh_material(mesh_node: MeshInstance3D) -> StandardMaterial3D:
@@ -231,6 +366,13 @@ func _on_damaged(amount: int, knockback: Vector3, _source_id: int) -> void:
 func _on_died(_source_id: int) -> void:
 	_death_timer = 0.35
 	_chill_timer = 0.0
+	_burn_timer = 0.0
+	_poison_timer = 0.0
+	_shock_timer = 0.0
+	if _status_vfx_node != null and is_instance_valid(_status_vfx_node):
+		_status_vfx_node.queue_free()
+		_status_vfx_node = null
+	_status_vfx_elem = ""
 	_deactivate_attack_nodes()
 	if hurtbox:
 		hurtbox.set_deferred("monitorable", false)

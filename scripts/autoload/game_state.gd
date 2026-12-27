@@ -118,6 +118,22 @@ const STARTER_SHOP: Array = [
 		"cost": 850,
 		"description": "Start every run with Ember Signet (+10 Spell DMG)",
 	},
+	{
+		"id": "starter_hearthstone",
+		"name": "Hearthstone Amulet",
+		"item_id": "hearthstone_amulet",
+		"qty": 1,
+		"cost": 540,
+		"description": "Start every run with +25 HP, +30% Fire & Frost Res",
+	},
+	{
+		"id": "starter_talisman",
+		"name": "Grounded Talisman",
+		"item_id": "grounded_talisman",
+		"qty": 1,
+		"cost": 580,
+		"description": "Start every run with +6 Spell, +30% Lightning & Poison Res",
+	},
 ]
 
 const CAPE_COSMETICS: Array = [
@@ -307,6 +323,31 @@ func add_banked_gold(amount: int) -> void:
 	meta_progress_changed.emit()
 
 
+func spend_banked_gold(amount: int) -> bool:
+	if amount <= 0:
+		return true
+	if banked_gold < amount:
+		return false
+	banked_gold -= amount
+	_save_progress()
+	meta_progress_changed.emit()
+	return true
+
+
+func reset_gold_and_shop() -> void:
+	banked_gold = 0
+	backpack_level = 0
+	runs_completed = 0
+	owned_starters = []
+	enabled_starters = []
+	owned_capes = ["crimson_royal"]
+	owned_auras = ["none"]
+	equipped_cape = "crimson_royal"
+	equipped_aura = "none"
+	_save_progress()
+	meta_progress_changed.emit()
+
+
 func get_cape_cosmetic(cape_id: String = "") -> Dictionary:
 	var target: String = equipped_cape if cape_id.is_empty() else cape_id
 	for entry in CAPE_COSMETICS:
@@ -425,7 +466,12 @@ func choose_next_difficulty(tier: int, keep_gear: bool = true) -> void:
 	run_next_difficulty_chosen.emit(current_difficulty_tier, keep_gear)
 
 
-func request_merchant_open(merchant_name: String = "Bram the Peddler") -> void:
+var active_merchant_stock: Array = []
+
+
+func request_merchant_open(merchant_name: String = "Bram the Peddler", stock_items: Array = []) -> void:
+	if not stock_items.is_empty():
+		active_merchant_stock = stock_items
 	merchant_open_requested.emit(merchant_name)
 
 

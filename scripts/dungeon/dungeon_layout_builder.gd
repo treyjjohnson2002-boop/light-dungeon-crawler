@@ -176,7 +176,8 @@ static func _build_cave_layout(zone: Dictionary, zone_idx: int, wall_h: float, e
 
 		if e_type == "spider_nest":
 			spawn_pos.y = 0.0
-		placed_enemies.append({"type": e_type, "pos": spawn_pos})
+		var e_variant: String = str(e_spec.get("variant", "normal" if e_type == "spider_nest" else "base"))
+		placed_enemies.append({"type": e_type, "variant": e_variant, "pos": spawn_pos})
 		avoid_pts.append(spawn_pos)
 
 	return {
@@ -644,13 +645,14 @@ static func _distribute_enemies_to_hall_and_rooms(
 
 	for i in range(enemy_list.size()):
 		var e_type: String = str(enemy_list[i]["type"])
+		var e_variant: String = str(enemy_list[i].get("variant", "normal" if e_type == "spider_nest" else "base"))
 		# Always put Spider Nests inside sealed rooms when rooms exist so they don't hatch before the door opens!
 		var assign_to_room: bool = (e_type == "spider_nest") or (hall_count >= hall_quota)
 		if not assign_to_room:
 			var hz: float = hall_z_slots[hall_count % hall_z_slots.size()]
 			var hx: float = (-1.8 if (hall_count % 2 == 0) else 1.8)
 			hx = clampf(hx, -hall_half_x + 1.2, hall_half_x - 1.2)
-			hall_enemies.append({"type": e_type, "pos": Vector3(hx, 0.2, hz)})
+			hall_enemies.append({"type": e_type, "variant": e_variant, "pos": Vector3(hx, 0.2, hz)})
 			hall_count += 1
 		else:
 			var rid: String = str(room_ids[room_cursor % room_ids.size()])
@@ -658,14 +660,15 @@ static func _distribute_enemies_to_hall_and_rooms(
 			var r_info: Dictionary = sub_rooms[rid]
 			var existing_n: int = (r_info["enemies"] as Array).size()
 			var r_pos: Vector3 = _pick_point_in_subroom(r_info, existing_n, e_type == "spider_nest")
-			(r_info["enemies"] as Array).append({"type": e_type, "pos": r_pos})
+			(r_info["enemies"] as Array).append({"type": e_type, "variant": e_variant, "pos": r_pos})
 
 	# Guarantee every sealed room has at least 1 enemy so opening a door is always exciting!
 	for rid in room_ids:
 		var r_info: Dictionary = sub_rooms[rid]
 		if (r_info["enemies"] as Array).is_empty():
 			var fallback_pos: Vector3 = _pick_point_in_subroom(r_info, 0, false)
-			(r_info["enemies"] as Array).append({"type": "rusher", "pos": fallback_pos})
+			var fallback_var: String = "ashen" if randf() < 0.5 else "frostbone"
+			(r_info["enemies"] as Array).append({"type": "rusher", "variant": fallback_var, "pos": fallback_pos})
 
 	return hall_enemies
 

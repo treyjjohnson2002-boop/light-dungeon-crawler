@@ -1,6 +1,10 @@
 class_name RusherEnemy
 extends EnemyBase
 ## Agile melee chaser that closes in and performs a telegraphed lunge slash.
+## Variants:
+## - "base": Skeleton Rusher (Physical)
+## - "ashen": Ashen Skeleton (Fire — flaming falchion + smoke, ignites on hit)
+## - "frostbone": Frostbone Stalker (Frost — ice falchion + snow trail, chills on hit)
 
 enum State { CHASE, WINDUP, LUNGE, RECOVER }
 
@@ -20,10 +24,28 @@ var _state: State = State.CHASE
 var _state_timer: float = 0.0
 var _lunge_dir: Vector3 = Vector3.FORWARD
 var _slash_mat: StandardMaterial3D
+var _windup_glow: Color = Color(1.0, 0.22, 0.16)
+
+
+func _apply_variant_config() -> void:
+	if variant_id == "ashen":
+		enemy_name = "Ashen Skeleton"
+		element_type = "fire"
+		lunge_speed = 12.4
+		xp_reward = 42
+		_windup_glow = Color(1.0, 0.48, 0.10)
+	elif variant_id == "frostbone":
+		enemy_name = "Frostbone Stalker"
+		element_type = "frost"
+		xp_reward = 42
+		_windup_glow = Color(0.45, 0.92, 1.0)
+		if health:
+			health.max_health = int(round(health.max_health * 1.15))
+			health.reset_health()
 
 
 func _upgrade_visual_model() -> void:
-	LowPolyStylizer.upgrade_rusher(self)
+	LowPolyStylizer.upgrade_rusher(self, variant_id)
 
 
 func _on_enemy_ready() -> void:
@@ -31,8 +53,22 @@ func _on_enemy_ready() -> void:
 	attack_hitbox.knockback_force = attack_knockback
 	attack_hitbox.team = "enemy"
 	attack_hitbox.owner_id = 0
+	attack_hitbox.damage_type = element_type
+	if variant_id == "ashen":
+		attack_hitbox.status_duration = 3.0
+		attack_hitbox.status_tick_damage = 4
+	elif variant_id == "frostbone":
+		attack_hitbox.status_duration = 2.6
+		attack_hitbox.status_tick_damage = 0
+
 	slash_mesh.visible = false
 	_slash_mat = _duplicate_mesh_material(slash_mesh)
+	if _slash_mat and variant_id != "base":
+		var col: Color = ElementalVFX.get_element_color(element_type)
+		_slash_mat.albedo_color = Color(col.r, col.g, col.b, 0.68)
+		_slash_mat.emission_enabled = true
+		_slash_mat.emission = col
+		_slash_mat.emission_energy_multiplier = 2.4
 
 
 func _on_difficulty_scaled(damage_mult: float) -> void:
@@ -75,7 +111,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 			weapon_pivot.rotation = Vector3(lerpf(0.0, 1.05, t), lerpf(0.0, -0.95, t), 0.0)
 			if _body_material and _hit_flash_timer <= 0.0:
 				_body_material.emission_enabled = true
-				_body_material.emission = Color(1.0, 0.22, 0.16)
+				_body_material.emission = _windup_glow
 				_body_material.emission_energy_multiplier = 0.6 + t * 1.6
 			if _state_timer <= 0.0:
 				_start_lunge()

@@ -1,7 +1,10 @@
 class_name Projectile
 extends Area3D
-## Reusable 3D projectile supporting elemental colors and effects
-## (Fire splash, Frost chill, Lightning chain).
+## Reusable 3D projectile supporting elemental shapes, VFX trails, and status effects:
+## - Fireball: flames + rising smoke trail, explosive splash + Burn DoT
+## - Ice Lance: sculpted crystal lance + drifting snow trail, Chill slow
+## - Lightning Bolt: crackling 3D lightning tendrils + visible chain lightning arcs, Shock
+## - Poison Bolt: bubbling acid glob + dripping acidic green droplets, Poison DoT
 
 @export var speed: float = 18.0
 @export var lifetime: float = 1.8
@@ -18,6 +21,11 @@ var element_id: String = "arcane"
 var splash_radius: float = 0.0
 var slow_duration: float = 0.0
 var chain_radius: float = 0.0
+var burn_duration: float = 0.0
+var burn_dps: int = 0
+var poison_duration: float = 0.0
+var poison_dps: int = 0
+var shock_duration: float = 0.0
 
 var _age: float = 0.0
 var _consumed: bool = false
@@ -45,8 +53,13 @@ func setup(spawn_dir: Vector3, proj_team: String, proj_owner_id: int, proj_damag
 		splash_radius = float(spell_info.get("splash_radius", 0.0))
 		slow_duration = float(spell_info.get("slow_duration", 0.0))
 		chain_radius = float(spell_info.get("chain_radius", 0.0))
-		var col: Color = spell_info.get("color", Color(0.35, 0.85, 1.0, 1.0))
-		_apply_element_color(col)
+		burn_duration = float(spell_info.get("burn_duration", 0.0))
+		burn_dps = int(spell_info.get("burn_dps", 0))
+		poison_duration = float(spell_info.get("poison_duration", 0.0))
+		poison_dps = int(spell_info.get("poison_dps", 0))
+		shock_duration = float(spell_info.get("shock_duration", 0.0))
+		var col: Color = spell_info.get("color", ElementalVFX.get_element_color(element_id))
+		_apply_element_visuals(col)
 		if spell_info.has("scale_mult"):
 			scale = Vector3.ONE * float(spell_info["scale_mult"])
 
@@ -62,14 +75,42 @@ func setup(spawn_dir: Vector3, proj_team: String, proj_owner_id: int, proj_damag
 func _physics_process(delta: float) -> void:
 	global_position += direction * speed * delta
 	if visual:
-		visual.rotation.z += delta * 7.5
+		if element_id == "frost":
+			# Ice Lance spirals cleanly around its own forward spear axis
+			visual.rotate_object_local(Vector3.UP, delta * 11.0)
+		else:
+			visual.rotation.z += delta * 7.5
 	_age += delta
 	if _age >= lifetime:
 		queue_free()
 
 
-func _apply_element_color(col: Color) -> void:
+func _apply_element_visuals(col: Color) -> void:
 	if visual:
+		# Give each elemental projectile a signature low-poly silhouette
+		if element_id == "frost":
+			# Elongated sleek Ice Lance crystal spear pointed forward (-Z after 90° X rotation)
+			var lance_mesh: ArrayMesh = LowPolyMeshes.lathe("proj_ice_lance", [
+				Vector3(0.0, -0.58, 1.12),
+				Vector3(0.14, -0.18, 1.06),
+				Vector3(0.18, 0.08, 1.00),
+				Vector3(0.09, 0.34, 0.90),
+				Vector3(0.0, 0.46, 0.82),
+			], 5, 1.0, 1.0, false, false)
+			LowPolyMeshes.swap_mesh(visual, lance_mesh)
+			visual.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+		elif element_id == "poison":
+			# Bulbous bubbling toxic glob
+			var acid_mesh: ArrayMesh = LowPolyMeshes.lathe("proj_poison_glob", [
+				Vector3(0.0, -0.26, 0.90),
+				Vector3(0.22, -0.10, 1.05),
+				Vector3(0.25, 0.06, 1.10),
+				Vector3(0.16, 0.22, 1.04),
+				Vector3(0.0, 0.30, 0.98),
+			], 6, 1.04, 0.96, false, false)
+			LowPolyMeshes.swap_mesh(visual, acid_mesh)
+			visual.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+
 		var src: Material = visual.get_surface_override_material(0)
 		if src == null and visual.mesh != null and visual.mesh.get_surface_count() > 0:
 			src = visual.mesh.surface_get_material(0)
@@ -78,14 +119,25 @@ func _apply_element_color(col: Color) -> void:
 		mat.albedo_color = col
 		mat.emission_enabled = true
 		mat.emission = col
-		mat.emission_energy_multiplier = 2.6
+		mat.emission_energy_multiplier = 2.8
 		visual.set_surface_override_material(0, mat)
+
 	if glow_light:
 		glow_light.light_color = col
+		glow_light.light_energy = 2.1 if element_id in ["fire", "lightning", "poison"] else 1.7
+
 	if element_id == "fire":
-		scale = Vector3.ONE * 1.35
+		scale = Vector3.ONE * 1.32
+	elif element_id == "frost":
+		scale = Vector3(1.05, 1.05, 1.25)
 	elif element_id == "lightning":
-		scale = Vector3(0.85, 0.85, 1.7)
+		scale = Vector3(0.85, 0.85, 1.75)
+	elif element_id == "poison":
+		scale = Vector3.ONE * 1.18
+
+	# Attach signature elemental VFX (fire+smoke, snow trail, lightning tendrils, acid drips)
+	if element_id in ["fire", "frost", "lightning", "poison"]:
+		ElementalVFX.attach_element_vfx(self, element_id, 0.24, true, "ProjectileVFX")
 
 
 func _on_area_entered(area: Area3D) -> void:
@@ -98,9 +150,11 @@ func _on_area_entered(area: Area3D) -> void:
 		return
 
 	_consumed = true
-	hurtbox.receive_hit(damage, direction * knockback_force, owner_id)
+	var hit_landed: bool = hurtbox.receive_hit(damage, direction * knockback_force, owner_id, element_id)
 	var hit_actor: Node = hurtbox.get_parent()
-	_apply_elemental_effects(hit_actor)
+	_spawn_impact_vfx()
+	if hit_landed:
+		_apply_elemental_effects(hit_actor)
 	queue_free()
 
 
@@ -112,16 +166,40 @@ func _on_body_entered(body: Node3D) -> void:
 	if body is CollisionObject3D and not (body as CollisionObject3D).get_collision_layer_value(1):
 		return
 	_consumed = true
+	_spawn_impact_vfx()
 	if splash_radius > 0.0 and team == "player":
 		_trigger_fire_splash(null)
 	queue_free()
 
 
+func _spawn_impact_vfx() -> void:
+	if element_id in ["fire", "frost", "lightning", "poison"]:
+		var scene_root: Node = get_tree().current_scene
+		if scene_root:
+			var burst_scale: float = 1.35 if splash_radius > 0.0 else 0.92
+			ElementalVFX.spawn_impact_burst(scene_root, global_position, element_id, burst_scale)
+
+
+func _apply_status_to_target(target: Node) -> void:
+	if target == null or not is_instance_valid(target):
+		return
+	if burn_duration > 0.0 and target.has_method("apply_elemental_effect"):
+		target.apply_elemental_effect("fire", burn_duration, maxi(1, burn_dps))
+	if poison_duration > 0.0 and target.has_method("apply_elemental_effect"):
+		target.apply_elemental_effect("poison", poison_duration, maxi(1, poison_dps))
+	if shock_duration > 0.0 and target.has_method("apply_elemental_effect"):
+		target.apply_elemental_effect("lightning", shock_duration, 0)
+	if slow_duration > 0.0:
+		if target.has_method("apply_elemental_effect"):
+			target.apply_elemental_effect("frost", slow_duration, 0)
+		elif target.has_method("apply_chill"):
+			target.apply_chill(slow_duration)
+
+
 func _apply_elemental_effects(primary_target: Node) -> void:
+	_apply_status_to_target(primary_target)
 	if team != "player":
 		return
-	if slow_duration > 0.0 and primary_target and primary_target.has_method("apply_chill"):
-		primary_target.apply_chill(slow_duration)
 	if splash_radius > 0.0:
 		_trigger_fire_splash(primary_target)
 	if chain_radius > 0.0:
@@ -139,7 +217,9 @@ func _trigger_fire_splash(exclude_target: Node) -> void:
 			if hb is HurtboxComponent:
 				var push: Vector3 = (enemy.global_position - global_position).normalized()
 				push.y = 0.0
-				hb.receive_hit(splash_dmg, push * knockback_force, owner_id)
+				if hb.receive_hit(splash_dmg, push * knockback_force, owner_id):
+					if burn_duration > 0.0 and enemy.has_method("apply_elemental_effect"):
+						enemy.apply_elemental_effect("fire", burn_duration * 0.8, maxi(1, burn_dps))
 
 
 func _trigger_lightning_chain(primary_target: Node) -> void:
@@ -161,4 +241,12 @@ func _trigger_lightning_chain(primary_target: Node) -> void:
 		if hb is HurtboxComponent:
 			var chain_dmg: int = maxi(1, int(round(damage * 0.65)))
 			hb.receive_hit(chain_dmg, Vector3.ZERO, owner_id)
+			if nearest_enemy.has_method("apply_elemental_effect"):
+				nearest_enemy.apply_elemental_effect("lightning", maxf(1.2, shock_duration), 0)
+			var scene_root: Node = get_tree().current_scene
+			if scene_root:
+				var start_p: Vector3 = (primary_target as Node3D).global_position + Vector3(0.0, 1.0, 0.0) if (primary_target is Node3D) else global_position
+				var end_p: Vector3 = nearest_enemy.global_position + Vector3(0.0, 1.0, 0.0)
+				ElementalVFX.spawn_lightning_arc(scene_root, start_p, end_p, Color(0.95, 0.96, 0.45, 1.0), 0.28, 0.056, 2)
+				ElementalVFX.spawn_impact_burst(scene_root, end_p, "lightning", 0.78)
 			GameState.log_event("Lightning chained for %d bonus damage!" % chain_dmg)

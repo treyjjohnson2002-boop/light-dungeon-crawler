@@ -16,6 +16,11 @@ const SPELL_DATA: Dictionary = {
 		"splash_radius": 0.0,
 		"slow_duration": 0.0,
 		"chain_radius": 0.0,
+		"burn_duration": 0.0,
+		"burn_dps": 0,
+		"poison_duration": 0.0,
+		"poison_dps": 0,
+		"shock_duration": 0.0,
 	},
 	"fire": {
 		"id": "fire",
@@ -26,30 +31,60 @@ const SPELL_DATA: Dictionary = {
 		"splash_radius": 3.5,
 		"slow_duration": 0.0,
 		"chain_radius": 0.0,
+		"burn_duration": 3.2,
+		"burn_dps": 5,
+		"poison_duration": 0.0,
+		"poison_dps": 0,
+		"shock_duration": 0.0,
 	},
 	"frost": {
 		"id": "frost",
-		"label": "Frost Lance",
+		"label": "Ice Lance",
 		"color": Color(0.55, 0.94, 1.0, 1.0),
-		"speed": 20.0,
+		"speed": 20.5,
 		"bonus_damage": 5,
 		"splash_radius": 0.0,
-		"slow_duration": 2.5,
+		"slow_duration": 2.8,
 		"chain_radius": 0.0,
+		"burn_duration": 0.0,
+		"burn_dps": 0,
+		"poison_duration": 0.0,
+		"poison_dps": 0,
+		"shock_duration": 0.0,
 	},
 	"lightning": {
 		"id": "lightning",
 		"label": "Lightning Bolt",
-		"color": Color(1.0, 0.92, 0.25, 1.0),
+		"color": Color(1.0, 0.92, 0.28, 1.0),
 		"speed": 26.0,
 		"bonus_damage": 7,
 		"splash_radius": 0.0,
 		"slow_duration": 0.0,
 		"chain_radius": 7.0,
+		"burn_duration": 0.0,
+		"burn_dps": 0,
+		"poison_duration": 0.0,
+		"poison_dps": 0,
+		"shock_duration": 1.6,
+	},
+	"poison": {
+		"id": "poison",
+		"label": "Poison Bolt",
+		"color": Color(0.36, 0.98, 0.24, 1.0),
+		"speed": 17.0,
+		"bonus_damage": 6,
+		"splash_radius": 0.0,
+		"slow_duration": 0.0,
+		"chain_radius": 0.0,
+		"burn_duration": 0.0,
+		"burn_dps": 0,
+		"poison_duration": 4.5,
+		"poison_dps": 6,
+		"shock_duration": 0.0,
 	},
 }
 
-const ELEMENT_ORDER: Array = ["fire", "frost", "lightning"]
+const ELEMENT_ORDER: Array = ["fire", "frost", "lightning", "poison"]
 
 var level: int = 1
 var current_xp: int = 0
@@ -79,6 +114,10 @@ func get_active_spell_info() -> Dictionary:
 	var spell_lvl: int = int(element_levels.get(active_element, 1))
 	base["spell_level"] = spell_lvl
 	base["bonus_damage"] = int(base["bonus_damage"]) + (spell_lvl - 1) * 8
+	if int(base.get("burn_dps", 0)) > 0:
+		base["burn_dps"] = int(base["burn_dps"]) + (spell_lvl - 1) * 2
+	if int(base.get("poison_dps", 0)) > 0:
+		base["poison_dps"] = int(base["poison_dps"]) + (spell_lvl - 1) * 2
 	return base
 
 
@@ -110,11 +149,13 @@ func get_upgrade_choices() -> Array:
 	var elem_label: String = SPELL_DATA[next_elem]["label"]
 	var elem_desc: String = ""
 	if next_elem == "fire":
-		elem_desc = "Explosive splash bolt (+12 dmg)" if is_new_elem else "Upgrade Fireball (+8 spell dmg)"
+		elem_desc = "Explosive flame & smoke bolt that burns (+12 dmg)" if is_new_elem else "Upgrade Fireball (+8 dmg, +2 burn/s)"
 	elif next_elem == "frost":
-		elem_desc = "Chills & slows enemies (+5 dmg)" if is_new_elem else "Upgrade Frost Lance (+8 spell dmg)"
+		elem_desc = "Snow-trailing lance that chills & slows (+5 dmg)" if is_new_elem else "Upgrade Ice Lance (+8 spell dmg)"
+	elif next_elem == "lightning":
+		elem_desc = "Crackling bolt that chains & shocks nearby (+7 dmg)" if is_new_elem else "Upgrade Lightning (+8 spell dmg)"
 	else:
-		elem_desc = "Fast bolt that chains nearby (+7 dmg)" if is_new_elem else "Upgrade Lightning (+8 spell dmg)"
+		elem_desc = "Dripping acid bolt that poisons over time (+6 dmg)" if is_new_elem else "Upgrade Poison Bolt (+8 dmg, +2 poison/s)"
 
 	return [
 		{

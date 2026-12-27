@@ -339,7 +339,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="MerchantPanel" type="PanelContainer" parent="MerchantOverlay"]
-custom_minimum_size = Vector2(530, 450)
+custom_minimum_size = Vector2(580, 500)
 layout_mode = 2
 
 [node name="MerchMargin" type="MarginContainer" parent="MerchantOverlay/MerchantPanel"]
@@ -357,7 +357,7 @@ theme_override_constants/separation = 10
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.88, 0.42, 1)
 theme_override_font_sizes/font_size = 18
-text = "WANDERING MERCHANT — SELL GEAR"
+text = "WANDERING MERCHANT — BUY & SELL"
 horizontal_alignment = 1
 
 [node name="MerchantStatsLabel" type="Label" parent="MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox"]
@@ -365,13 +365,39 @@ layout_mode = 2
 text = "Run Gold: 0g  |  Treasury: 0g  |  Bag: 0/12"
 horizontal_alignment = 1
 
+[node name="MerchantTabsRow" type="HBoxContainer" parent="MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="MerchantBuyTabButton" type="Button" parent="MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox/MerchantTabsRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "[ BUY WARES ]"
+
+[node name="MerchantSellTabButton" type="Button" parent="MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox/MerchantTabsRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Sell Gear"
+
 [node name="MerchantHintLabel" type="Label" parent="MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.76, 0.82, 0.9, 1)
-text = "Equipped gear is safe. Click any backpack item below to sell it for gold:"
+text = "Buy elemental-resistance gear & supplies, or switch tabs to sell spare loot:"
 horizontal_alignment = 1
 
+[node name="MerchantBuyScroll" type="ScrollContainer" parent="MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="MerchantBuyList" type="VBoxContainer" parent="MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox/MerchantBuyScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
 [node name="MerchantBagCenter" type="CenterContainer" parent="MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox"]
+visible = false
 layout_mode = 2
 size_flags_vertical = 3
 
@@ -384,7 +410,7 @@ columns = 6
 [node name="MerchantFeedbackLabel" type="Label" parent="MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.55, 0.96, 0.65, 1)
-text = "Browse your backpack to sell extra gear for gold."
+text = "Browse wares or sell extra gear for gold."
 horizontal_alignment = 1
 
 [node name="MerchantButtonsRow" type="HBoxContainer" parent="MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox"]

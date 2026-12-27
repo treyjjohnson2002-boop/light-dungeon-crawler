@@ -75,6 +75,19 @@ var _base_max_health: int = 100
 var _fury_buff_timer: float = 0.0
 var _fury_damage_mult: float = 1.0
 
+# Elemental status debuff state (from elemental enemy attacks)
+var _burn_timer: float = 0.0
+var _burn_dps: int = 4
+var _burn_tick_accum: float = 0.0
+var _poison_timer: float = 0.0
+var _poison_dps: int = 4
+var _poison_tick_accum: float = 0.0
+var _chill_timer: float = 0.0
+var _shock_timer: float = 0.0
+var _status_vfx_node: Node3D = null
+var _status_vfx_elem: String = ""
+var _orb_vfx_node: Node3D = null
+
 var _knockback_velocity: Vector3 = Vector3.ZERO
 var _hit_flash_timer: float = 0.0
 var _base_body_material: StandardMaterial3D
@@ -281,6 +294,16 @@ func sell_all_extra_gear() -> Dictionary:
 	return res
 
 
+func buy_merchant_item(item_id: String, price_override: int = -1) -> Dictionary:
+	if inventory == null:
+		return {"ok": false, "message": "No inventory available."}
+	var res: Dictionary = inventory.buy_item(item_id, price_override)
+	if bool(res.get("ok", false)):
+		var equip_tag: String = " (Auto-Equipped!)" if bool(res.get("auto_equipped", false)) else ""
+		GameState.log_event("Bought %s for %dg%s! (Treasury: %dg)" % [str(res["name"]), int(res["gold"]), equip_tag, GameState.banked_gold])
+	return res
+
+
 func _apply_cosmetics() -> void:
 	var cape_cfg: Dictionary = GameState.get_cape_cosmetic()
 	var aura_cfg: Dictionary = GameState.get_aura_cosmetic()
@@ -347,7 +370,12 @@ func get_effective_ranged_damage() -> int:
 
 func get_effective_move_speed() -> float:
 	var bonus: float = float(inventory.get_stat_bonuses()["speed_bonus"]) if inventory else 0.0
-	return move_speed + bonus
+	var status_mult: float = 1.0
+	if _chill_timer > 0.0:
+		status_mult = 0.68
+	elif _shock_timer > 0.0:
+		status_mult = 0.80
+	return (move_speed + bonus) * status_mult
 
 
 func get_effective_defense() -> int:
@@ -356,6 +384,104 @@ func get_effective_defense() -> int:
 
 func get_fury_time_left() -> float:
 	return _fury_buff_timer
+
+
+func get_elemental_resistances() -> Dictionary:
+	if inventory == null:
+		return {"fire": 0, "frost": 0, "lightning": 0, "poison": 0}
+	var b: Dictionary = inventory.get_stat_bonuses()
+	return {
+		"fire": int(b.get("fire_res", 0)),
+		"frost": int(b.get("frost_res", 0)),
+		"lightning": int(b.get("lightning_res", 0)),
+		"poison": int(b.get("poison_res", 0)),
+	}
+
+
+func get_elemental_resistance(elem_type: String) -> float:
+	var res_map: Dictionary = get_elemental_resistances()
+	return clampf(float(int(res_map.get(elem_type, 0))) / 100.0, 0.0, 0.75)
+
+
+func apply_elemental_effect(elem_type: String, duration: float, tick_damage: int = 0) -> void:
+	if health == null or health.is_dead or health.external_invulnerable:
+		return
+	var res: float = get_elemental_resistance(elem_type)
+	var dur_scale: float = clampf(1.0 - res * 0.65, 0.35, 1.0)
+	var dps_scale: float = clampf(1.0 - res, 0.25, 1.0)
+
+	match elem_type:
+		"fire":
+			var was_burning: bool = _burn_timer > 0.0
+			_burn_timer = maxf(_burn_timer, maxf(1.2, duration * dur_scale))
+			var base_dps: int = tick_damage if tick_damage > 0 else 4
+			_burn_dps = maxi(1, int(round(float(base_dps) * dps_scale)))
+			if not was_burning:
+				_burn_tick_accum = 0.0
+				GameState.log_event("You are BURNING! (Flame DoT)")
+		"frost":
+			var was_chilled: bool = _chill_timer > 0.0
+			_chill_timer = maxf(_chill_timer, maxf(1.0, duration * dur_scale))
+			if not was_chilled:
+				GameState.log_event("You are CHILLED! (Movement slowed)")
+		"lightning":
+			var was_shocked: bool = _shock_timer > 0.0
+			_shock_timer = maxf(_shock_timer, maxf(0.8, duration * dur_scale))
+			if not was_shocked:
+				GameState.log_event("You are SHOCKED by lightning!")
+		"poison":
+			var was_poisoned: bool = _poison_timer > 0.0
+			_poison_timer = maxf(_poison_timer, maxf(1.5, duration * dur_scale))
+			var base_p_dps: int = tick_damage if tick_damage > 0 else 4
+			_poison_dps = maxi(1, int(round(float(base_p_dps) * dps_scale)))
+			if not was_poisoned:
+				_poison_tick_accum = 0.0
+				GameState.log_event("You are POISONED! (Acid DoT)")
+		_:
+			return
+	_sync_status_vfx()
+
+
+func get_active_status_entries() -> Array:
+	var out: Array = []
+	if _burn_timer > 0.0:
+		out.append({"text": "BURNING (%.1fs)" % _burn_timer, "color": Color(1.0, 0.48, 0.16, 1.0)})
+	if _poison_timer > 0.0:
+		out.append({"text": "POISONED (%.1fs)" % _poison_timer, "color": Color(0.42, 0.98, 0.28, 1.0)})
+	if _chill_timer > 0.0:
+		out.append({"text": "CHILLED (%.1fs)" % _chill_timer, "color": Color(0.56, 0.92, 1.0, 1.0)})
+	if _shock_timer > 0.0:
+		out.append({"text": "SHOCKED (%.1fs)" % _shock_timer, "color": Color(0.98, 0.94, 0.36, 1.0)})
+	return out
+
+
+func _get_dominant_status_element() -> String:
+	if _poison_timer > 0.0:
+		return "poison"
+	if _burn_timer > 0.0:
+		return "fire"
+	if _shock_timer > 0.0:
+		return "lightning"
+	if _chill_timer > 0.0:
+		return "frost"
+	return ""
+
+
+func _sync_status_vfx() -> void:
+	if visual == null:
+		return
+	var active_elem: String = _get_dominant_status_element()
+	if active_elem == _status_vfx_elem:
+		return
+	if _status_vfx_node != null and is_instance_valid(_status_vfx_node):
+		_status_vfx_node.queue_free()
+		_status_vfx_node = null
+	_status_vfx_elem = active_elem
+	if active_elem.is_empty():
+		return
+	_status_vfx_node = ElementalVFX.attach_element_vfx(visual, active_elem, 0.30, false, "PlayerStatusVFX")
+	if _status_vfx_node:
+		_status_vfx_node.position = Vector3(0.0, 0.92, 0.0)
 
 
 func apply_upgrade(choice: Dictionary) -> void:
@@ -402,6 +528,35 @@ func _tick_timers(delta: float) -> void:
 		_ranged_cooldown_timer = maxf(0.0, _ranged_cooldown_timer - delta)
 	if _fury_buff_timer > 0.0:
 		_fury_buff_timer = maxf(0.0, _fury_buff_timer - delta)
+
+	# Tick elemental debuffs
+	var status_expired: bool = false
+	if _chill_timer > 0.0:
+		_chill_timer = maxf(0.0, _chill_timer - delta)
+		if _chill_timer <= 0.0:
+			status_expired = true
+	if _shock_timer > 0.0:
+		_shock_timer = maxf(0.0, _shock_timer - delta)
+		if _shock_timer <= 0.0:
+			status_expired = true
+	if _burn_timer > 0.0 and not health.is_dead:
+		_burn_timer = maxf(0.0, _burn_timer - delta)
+		_burn_tick_accum += delta
+		if _burn_tick_accum >= 0.75:
+			_burn_tick_accum -= 0.75
+			health.take_dot_damage(maxi(1, int(round(_burn_dps * 0.75))), 0)
+		if _burn_timer <= 0.0:
+			status_expired = true
+	if _poison_timer > 0.0 and not health.is_dead:
+		_poison_timer = maxf(0.0, _poison_timer - delta)
+		_poison_tick_accum += delta
+		if _poison_tick_accum >= 0.75:
+			_poison_tick_accum -= 0.75
+			health.take_dot_damage(maxi(1, int(round(_poison_dps * 0.75))), 0)
+		if _poison_timer <= 0.0:
+			status_expired = true
+	if status_expired:
+		_sync_status_vfx()
 
 	if _melee_timer > 0.0:
 		_update_melee_animation(delta)
@@ -612,13 +767,20 @@ func _update_cast_arm_animation(delta: float) -> void:
 
 func _sync_active_spell_visuals() -> void:
 	var spell: Dictionary = progression.get_active_spell_info()
+	var spell_id: String = str(spell["id"])
 	var spell_color: Color = spell["color"]
 	if _orb_material:
 		_orb_material.albedo_color = spell_color
 		_orb_material.emission_enabled = true
 		_orb_material.emission = spell_color
 		_orb_material.emission_energy_multiplier = 2.2
-	GameState.report_player_element(peer_id, str(spell["id"]), str(spell["label"]), spell_color)
+	if cast_orb_mesh:
+		if _orb_vfx_node != null and is_instance_valid(_orb_vfx_node):
+			_orb_vfx_node.queue_free()
+			_orb_vfx_node = null
+		if spell_id in ["fire", "frost", "lightning", "poison"]:
+			_orb_vfx_node = ElementalVFX.attach_element_vfx(cast_orb_mesh, spell_id, 0.14, false, "CastOrbVFX")
+	GameState.report_player_element(peer_id, spell_id, str(spell["label"]), spell_color)
 
 
 func _snap_facing_to_aim() -> void:
@@ -716,6 +878,14 @@ func _on_damaged(amount: int, knockback: Vector3, _source_id: int) -> void:
 
 
 func _on_died(_source_id: int) -> void:
+	_burn_timer = 0.0
+	_poison_timer = 0.0
+	_chill_timer = 0.0
+	_shock_timer = 0.0
+	if _status_vfx_node != null and is_instance_valid(_status_vfx_node):
+		_status_vfx_node.queue_free()
+		_status_vfx_node = null
+	_status_vfx_elem = ""
 	melee_hitbox.deactivate()
 	slash_arc.visible = false
 	visual.rotation.x = deg_to_rad(85.0)

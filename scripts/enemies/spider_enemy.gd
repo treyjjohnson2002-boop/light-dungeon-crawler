@@ -1,7 +1,11 @@
 class_name SpiderEnemy
 extends EnemyBase
 ## Fast low-poly arachnid flanker ("Crypt Weaver") with 8 articulated skittering legs,
-## snapping venomous mandibles, weaving pursuit, and a telegraphed pounce bite.
+## snapping mandibles, weaving pursuit, and a telegraphed pounce bite.
+## Variants:
+## - "base": Crypt Weaver (Physical)
+## - "venomfang": Venomfang Weaver (Poison — swollen venom sacs + acid-dripping fangs, poisons on bite)
+## - "cinder": Cinder Widow (Fire — volcanic obsidian carapace + magma spikes + flame/smoke, burns on bite)
 
 enum State { CHASE, WINDUP, LUNGE, RECOVER }
 
@@ -27,11 +31,27 @@ var _mandible_l: Node3D
 var _mandible_r: Node3D
 var _leg_pivots_l: Array = []
 var _leg_pivots_r: Array = []
+var _windup_glow: Color = Color(0.28, 0.96, 0.42)
+
+
+func _apply_variant_config() -> void:
+	if variant_id == "venomfang":
+		enemy_name = "Venomfang Weaver"
+		element_type = "poison"
+		xp_reward = 38
+		_windup_glow = Color(0.36, 1.0, 0.24)
+	elif variant_id == "cinder":
+		enemy_name = "Cinder Widow"
+		element_type = "fire"
+		lunge_speed = 14.0
+		xp_reward = 38
+		_windup_glow = Color(1.0, 0.46, 0.10)
 
 
 func configure_as_broodling() -> void:
 	is_broodling = true
-	enemy_name = "Crypt Weaver (Brood)"
+	if not enemy_name.ends_with("(Brood)"):
+		enemy_name = "%s (Brood)" % enemy_name
 	xp_reward = 0
 	drops_loot = false
 	if visual:
@@ -45,14 +65,29 @@ func _upgrade_visual_model() -> void:
 
 	var chitin_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.16, 0.14, 0.20, 1.0), 0.22, 0.44)
 	var leg_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.22, 0.18, 0.26, 1.0), 0.18, 0.50)
-	var venom_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+	var accent_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
 		Color(0.32, 0.96, 0.44, 1.0), 0.12, 0.28, Color(0.24, 0.95, 0.36, 1.0), 2.4
 	)
 	var fang_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
 		Color(0.76, 0.96, 0.62, 1.0), 0.25, 0.35, Color(0.26, 0.88, 0.34, 1.0), 1.1
 	)
 
-	# 1. Bulbous faceted abdomen (BodyMesh — receives hit-flash & chill glow!)
+	if variant_id == "venomfang":
+		chitin_mat = LowPolyMeshes.make_mat(Color(0.10, 0.20, 0.12, 1.0), 0.24, 0.40)
+		leg_mat = LowPolyMeshes.make_mat(Color(0.15, 0.32, 0.14, 1.0), 0.18, 0.46)
+		accent_mat = LowPolyMeshes.make_mat(
+			Color(0.42, 1.0, 0.22, 1.0), 0.10, 0.20, Color(0.30, 0.98, 0.18, 1.0), 3.0
+		)
+		fang_mat = accent_mat
+	elif variant_id == "cinder":
+		chitin_mat = LowPolyMeshes.make_mat(Color(0.16, 0.10, 0.10, 1.0), 0.28, 0.42)
+		leg_mat = LowPolyMeshes.make_mat(Color(0.26, 0.14, 0.12, 1.0), 0.24, 0.48)
+		accent_mat = LowPolyMeshes.make_mat(
+			Color(1.0, 0.48, 0.10, 1.0), 0.15, 0.24, Color(1.0, 0.36, 0.06, 1.0), 3.0
+		)
+		fang_mat = accent_mat
+
+	# 1. Bulbous faceted abdomen (BodyMesh — receives hit-flash & status glow!)
 	if body_mesh:
 		LowPolyMeshes.swap_mesh(
 			body_mesh,
@@ -69,12 +104,32 @@ func _upgrade_visual_model() -> void:
 		body_mesh.position = Vector3(0.0, 0.46, 0.30)
 		body_mesh.rotation_degrees = Vector3(72.0, 0.0, 0.0)
 
-		# Toxic emerald hourglass / dorsal diamond marking on abdomen
+		# Dorsal glowing diamond marking on abdomen
 		LowPolyMeshes.add_detail(
 			body_mesh, "VenomMark",
 			LowPolyMeshes.crystal("spider_mark", 0.16, 0.30, 4),
-			venom_mat, Vector3(0.0, 0.02, -0.34), Vector3(0.0, 0.0, 0.0), Vector3(1.0, 1.0, 0.42)
+			accent_mat, Vector3(0.0, 0.02, -0.34), Vector3(0.0, 0.0, 0.0), Vector3(1.0, 1.0, 0.42)
 		)
+
+		if variant_id == "venomfang":
+			# Swollen glowing twin toxic venom sacs bulging from the abdomen sides
+			var sac_mesh: ArrayMesh = LowPolyMeshes.lathe("spider_venom_sac", [
+				Vector3(0.0, -0.15, 0.86),
+				Vector3(0.16, -0.03, 1.04),
+				Vector3(0.14, 0.10, 1.08),
+				Vector3(0.0, 0.18, 1.12),
+			], 6, 1.0, 1.0, false, false)
+			LowPolyMeshes.add_detail(body_mesh, "VenomSacL", sac_mesh, accent_mat, Vector3(-0.32, 0.04, -0.08))
+			LowPolyMeshes.add_detail(body_mesh, "VenomSacR", sac_mesh, accent_mat, Vector3(0.32, 0.04, -0.08))
+		elif variant_id == "cinder":
+			# Jagged volcanic magma dorsal spikes along the back + fire & smoke trail!
+			var sp_mesh: ArrayMesh = LowPolyMeshes.crystal("spider_cinder_spike", 0.08, 0.34, 4)
+			LowPolyMeshes.add_detail(body_mesh, "MagmaSpike1", sp_mesh, accent_mat, Vector3(0.0, 0.10, -0.38), Vector3(-70.0, 0.0, 0.0))
+			LowPolyMeshes.add_detail(body_mesh, "MagmaSpike2", sp_mesh, accent_mat, Vector3(-0.18, -0.02, -0.32), Vector3(-68.0, 0.0, 22.0), Vector3.ONE * 0.82)
+			LowPolyMeshes.add_detail(body_mesh, "MagmaSpike3", sp_mesh, accent_mat, Vector3(0.18, -0.02, -0.32), Vector3(-68.0, 0.0, -22.0), Vector3.ONE * 0.82)
+			var fire_vfx: Node3D = ElementalVFX.attach_element_vfx(body_mesh, "fire", 0.22, false, "VariantAuraVFX")
+			if fire_vfx:
+				fire_vfx.position = Vector3(0.0, 0.02, -0.26)
 
 	# 2. Chiseled armored cephalothorax (head + chest)
 	var thorax: MeshInstance3D = LowPolyMeshes.add_detail(
@@ -83,7 +138,7 @@ func _upgrade_visual_model() -> void:
 		chitin_mat, Vector3(0.0, 0.38, -0.20)
 	)
 	if thorax:
-		# 6 glowing emerald spider eyes across the brow
+		# 6 glowing spider eyes across the brow
 		var eye_offsets: Array = [
 			Vector3(-0.07, 0.05, -0.23),
 			Vector3(0.07, 0.05, -0.23),
@@ -97,10 +152,11 @@ func _upgrade_visual_model() -> void:
 			LowPolyMeshes.add_detail(
 				thorax, "Eye_%d" % i,
 				LowPolyMeshes.crystal("spider_eye_%d" % (0 if i < 2 else 1), eye_r, eye_r * 1.8, 4),
-				venom_mat, eye_offsets[i]
+				accent_mat, eye_offsets[i]
 			)
 
-	# 3. Articulated snapping venom mandibles
+	# 3. Articulated snapping mandibles (+ dripping acid VFX for Venomfang Weaver!)
+	var fang_scale: Vector3 = Vector3.ONE * (1.22 if variant_id == "venomfang" else 1.0)
 	_mandible_l = Node3D.new()
 	_mandible_l.name = "MandibleL"
 	_mandible_l.position = Vector3(-0.13, 0.30, -0.40)
@@ -108,7 +164,7 @@ func _upgrade_visual_model() -> void:
 	LowPolyMeshes.add_detail(
 		_mandible_l, "FangL",
 		LowPolyMeshes.curved_horn("spider_fang_l", 0.28, 0.055, 0.012, Vector3(0.09, 0.0, -0.06), 3, 4),
-		fang_mat, Vector3.ZERO, Vector3(-75.0, 12.0, 0.0)
+		fang_mat, Vector3.ZERO, Vector3(-75.0, 12.0, 0.0), fang_scale
 	)
 
 	_mandible_r = Node3D.new()
@@ -118,8 +174,13 @@ func _upgrade_visual_model() -> void:
 	LowPolyMeshes.add_detail(
 		_mandible_r, "FangR",
 		LowPolyMeshes.curved_horn("spider_fang_r", 0.28, 0.055, 0.012, Vector3(-0.09, 0.0, -0.06), 3, 4),
-		fang_mat, Vector3.ZERO, Vector3(-75.0, -12.0, 0.0)
+		fang_mat, Vector3.ZERO, Vector3(-75.0, -12.0, 0.0), fang_scale
 	)
+
+	if variant_id == "venomfang":
+		var drip_vfx: Node3D = ElementalVFX.attach_element_vfx(visual, "poison", 0.16, false, "VariantAuraVFX")
+		if drip_vfx:
+			drip_vfx.position = Vector3(0.0, 0.30, -0.52)
 
 	# 4. 8 articulated two-segment low-poly legs (4 left, 4 right)
 	_leg_pivots_l.clear()
@@ -143,12 +204,10 @@ func _upgrade_visual_model() -> void:
 			pivot.rotation_degrees = Vector3(0.0, side_sign * yaw_angles[i], 0.0)
 			visual.add_child(pivot)
 
-			# Upper femur angled upward & outward
 			var femur: MeshInstance3D = LowPolyMeshes.add_detail(
 				pivot, "Femur", femur_mesh, leg_mat,
 				Vector3.ZERO, Vector3(0.0, 0.0, -side_sign * 56.0)
 			)
-			# Lower tibia dropping down to the dungeon floor from the knee
 			if femur:
 				LowPolyMeshes.add_detail(
 					femur, "Tibia", tibia_mesh, chitin_mat,
@@ -159,11 +218,16 @@ func _upgrade_visual_model() -> void:
 			else:
 				_leg_pivots_r.append(pivot)
 
-	# 5. Faceted green venom bite flash mesh
+	# 5. Faceted elemental bite flash mesh
 	if bite_mesh:
+		var bite_mat: StandardMaterial3D = null
+		if variant_id != "base":
+			var bcol: Color = ElementalVFX.get_element_color(element_type)
+			bite_mat = LowPolyMeshes.make_mat(Color(bcol.r, bcol.g, bcol.b, 0.68), 0.0, 0.3, bcol, 2.4, true)
 		LowPolyMeshes.swap_mesh(
 			bite_mesh,
-			LowPolyMeshes.beveled_block("spider_bite_arc", Vector3(1.1, 0.10, 0.85), 0.03, Vector2(0.75, 0.72), Vector2(1.0, 1.0))
+			LowPolyMeshes.beveled_block("spider_bite_arc", Vector3(1.1, 0.10, 0.85), 0.03, Vector2(0.75, 0.72), Vector2(1.0, 1.0)),
+			bite_mat
 		)
 
 
@@ -174,6 +238,13 @@ func _on_enemy_ready() -> void:
 	attack_hitbox.knockback_force = attack_knockback
 	attack_hitbox.team = "enemy"
 	attack_hitbox.owner_id = 0
+	attack_hitbox.damage_type = element_type
+	if variant_id == "venomfang":
+		attack_hitbox.status_duration = 4.0
+		attack_hitbox.status_tick_damage = 4
+	elif variant_id == "cinder":
+		attack_hitbox.status_duration = 3.0
+		attack_hitbox.status_tick_damage = 4
 	if bite_mesh:
 		bite_mesh.visible = false
 	if is_broodling and visual:
@@ -194,7 +265,6 @@ func _update_walk_motion(delta: float) -> void:
 	if horiz_speed > 0.25:
 		_walk_phase += delta * clampf(horiz_speed * 3.6, 10.0, 22.0)
 		visual.position.y = lerpf(visual.position.y, absf(sin(_walk_phase)) * 0.04, 16.0 * delta)
-		# Alternating arachnid skitter gait across all 8 legs
 		for i in range(_leg_pivots_l.size()):
 			var phase_l: float = _walk_phase + float(i) * 1.45
 			var phase_r: float = phase_l + PI
@@ -261,7 +331,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 				_mandible_r.rotation.y = lerpf(0.0, -0.58, t)
 			if _body_material and _hit_flash_timer <= 0.0:
 				_body_material.emission_enabled = true
-				_body_material.emission = Color(0.28, 0.96, 0.42)
+				_body_material.emission = _windup_glow
 				_body_material.emission_energy_multiplier = 0.5 + t * 1.5
 			if _state_timer <= 0.0:
 				_start_lunge()

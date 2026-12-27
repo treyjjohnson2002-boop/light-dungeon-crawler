@@ -105,6 +105,12 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 18
 text = "ENTER DUNGEON (8 ROOMS)"
 
+[node name="ResetProgressButton" type="Button" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/LeftColumn"]
+custom_minimum_size = Vector2(0, 32)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.52, 0.46, 1)
+text = "Reset Gold & Shop Items"
+
 [node name="QuitButton" type="Button" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/LeftColumn"]
 custom_minimum_size = Vector2(0, 34)
 layout_mode = 2

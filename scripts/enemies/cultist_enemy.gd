@@ -1,7 +1,11 @@
 class_name CultistEnemy
 extends EnemyBase
 ## Ranged dark caster that keeps medium distance, charges its staff orb,
-## and launches glowing crimson bolts at the nearest player.
+## and launches glowing bolts at the nearest player.
+## Variants:
+## - "base": Crimson Cultist (Arcane crimson bolts)
+## - "storm": Storm Warlock (Lightning — horned storm cowl, crackling Lightning Bolts with tendrils)
+## - "plague": Plague Acolyte (Poison — beaked plague mask, dripping acid Poison Bolts)
 
 enum State { REPOSITION, CHARGE, COOLDOWN }
 
@@ -23,8 +27,21 @@ var _strafe_sign: float = 1.0
 var _orb_mat: StandardMaterial3D
 
 
+func _apply_variant_config() -> void:
+	if variant_id == "storm":
+		enemy_name = "Storm Warlock"
+		element_type = "lightning"
+		bolt_speed = 17.5
+		xp_reward = 55
+	elif variant_id == "plague":
+		enemy_name = "Plague Acolyte"
+		element_type = "poison"
+		bolt_speed = 13.8
+		xp_reward = 55
+
+
 func _upgrade_visual_model() -> void:
-	LowPolyStylizer.upgrade_cultist(self)
+	LowPolyStylizer.upgrade_cultist(self, variant_id)
 
 
 func _on_enemy_ready() -> void:
@@ -105,6 +122,25 @@ func _fire_bolt(aim_dir: Vector3) -> void:
 		"knockback": 4.2,
 		"scale_mult": 1.25,
 	}
+	if variant_id == "storm":
+		spell_cfg = {
+			"id": "lightning",
+			"color": Color(1.0, 0.94, 0.34, 1.0),
+			"speed": bolt_speed,
+			"lifetime": 2.2,
+			"knockback": 4.5,
+			"shock_duration": 1.6,
+		}
+	elif variant_id == "plague":
+		spell_cfg = {
+			"id": "poison",
+			"color": Color(0.36, 0.98, 0.24, 1.0),
+			"speed": bolt_speed,
+			"lifetime": 2.5,
+			"knockback": 3.8,
+			"poison_duration": 4.2,
+			"poison_dps": 4,
+		}
 	bolt.setup(aim_dir, "enemy", 0, bolt_damage, spell_cfg)
 	if _orb_mat:
 		_orb_mat.emission_energy_multiplier = 2.0

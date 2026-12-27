@@ -3,6 +3,7 @@ extends StaticBody3D
 ## Destroyable low-poly Spider Nest ("Brood Cocoon") that hatches Crypt Weaver spiders
 ## up to a strict lifetime spawn cap. Only the first spawn drops XP & loot — subsequent
 ## respawned broodlings yield 0 XP and 0 loot so nests cannot be farmed.
+## Supports elemental nest variants: "normal", "poison" (Venomfang), and "fire" (Cinder).
 
 signal spider_spawned(spider: SpiderEnemy)
 signal nest_destroyed(nest: SpiderNest)
@@ -10,6 +11,7 @@ signal nest_destroyed(nest: SpiderNest)
 const SPIDER_SCENE: PackedScene = preload("res://scenes/enemies/spider_enemy.tscn")
 
 @export var nest_name: String = "Spider Nest"
+@export var nest_variant: String = "normal"
 @export var xp_reward: int = 65
 @export var max_total_spawns: int = 4
 @export var max_rewarded_spawns: int = 1
@@ -31,6 +33,12 @@ var _spawn_timer: float = 1.2
 var _pulse_phase: float = 0.0
 var _hit_flash_timer: float = 0.0
 var _chill_timer: float = 0.0
+var _burn_timer: float = 0.0
+var _burn_dps: int = 5
+var _burn_tick_accum: float = 0.0
+var _poison_timer: float = 0.0
+var _poison_dps: int = 6
+var _poison_tick_accum: float = 0.0
 var _death_timer: float = 0.0
 
 var _hp_mult: float = 1.0
@@ -43,6 +51,10 @@ var _egg_pods: Array = []
 
 func _ready() -> void:
 	add_to_group("enemies")
+	if nest_variant == "poison":
+		nest_name = "Venomfang Nest"
+	elif nest_variant == "fire":
+		nest_name = "Cinder Nest"
 	_build_low_poly_nest()
 	_spawn_timer = initial_spawn_delay
 
@@ -58,11 +70,30 @@ func _build_low_poly_nest() -> void:
 
 	var web_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.76, 0.78, 0.74, 1.0), 0.0, 0.86)
 	var rock_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.24, 0.22, 0.26, 1.0), 0.06, 0.90)
+	var sac_col: Color = Color(0.34, 0.26, 0.38, 1.0)
 	var egg_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
 		Color(0.36, 0.96, 0.46, 1.0), 0.08, 0.30, Color(0.24, 0.92, 0.36, 1.0), 2.1
 	)
 
-	# Central pulsing dark-violet chitin/web brood sac (BodyMesh)
+	if nest_variant == "poison":
+		sac_col = Color(0.16, 0.34, 0.18, 1.0)
+		web_mat = LowPolyMeshes.make_mat(Color(0.56, 0.78, 0.48, 1.0), 0.0, 0.82)
+		egg_mat = LowPolyMeshes.make_mat(
+			Color(0.42, 1.0, 0.22, 1.0), 0.08, 0.24, Color(0.28, 0.98, 0.18, 1.0), 2.8
+		)
+		if glow_light:
+			glow_light.light_color = Color(0.36, 1.0, 0.24, 1.0)
+	elif nest_variant == "fire":
+		sac_col = Color(0.24, 0.14, 0.14, 1.0)
+		rock_mat = LowPolyMeshes.make_mat(Color(0.16, 0.12, 0.12, 1.0), 0.10, 0.88)
+		web_mat = LowPolyMeshes.make_mat(Color(0.48, 0.32, 0.26, 1.0), 0.0, 0.86)
+		egg_mat = LowPolyMeshes.make_mat(
+			Color(1.0, 0.50, 0.12, 1.0), 0.12, 0.26, Color(1.0, 0.38, 0.06, 1.0), 2.9
+		)
+		if glow_light:
+			glow_light.light_color = Color(1.0, 0.48, 0.14, 1.0)
+
+	# Central pulsing brood sac (BodyMesh)
 	if body_mesh:
 		_sac_mat = LowPolyMeshes.swap_mesh(
 			body_mesh,
@@ -74,7 +105,7 @@ func _build_low_poly_nest() -> void:
 				Vector3(0.18, 0.64, 1.10),
 				Vector3(0.0, 0.70, 1.12),
 			], 8, 1.04, 0.96, false, true),
-			LowPolyMeshes.make_mat(Color(0.34, 0.26, 0.38, 1.0), 0.08, 0.76)
+			LowPolyMeshes.make_mat(sac_col, 0.08, 0.76)
 		)
 
 	# Craggy webbed rock base mound
@@ -119,6 +150,15 @@ func _build_low_poly_nest() -> void:
 		if pod:
 			_egg_pods.append(pod)
 
+	if nest_variant == "poison":
+		var vfx: Node3D = ElementalVFX.attach_element_vfx(visual, "poison", 0.55, false, "NestAuraVFX")
+		if vfx:
+			vfx.position = Vector3(0.0, 0.95, 0.0)
+	elif nest_variant == "fire":
+		var vfx: Node3D = ElementalVFX.attach_element_vfx(visual, "fire", 0.55, false, "NestAuraVFX")
+		if vfx:
+			vfx.position = Vector3(0.0, 0.85, 0.0)
+
 
 func apply_difficulty_scale(hp_mult: float, damage_mult: float, speed_mult: float = 1.0) -> void:
 	_hp_mult = hp_mult
@@ -139,11 +179,30 @@ func apply_chill(duration: float) -> void:
 	GameState.log_event("%s chilled — hatching slowed!" % nest_name)
 
 
+func apply_elemental_effect(elem_type: String, duration: float, tick_damage: int = 0) -> void:
+	if health.is_dead:
+		return
+	match elem_type:
+		"frost":
+			apply_chill(maxf(2.0, duration))
+		"fire":
+			_burn_timer = maxf(_burn_timer, maxf(2.0, duration))
+			_burn_dps = maxi(_burn_dps, tick_damage if tick_damage > 0 else 5)
+			_refresh_visual_state()
+			_update_label()
+		"poison":
+			_poison_timer = maxf(_poison_timer, maxf(3.0, duration))
+			_poison_dps = maxi(_poison_dps, tick_damage if tick_damage > 0 else 6)
+			_refresh_visual_state()
+			_update_label()
+
+
 func get_remaining_spawns() -> int:
 	return maxi(0, max_total_spawns - _total_spawned)
 
 
 func _physics_process(delta: float) -> void:
+	var label_dirty: bool = false
 	if _hit_flash_timer > 0.0:
 		_hit_flash_timer = maxf(0.0, _hit_flash_timer - delta)
 		if _hit_flash_timer <= 0.0:
@@ -152,8 +211,29 @@ func _physics_process(delta: float) -> void:
 	if _chill_timer > 0.0:
 		_chill_timer = maxf(0.0, _chill_timer - delta)
 		if _chill_timer <= 0.0:
-			_refresh_visual_state()
-			_update_label()
+			label_dirty = true
+
+	if _burn_timer > 0.0 and not health.is_dead:
+		_burn_timer = maxf(0.0, _burn_timer - delta)
+		_burn_tick_accum += delta
+		if _burn_tick_accum >= 0.65:
+			_burn_tick_accum -= 0.65
+			health.take_dot_damage(maxi(1, int(round(_burn_dps * 0.65))), 1)
+		if _burn_timer <= 0.0:
+			label_dirty = true
+
+	if _poison_timer > 0.0 and not health.is_dead:
+		_poison_timer = maxf(0.0, _poison_timer - delta)
+		_poison_tick_accum += delta
+		if _poison_tick_accum >= 0.65:
+			_poison_tick_accum -= 0.65
+			health.take_dot_damage(maxi(1, int(round(_poison_dps * 0.65))), 1)
+		if _poison_timer <= 0.0:
+			label_dirty = true
+
+	if label_dirty:
+		_refresh_visual_state()
+		_update_label()
 
 	if health.is_dead:
 		_death_timer -= delta
@@ -209,6 +289,12 @@ func _hatch_spider() -> void:
 	if spider == null:
 		return
 
+	# Assign matching elemental spider variant BEFORE add_child so _ready() builds its variant look!
+	if nest_variant == "poison":
+		spider.variant_id = "venomfang"
+	elif nest_variant == "fire":
+		spider.variant_id = "cinder"
+
 	_total_spawned += 1
 	var is_extra_respawn: bool = _total_spawned > max_rewarded_spawns
 
@@ -253,11 +339,11 @@ func _hatch_spider() -> void:
 
 	_update_label()
 	if get_remaining_spawns() == 0:
-		GameState.log_event("Spider Nest hatched its final broodling! Destroy the nest to clear the room!")
+		GameState.log_event("%s hatched its final broodling! Destroy the nest to clear the room!" % nest_name)
 	elif is_extra_respawn:
-		GameState.log_event("A Spider Nest hatched a Broodling (no loot/XP) — destroy the nest!")
+		GameState.log_event("%s hatched a %s (no loot/XP) — destroy the nest!" % [nest_name, spider.enemy_name])
 	else:
-		GameState.log_event("A Crypt Weaver emerged from the Spider Nest!")
+		GameState.log_event("A %s emerged from the %s!" % [spider.enemy_name, nest_name])
 
 	spider_spawned.emit(spider)
 
@@ -269,6 +355,14 @@ func _refresh_visual_state() -> void:
 		_sac_mat.emission_enabled = true
 		_sac_mat.emission = Color(1.0, 0.92, 0.82)
 		_sac_mat.emission_energy_multiplier = 2.0
+	elif _poison_timer > 0.0:
+		_sac_mat.emission_enabled = true
+		_sac_mat.emission = Color(0.32, 0.98, 0.22)
+		_sac_mat.emission_energy_multiplier = 1.05
+	elif _burn_timer > 0.0:
+		_sac_mat.emission_enabled = true
+		_sac_mat.emission = Color(1.0, 0.42, 0.10)
+		_sac_mat.emission_energy_multiplier = 1.15
 	elif _chill_timer > 0.0:
 		_sac_mat.emission_enabled = true
 		_sac_mat.emission = Color(0.45, 0.88, 1.0)
@@ -285,8 +379,15 @@ func _update_label() -> void:
 		return
 	var left: int = get_remaining_spawns()
 	var brood_txt: String = "Brood: %d left" % left if left > 0 else "Brood: Empty (Destroy!)"
-	var chill_txt: String = " [CHILLED]" if _chill_timer > 0.0 else ""
-	hp_label.text = "%s%s\n%d / %d\n%s" % [nest_name, chill_txt, health.current_health, health.max_health, brood_txt]
+	var tags: Array = []
+	if _burn_timer > 0.0:
+		tags.append("BURN")
+	if _poison_timer > 0.0:
+		tags.append("POISON")
+	if _chill_timer > 0.0:
+		tags.append("CHILL")
+	var tag_txt: String = (" [%s]" % ", ".join(tags)) if not tags.is_empty() else ""
+	hp_label.text = "%s%s\n%d / %d\n%s" % [nest_name, tag_txt, health.current_health, health.max_health, brood_txt]
 
 
 func _on_health_changed(_current: int, _max_hp: int) -> void:
@@ -302,6 +403,8 @@ func _on_damaged(amount: int, _knockback: Vector3, _source_id: int) -> void:
 func _on_died(_source_id: int) -> void:
 	_death_timer = 0.35
 	_chill_timer = 0.0
+	_burn_timer = 0.0
+	_poison_timer = 0.0
 	if hurtbox:
 		hurtbox.set_deferred("monitorable", false)
 	var col = get_node_or_null("CollisionShape3D")

@@ -50,6 +50,22 @@ func take_damage(amount: int, knockback: Vector3 = Vector3.ZERO, source_id: int 
 	return true
 
 
+## Applies elemental damage-over-time (Burn / Poison) without triggering i-frames or knockback.
+func take_dot_damage(amount: int, source_id: int = 0) -> bool:
+	if amount <= 0 or is_dead or external_invulnerable:
+		return false
+
+	var final_damage: int = maxi(1, amount - int(maxi(0, damage_reduction) / 3))
+	current_health = maxi(0, current_health - final_damage)
+	health_changed.emit(current_health, max_health)
+
+	if current_health <= 0 and not is_dead:
+		is_dead = true
+		died.emit(source_id)
+
+	return true
+
+
 func heal(amount: int) -> void:
 	if amount <= 0 or is_dead:
 		return

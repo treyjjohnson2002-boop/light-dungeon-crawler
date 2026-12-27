@@ -174,7 +174,7 @@ func _build_reward_list(opener: Node3D) -> Array:
 	]
 
 	# Guaranteed Boss Legendary/Epic Gear (prioritizing unowned Boss Armor, Weapon, or Relic)
-	var boss_pool: Array = ["warden_aegis", "obsidian_reaver", "warden_crown"]
+	var boss_pool: Array = ["warden_aegis", "prismatic_mantle", "obsidian_reaver", "warden_crown", "elemental_ward_ring"]
 	var inv = opener.get_node_or_null("InventoryComponent")
 	var chosen_boss_gear: String = boss_pool[(_floor_loop + tier - 1) % boss_pool.size()]
 	if inv is InventoryComponent:

@@ -11,6 +11,7 @@ extends Control
 @onready var difficulty_box: VBoxContainer = $CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/LeftColumn/DifficultyBox
 @onready var camera_mode_button: Button = $CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/LeftColumn/CameraModeButton
 @onready var play_button: Button = $CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/LeftColumn/PlayButton
+@onready var reset_progress_button: Button = $CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/LeftColumn/ResetProgressButton
 @onready var quit_button: Button = $CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/LeftColumn/QuitButton
 
 @onready var starter_tab_btn: Button = $CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/RightColumn/ShopTabsRow/StarterTabButton
@@ -19,6 +20,7 @@ extends Control
 @onready var shop_list: VBoxContainer = $CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/RightColumn/ShopScroll/ShopList
 
 var _active_tab: String = "starters"
+var _reset_confirm_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -26,11 +28,31 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	camera_mode_button.pressed.connect(_on_camera_mode_clicked)
 	play_button.pressed.connect(_on_play_pressed)
+	reset_progress_button.pressed.connect(_on_reset_progress_clicked)
 	quit_button.pressed.connect(_on_quit_pressed)
 	starter_tab_btn.pressed.connect(func() -> void: _switch_tab("starters"))
 	cosmetics_tab_btn.pressed.connect(func() -> void: _switch_tab("cosmetics"))
 	GameState.meta_progress_changed.connect(_refresh_all)
 	_refresh_all()
+
+
+func _process(delta: float) -> void:
+	if _reset_confirm_timer > 0.0:
+		_reset_confirm_timer -= delta
+		if _reset_confirm_timer <= 0.0:
+			_reset_confirm_timer = 0.0
+			_refresh_reset_button()
+
+
+func _refresh_reset_button() -> void:
+	if reset_progress_button == null:
+		return
+	if _reset_confirm_timer > 0.0:
+		reset_progress_button.text = "Click Again to Confirm Reset!"
+		reset_progress_button.add_theme_color_override("font_color", Color(1.0, 0.28, 0.24, 1.0))
+	else:
+		reset_progress_button.text = "Reset Gold & Shop Items"
+		reset_progress_button.add_theme_color_override("font_color", Color(1.0, 0.56, 0.48, 1.0))
 
 
 func _switch_tab(tab_id: String) -> void:
@@ -284,6 +306,20 @@ func _on_aura_clicked(aura_id: String) -> void:
 	var res: Dictionary = GameState.buy_or_equip_aura(aura_id)
 	feedback_label.text = str(res["message"])
 	feedback_label.add_theme_color_override("font_color", Color(0.5, 1.0, 0.68, 1.0) if bool(res["ok"]) else Color(1.0, 0.45, 0.4, 1.0))
+
+
+func _on_reset_progress_clicked() -> void:
+	if _reset_confirm_timer <= 0.0:
+		_reset_confirm_timer = 4.5
+		_refresh_reset_button()
+		feedback_label.text = "WARNING: Click again within 4s to reset Treasury Gold, Backpack, Starters & Cosmetics to 0!"
+		feedback_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.35, 1.0))
+		return
+	_reset_confirm_timer = 0.0
+	GameState.reset_gold_and_shop()
+	_refresh_reset_button()
+	feedback_label.text = "Treasury Gold & all Shop items reset to fresh starter state (0g)!"
+	feedback_label.add_theme_color_override("font_color", Color(0.55, 0.96, 1.0, 1.0))
 
 
 func _on_play_pressed() -> void:

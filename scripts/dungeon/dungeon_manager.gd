@@ -164,10 +164,10 @@ func _build_zone_definitions() -> void:
 			],
 			"hazards": [],
 			"enemies": [
-				{"type": "rusher", "pos": Vector3(-4.5, 0.2, -6.2)},
-				{"type": "rusher", "pos": Vector3(4.5, 0.2, -6.2)},
-				{"type": "spider", "pos": Vector3(-2.0, 0.2, -4.4)},
-				{"type": "cultist", "pos": Vector3(0.0, 0.2, -7.2)},
+				{"type": "rusher", "variant": "base", "pos": Vector3(-4.5, 0.2, -6.2)},
+				{"type": "rusher", "variant": "frostbone", "pos": Vector3(4.5, 0.2, -6.2)},
+				{"type": "spider", "variant": "venomfang", "pos": Vector3(-2.0, 0.2, -4.4)},
+				{"type": "cultist", "variant": "plague", "pos": Vector3(0.0, 0.2, -7.2)},
 			],
 		},
 		{
@@ -191,11 +191,11 @@ func _build_zone_definitions() -> void:
 			],
 			"hazards": [],
 			"enemies": [
-				{"type": "rusher", "pos": Vector3(-9.2, 0.2, -4.8)},
-				{"type": "rusher", "pos": Vector3(9.2, 0.2, -4.8)},
-				{"type": "spider_nest", "pos": Vector3(0.0, 0.0, -8.2)},
-				{"type": "cultist", "pos": Vector3(-6.2, 0.2, -7.8)},
-				{"type": "cultist", "pos": Vector3(6.2, 0.2, -7.8)},
+				{"type": "rusher", "variant": "frostbone", "pos": Vector3(-9.2, 0.2, -4.8)},
+				{"type": "rusher", "variant": "ashen", "pos": Vector3(9.2, 0.2, -4.8)},
+				{"type": "spider_nest", "variant": "poison", "pos": Vector3(0.0, 0.0, -8.2)},
+				{"type": "cultist", "variant": "plague", "pos": Vector3(-6.2, 0.2, -7.8)},
+				{"type": "cultist", "variant": "storm", "pos": Vector3(6.2, 0.2, -7.8)},
 			],
 		},
 		{
@@ -222,11 +222,11 @@ func _build_zone_definitions() -> void:
 				{"pos": Vector3(-4.5, 0.0, 1.5), "offset": Vector3(9.0, 0.0, 0.0), "speed": 1.65},
 			],
 			"enemies": [
-				{"type": "rusher", "pos": Vector3(-5.8, 0.2, -4.5)},
-				{"type": "rusher", "pos": Vector3(5.8, 0.2, -4.5)},
-				{"type": "cultist", "pos": Vector3(-3.8, 0.2, -10.0)},
-				{"type": "cultist", "pos": Vector3(3.8, 0.2, -10.0)},
-				{"type": "brute", "pos": Vector3(0.0, 0.2, -7.2)},
+				{"type": "rusher", "variant": "ashen", "pos": Vector3(-5.8, 0.2, -4.5)},
+				{"type": "rusher", "variant": "base", "pos": Vector3(5.8, 0.2, -4.5)},
+				{"type": "cultist", "variant": "storm", "pos": Vector3(-3.8, 0.2, -10.0)},
+				{"type": "cultist", "variant": "base", "pos": Vector3(3.8, 0.2, -10.0)},
+				{"type": "brute", "variant": "glacier", "pos": Vector3(0.0, 0.2, -7.2)},
 			],
 		},
 		{
@@ -254,11 +254,11 @@ func _build_zone_definitions() -> void:
 				{"pos": Vector3(0.0, 0.0, -4.4), "offset": Vector3(0.0, 0.0, 8.8), "speed": 1.5},
 			],
 			"enemies": [
-				{"type": "brute", "pos": Vector3(-4.6, 0.2, -5.8)},
-				{"type": "brute", "pos": Vector3(4.6, 0.2, -5.8)},
-				{"type": "cultist", "pos": Vector3(-8.8, 0.2, -9.0)},
-				{"type": "cultist", "pos": Vector3(8.8, 0.2, -9.0)},
-				{"type": "spider_nest", "pos": Vector3(0.0, 0.0, -8.8)},
+				{"type": "brute", "variant": "glacier", "pos": Vector3(-4.6, 0.2, -5.8)},
+				{"type": "brute", "variant": "stormforged", "pos": Vector3(4.6, 0.2, -5.8)},
+				{"type": "cultist", "variant": "plague", "pos": Vector3(-8.8, 0.2, -9.0)},
+				{"type": "cultist", "variant": "storm", "pos": Vector3(8.8, 0.2, -9.0)},
+				{"type": "spider_nest", "variant": "fire", "pos": Vector3(0.0, 0.0, -8.8)},
 			],
 		},
 		{
@@ -283,13 +283,13 @@ func _build_zone_definitions() -> void:
 			],
 			"hazards": [],
 			"enemies": [
-				{"type": "rusher", "pos": Vector3(-7.0, 0.2, -2.0)},
-				{"type": "rusher", "pos": Vector3(7.0, 0.2, -2.0)},
-				{"type": "spider", "pos": Vector3(-2.5, 0.2, -5.8)},
-				{"type": "spider", "pos": Vector3(2.5, 0.2, -5.8)},
-				{"type": "cultist", "pos": Vector3(-5.8, 0.2, -7.8)},
-				{"type": "cultist", "pos": Vector3(5.8, 0.2, -7.8)},
-				{"type": "brute", "pos": Vector3(0.0, 0.2, -0.8)},
+				{"type": "rusher", "variant": "frostbone", "pos": Vector3(-7.0, 0.2, -2.0)},
+				{"type": "rusher", "variant": "ashen", "pos": Vector3(7.0, 0.2, -2.0)},
+				{"type": "spider", "variant": "venomfang", "pos": Vector3(-2.5, 0.2, -5.8)},
+				{"type": "spider", "variant": "cinder", "pos": Vector3(2.5, 0.2, -5.8)},
+				{"type": "cultist", "variant": "storm", "pos": Vector3(-5.8, 0.2, -7.8)},
+				{"type": "cultist", "variant": "plague", "pos": Vector3(5.8, 0.2, -7.8)},
+				{"type": "brute", "variant": "glacier", "pos": Vector3(0.0, 0.2, -0.8)},
 			],
 		},
 		{
@@ -317,13 +317,13 @@ func _build_zone_definitions() -> void:
 				{"pos": Vector3(6.8, 0.0, 6.2), "offset": Vector3(-13.6, 0.0, 0.0), "speed": 1.8},
 			],
 			"enemies": [
-				{"type": "spider_nest", "pos": Vector3(-7.8, 0.0, -9.2)},
-				{"type": "spider_nest", "pos": Vector3(7.8, 0.0, -9.2)},
-				{"type": "rusher", "pos": Vector3(0.0, 0.2, -6.2)},
-				{"type": "brute", "pos": Vector3(-6.2, 0.2, -2.5)},
-				{"type": "brute", "pos": Vector3(6.2, 0.2, -2.5)},
-				{"type": "cultist", "pos": Vector3(-2.6, 0.2, -11.4)},
-				{"type": "cultist", "pos": Vector3(2.6, 0.2, -11.4)},
+				{"type": "spider_nest", "variant": "poison", "pos": Vector3(-7.8, 0.0, -9.2)},
+				{"type": "spider_nest", "variant": "fire", "pos": Vector3(7.8, 0.0, -9.2)},
+				{"type": "rusher", "variant": "ashen", "pos": Vector3(0.0, 0.2, -6.2)},
+				{"type": "brute", "variant": "stormforged", "pos": Vector3(-6.2, 0.2, -2.5)},
+				{"type": "brute", "variant": "base", "pos": Vector3(6.2, 0.2, -2.5)},
+				{"type": "cultist", "variant": "storm", "pos": Vector3(-2.6, 0.2, -11.4)},
+				{"type": "cultist", "variant": "plague", "pos": Vector3(2.6, 0.2, -11.4)},
 			],
 		},
 		{
@@ -350,13 +350,13 @@ func _build_zone_definitions() -> void:
 			],
 			"hazards": [],
 			"enemies": [
-				{"type": "brute", "pos": Vector3(-3.2, 0.2, -4.2)},
-				{"type": "brute", "pos": Vector3(3.2, 0.2, -4.2)},
-				{"type": "rusher", "pos": Vector3(-10.2, 0.2, -3.2)},
-				{"type": "rusher", "pos": Vector3(10.2, 0.2, -3.2)},
-				{"type": "cultist", "pos": Vector3(-9.6, 0.2, -8.6)},
-				{"type": "cultist", "pos": Vector3(9.6, 0.2, -8.6)},
-				{"type": "spider_nest", "pos": Vector3(0.0, 0.0, -8.8)},
+				{"type": "brute", "variant": "stormforged", "pos": Vector3(-3.2, 0.2, -4.2)},
+				{"type": "brute", "variant": "glacier", "pos": Vector3(3.2, 0.2, -4.2)},
+				{"type": "rusher", "variant": "ashen", "pos": Vector3(-10.2, 0.2, -3.2)},
+				{"type": "rusher", "variant": "frostbone", "pos": Vector3(10.2, 0.2, -3.2)},
+				{"type": "cultist", "variant": "storm", "pos": Vector3(-9.6, 0.2, -8.6)},
+				{"type": "cultist", "variant": "plague", "pos": Vector3(9.6, 0.2, -8.6)},
+				{"type": "spider_nest", "variant": "fire", "pos": Vector3(0.0, 0.0, -8.8)},
 			],
 		},
 		{
@@ -794,10 +794,15 @@ func _spawn_enemy_specs(specs: Array) -> void:
 
 	for e_spec in specs:
 		var e_type: String = str(e_spec["type"])
+		var e_variant: String = str(e_spec.get("variant", "normal" if e_type == "spider_nest" else "base"))
 		var scene: PackedScene = _scene_for_enemy_type(e_type)
 		if scene == null:
 			continue
 		var enemy = scene.instantiate()
+		if enemy is SpiderNest:
+			enemy.nest_variant = e_variant
+		elif enemy is EnemyBase:
+			enemy.variant_id = e_variant
 		_enemy_container.add_child(enemy)
 		enemy.global_position = _clamp_pos_inside_room(e_spec["pos"], 1.8, 2.0)
 		if enemy is SpiderNest:
@@ -919,23 +924,37 @@ func _spawn_enemy_loot(enemy: EnemyBase) -> void:
 		gold_max = 26
 		potion_chance = 0.65
 		gear_chance = minf(0.85, 0.55 + gear_bonus)
-		gear_pool = ["knight_plate", "ember_cuirass", "crimson_fang", "guardian_charm", "fury_elixir"]
-		if tier >= 3:
+		gear_pool = ["knight_plate", "ember_cuirass", "crimson_fang", "guardian_charm", "elemental_ward_ring", "fury_elixir"]
+		if tier >= 3 or _current_zone_index >= 5:
 			gear_pool.append("obsidian_reaver")
+			gear_pool.append("prismatic_mantle")
 	elif enemy is CultistEnemy:
 		gold_min = 8
 		gold_max = 15
 		potion_chance = 0.40
 		gear_chance = minf(0.75, 0.32 + gear_bonus)
-		gear_pool = ["crypt_brigandine", "knight_plate", "ember_signet", "guardian_charm", "fury_elixir"]
+		gear_pool = ["crypt_brigandine", "knight_plate", "ember_signet", "guardian_charm", "hearthstone_amulet", "grounded_talisman", "fury_elixir"]
 	elif enemy is SpiderEnemy:
 		gold_min = 4
 		gold_max = 8
 		potion_chance = 0.24
 		gear_chance = minf(0.60, 0.18 + gear_bonus)
-		gear_pool = ["crypt_brigandine", "tempered_blade", "ember_signet", "fury_elixir"]
+		gear_pool = ["crypt_brigandine", "tempered_blade", "ember_signet", "grounded_talisman", "fury_elixir"]
 	elif _current_zone_index >= 3:
 		gear_pool.append("knight_plate")
+
+	# Elemental enemy variants add matching elemental resistance armor & relics to their loot pool!
+	match enemy.element_type:
+		"fire":
+			gear_pool.append_array(["cinder_mail", "cinder_mail", "hearthstone_amulet"])
+			if _current_zone_index >= 3:
+				gear_pool.append("ember_cuirass")
+		"frost":
+			gear_pool.append_array(["glacier_plate", "glacier_plate", "hearthstone_amulet"])
+		"lightning":
+			gear_pool.append_array(["storm_hauberk", "grounded_talisman", "elemental_ward_ring"])
+		"poison":
+			gear_pool.append_array(["plague_carapace", "grounded_talisman", "elemental_ward_ring"])
 
 	# Always drop gold coins scaled by difficulty
 	var gold_amt: int = maxi(1, int(round(randi_range(gold_min, gold_max) * reward_mult * _floor_loop)))
@@ -987,6 +1006,10 @@ func _spawn_nest_loot(nest: SpiderNest) -> void:
 	var gear_chance: float = minf(0.82, 0.48 + gear_bonus)
 	if randf() <= gear_chance:
 		var pool: Array = ["crypt_brigandine", "knight_plate", "crimson_fang", "ember_signet", "guardian_charm", "fury_elixir"]
+		if nest.nest_variant == "poison":
+			pool.append_array(["plague_carapace", "grounded_talisman", "grounded_talisman"])
+		elif nest.nest_variant == "fire":
+			pool.append_array(["cinder_mail", "hearthstone_amulet", "hearthstone_amulet"])
 		var item_id: String = pool[randi() % pool.size()]
 		var gear_drop: LootDrop = LootDrop.new()
 		parent_node.add_child(gear_drop)

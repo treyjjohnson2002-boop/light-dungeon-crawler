@@ -18,10 +18,59 @@ var _rise_timer: float = 0.0
 var _rise_duration: float = 0.65
 var _idle_phase: float = 0.0
 var _interact_cooldown: float = 0.0
+var stock_items: Array = []
 
 
 func _ready() -> void:
 	_build_low_poly_merchant()
+	_build_merchant_stock()
+
+
+func _build_merchant_stock() -> void:
+	stock_items.clear()
+	# Always carry potions & elixirs (repeatable buys)
+	stock_items.append({
+		"item_id": "health_potion",
+		"price": InventoryComponent.get_buy_price("health_potion"),
+		"sold": false,
+		"unlimited": true,
+	})
+	stock_items.append({
+		"item_id": "fury_elixir",
+		"price": InventoryComponent.get_buy_price("fury_elixir"),
+		"sold": false,
+		"unlimited": true,
+	})
+
+	# Curated elemental resistance armor & relics scaling with dungeon room depth
+	var zone_idx: int = GameState.current_level_index
+	var gear_pool: Array = []
+	if zone_idx <= 3:
+		gear_pool = [
+			"cinder_mail", "glacier_plate", "hearthstone_amulet",
+			"grounded_talisman", "ember_signet", "storm_hauberk", "plague_carapace",
+		]
+	elif zone_idx <= 6:
+		gear_pool = [
+			"cinder_mail", "glacier_plate", "storm_hauberk", "plague_carapace",
+			"hearthstone_amulet", "grounded_talisman", "elemental_ward_ring",
+		]
+	else:
+		gear_pool = [
+			"storm_hauberk", "plague_carapace", "elemental_ward_ring",
+			"prismatic_mantle", "ember_cuirass", "hearthstone_amulet", "grounded_talisman",
+		]
+
+	gear_pool.shuffle()
+	var picks: int = mini(4, gear_pool.size())
+	for i in range(picks):
+		var item_id: String = str(gear_pool[i])
+		stock_items.append({
+			"item_id": item_id,
+			"price": InventoryComponent.get_buy_price(item_id),
+			"sold": false,
+			"unlimited": false,
+		})
 
 
 func _build_low_poly_merchant() -> void:
@@ -247,7 +296,7 @@ func _build_low_poly_merchant() -> void:
 
 	# 3. Floating prompt label
 	_prompt_label = Label3D.new()
-	_prompt_label.text = "%s\nPress E to Sell Gear" % merchant_name.to_upper()
+	_prompt_label.text = "%s\nPress E to Buy & Sell Gear" % merchant_name.to_upper()
 	_prompt_label.modulate = Color(1.0, 0.90, 0.48, 1.0)
 	_prompt_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_prompt_label.font_size = 30
@@ -290,7 +339,7 @@ func _process(delta: float) -> void:
 
 	if _prompt_label:
 		if dist <= interact_radius:
-			_prompt_label.text = "%s\n[E] Sell Gear & Spare Loot" % merchant_name.to_upper()
+			_prompt_label.text = "%s\n[E] Buy Resistance Gear & Sell Loot" % merchant_name.to_upper()
 			_prompt_label.modulate = Color(1.0, 0.96, 0.56, 1.0)
 		else:
 			_prompt_label.text = "%s\n(Merchant — Walk up & press E)" % merchant_name.to_upper()
@@ -301,4 +350,4 @@ func _process(delta: float) -> void:
 
 	if not get_tree().paused and _interact_cooldown <= 0.0 and dist <= interact_radius and Input.is_action_just_pressed("interact"):
 		_interact_cooldown = 0.30
-		GameState.request_merchant_open(merchant_name)
+		GameState.request_merchant_open(merchant_name, stock_items)

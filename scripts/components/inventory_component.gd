@@ -24,6 +24,7 @@ const ITEM_DB: Dictionary = {
 		"trim_color": Color(1.0, 0.72, 0.72, 1.0),
 		"description": "Restore 45 HP",
 		"heal": 45,
+		"buy_price": 25,
 		"sell_value": 12,
 	},
 	"fury_elixir": {
@@ -36,6 +37,7 @@ const ITEM_DB: Dictionary = {
 		"description": "+45% Sword & Spell damage for 15s",
 		"buff_mult": 1.45,
 		"buff_duration": 15.0,
+		"buy_price": 60,
 		"sell_value": 28,
 	},
 	"tempered_blade": {
@@ -47,6 +49,7 @@ const ITEM_DB: Dictionary = {
 		"trim_color": Color(0.55, 0.62, 0.72, 1.0),
 		"description": "+6 Sword Damage",
 		"melee_bonus": 6,
+		"buy_price": 52,
 		"sell_value": 24,
 	},
 	"crimson_fang": {
@@ -59,6 +62,7 @@ const ITEM_DB: Dictionary = {
 		"description": "+12 Sword Dmg, +4 Spell Dmg",
 		"melee_bonus": 12,
 		"spell_bonus": 4,
+		"buy_price": 120,
 		"sell_value": 55,
 	},
 	"obsidian_reaver": {
@@ -71,6 +75,7 @@ const ITEM_DB: Dictionary = {
 		"description": "+22 Sword Dmg, +8 Spell Dmg",
 		"melee_bonus": 22,
 		"spell_bonus": 8,
+		"buy_price": 240,
 		"sell_value": 115,
 	},
 	"crypt_brigandine": {
@@ -83,6 +88,7 @@ const ITEM_DB: Dictionary = {
 		"description": "+3 Defense, +15 Max HP",
 		"defense_bonus": 3,
 		"max_hp_bonus": 15,
+		"buy_price": 55,
 		"sell_value": 26,
 	},
 	"knight_plate": {
@@ -95,7 +101,36 @@ const ITEM_DB: Dictionary = {
 		"description": "+6 Defense, +30 Max HP",
 		"defense_bonus": 6,
 		"max_hp_bonus": 30,
+		"buy_price": 125,
 		"sell_value": 60,
+	},
+	"cinder_mail": {
+		"id": "cinder_mail",
+		"name": "Cinderweave Mail",
+		"type": "armor",
+		"rarity": "rare",
+		"color": Color(0.36, 0.16, 0.14, 1.0),
+		"trim_color": Color(1.0, 0.46, 0.14, 1.0),
+		"description": "+5 Defense, +25 Max HP, +35% Fire Res",
+		"defense_bonus": 5,
+		"max_hp_bonus": 25,
+		"fire_res": 35,
+		"buy_price": 95,
+		"sell_value": 48,
+	},
+	"glacier_plate": {
+		"id": "glacier_plate",
+		"name": "Glacierguard Plate",
+		"type": "armor",
+		"rarity": "rare",
+		"color": Color(0.38, 0.62, 0.78, 1.0),
+		"trim_color": Color(0.62, 0.96, 1.0, 1.0),
+		"description": "+6 Defense, +30 Max HP, +35% Frost Res",
+		"defense_bonus": 6,
+		"max_hp_bonus": 30,
+		"frost_res": 35,
+		"buy_price": 105,
+		"sell_value": 54,
 	},
 	"ember_cuirass": {
 		"id": "ember_cuirass",
@@ -104,10 +139,57 @@ const ITEM_DB: Dictionary = {
 		"rarity": "epic",
 		"color": Color(0.42, 0.18, 0.22, 1.0),
 		"trim_color": Color(1.0, 0.48, 0.14, 1.0),
-		"description": "+9 Defense, +45 Max HP",
+		"description": "+9 Defense, +45 Max HP, +25% Fire Res",
 		"defense_bonus": 9,
 		"max_hp_bonus": 45,
+		"fire_res": 25,
+		"buy_price": 220,
 		"sell_value": 110,
+	},
+	"storm_hauberk": {
+		"id": "storm_hauberk",
+		"name": "Stormbound Hauberk",
+		"type": "armor",
+		"rarity": "epic",
+		"color": Color(0.18, 0.24, 0.42, 1.0),
+		"trim_color": Color(1.0, 0.92, 0.30, 1.0),
+		"description": "+8 Defense, +40 Max HP, +40% Lightning Res",
+		"defense_bonus": 8,
+		"max_hp_bonus": 40,
+		"lightning_res": 40,
+		"buy_price": 165,
+		"sell_value": 85,
+	},
+	"plague_carapace": {
+		"id": "plague_carapace",
+		"name": "Plagueward Carapace",
+		"type": "armor",
+		"rarity": "epic",
+		"color": Color(0.16, 0.30, 0.18, 1.0),
+		"trim_color": Color(0.40, 0.98, 0.24, 1.0),
+		"description": "+8 Defense, +40 Max HP, +40% Poison Res",
+		"defense_bonus": 8,
+		"max_hp_bonus": 40,
+		"poison_res": 40,
+		"buy_price": 165,
+		"sell_value": 85,
+	},
+	"prismatic_mantle": {
+		"id": "prismatic_mantle",
+		"name": "Prismatic Aegis",
+		"type": "armor",
+		"rarity": "legendary",
+		"color": Color(0.32, 0.42, 0.62, 1.0),
+		"trim_color": Color(0.65, 0.96, 1.0, 1.0),
+		"description": "+11 Defense, +55 Max HP, +25% All Elemental Res",
+		"defense_bonus": 11,
+		"max_hp_bonus": 55,
+		"fire_res": 25,
+		"frost_res": 25,
+		"lightning_res": 25,
+		"poison_res": 25,
+		"buy_price": 290,
+		"sell_value": 155,
 	},
 	"warden_aegis": {
 		"id": "warden_aegis",
@@ -116,9 +198,14 @@ const ITEM_DB: Dictionary = {
 		"rarity": "legendary",
 		"color": Color(0.2, 0.18, 0.26, 1.0),
 		"trim_color": Color(1.0, 0.82, 0.22, 1.0),
-		"description": "+13 Defense, +70 Max HP",
+		"description": "+13 Defense, +70 Max HP, +15% All Elemental Res",
 		"defense_bonus": 13,
 		"max_hp_bonus": 70,
+		"fire_res": 15,
+		"frost_res": 15,
+		"lightning_res": 15,
+		"poison_res": 15,
+		"buy_price": 360,
 		"sell_value": 185,
 	},
 	"ember_signet": {
@@ -128,8 +215,10 @@ const ITEM_DB: Dictionary = {
 		"rarity": "rare",
 		"color": Color(1.0, 0.45, 0.18, 1.0),
 		"trim_color": Color(1.0, 0.82, 0.35, 1.0),
-		"description": "+10 Spell Damage",
+		"description": "+10 Spell Damage, +15% Fire Res",
 		"spell_bonus": 10,
+		"fire_res": 15,
+		"buy_price": 110,
 		"sell_value": 52,
 	},
 	"guardian_charm": {
@@ -142,7 +231,53 @@ const ITEM_DB: Dictionary = {
 		"description": "+35 Max HP, +2 Defense",
 		"max_hp_bonus": 35,
 		"defense_bonus": 2,
+		"buy_price": 120,
 		"sell_value": 58,
+	},
+	"hearthstone_amulet": {
+		"id": "hearthstone_amulet",
+		"name": "Hearthstone Amulet",
+		"type": "relic",
+		"rarity": "rare",
+		"color": Color(1.0, 0.56, 0.24, 1.0),
+		"trim_color": Color(0.52, 0.94, 1.0, 1.0),
+		"description": "+25 Max HP, +30% Fire Res, +30% Frost Res",
+		"max_hp_bonus": 25,
+		"fire_res": 30,
+		"frost_res": 30,
+		"buy_price": 110,
+		"sell_value": 55,
+	},
+	"grounded_talisman": {
+		"id": "grounded_talisman",
+		"name": "Grounded Talisman",
+		"type": "relic",
+		"rarity": "rare",
+		"color": Color(0.95, 0.90, 0.30, 1.0),
+		"trim_color": Color(0.38, 0.98, 0.24, 1.0),
+		"description": "+6 Spell Dmg, +30% Lightning Res, +30% Poison Res",
+		"spell_bonus": 6,
+		"lightning_res": 30,
+		"poison_res": 30,
+		"buy_price": 115,
+		"sell_value": 58,
+	},
+	"elemental_ward_ring": {
+		"id": "elemental_ward_ring",
+		"name": "Ring of the Elements",
+		"type": "relic",
+		"rarity": "epic",
+		"color": Color(0.45, 0.88, 1.0, 1.0),
+		"trim_color": Color(1.0, 0.78, 0.26, 1.0),
+		"description": "+8 Spell Dmg, +25 Max HP, +25% All Elemental Res",
+		"spell_bonus": 8,
+		"max_hp_bonus": 25,
+		"fire_res": 25,
+		"frost_res": 25,
+		"lightning_res": 25,
+		"poison_res": 25,
+		"buy_price": 195,
+		"sell_value": 98,
 	},
 	"warden_crown": {
 		"id": "warden_crown",
@@ -155,6 +290,7 @@ const ITEM_DB: Dictionary = {
 		"spell_bonus": 16,
 		"max_hp_bonus": 45,
 		"speed_bonus": 1.0,
+		"buy_price": 380,
 		"sell_value": 195,
 	},
 }
@@ -196,6 +332,51 @@ static func get_sell_value(item_id: String) -> int:
 			return 185
 		_:
 			return 20
+
+
+static func get_buy_price(item_id: String) -> int:
+	var def: Dictionary = get_item_def(item_id)
+	if def.is_empty():
+		return 0
+	if def.has("buy_price"):
+		return maxi(1, int(def["buy_price"]))
+	return maxi(10, get_sell_value(item_id) * 2)
+
+
+func buy_item(item_id: String, price_override: int = -1) -> Dictionary:
+	var def: Dictionary = get_item_def(item_id)
+	if def.is_empty():
+		return {"ok": false, "reason": "unknown", "message": "Unknown item."}
+	var price: int = price_override if price_override > 0 else get_buy_price(item_id)
+	if GameState.banked_gold < price:
+		return {"ok": false, "reason": "gold", "message": "Need %dg (Treasury: %dg)." % [price, GameState.banked_gold]}
+
+	# Check whether the item can fit before deducting gold
+	var item_type: String = str(def.get("type", "consumable"))
+	var can_fit: bool = bag.size() < get_max_slots()
+	if not can_fit:
+		if item_type == "weapon" and equipped_weapon.is_empty():
+			can_fit = true
+		elif item_type == "armor" and equipped_armor.is_empty():
+			can_fit = true
+		elif item_type == "relic" and equipped_relic.is_empty():
+			can_fit = true
+		elif item_type == "consumable" and get_item_count(item_id) > 0:
+			can_fit = true
+	if not can_fit:
+		return {"ok": false, "reason": "bag_full", "message": "Backpack full! Sell an item before buying."}
+
+	if not GameState.spend_banked_gold(price):
+		return {"ok": false, "reason": "gold", "message": "Not enough gold."}
+	gold = maxi(0, gold - price)
+	var res: Dictionary = add_item(item_id, 1, true)
+	return {
+		"ok": true,
+		"id": item_id,
+		"name": str(def["name"]),
+		"gold": price,
+		"auto_equipped": bool(res.get("auto_equipped", false)),
+	}
 
 
 func add_gold(amount: int) -> void:
@@ -414,6 +595,10 @@ func get_stat_bonuses() -> Dictionary:
 	var hp_b: int = 0
 	var def_b: int = 0
 	var spd_b: float = 0.0
+	var fire_r: int = 0
+	var frost_r: int = 0
+	var lightning_r: int = 0
+	var poison_r: int = 0
 
 	for slot in [equipped_weapon, equipped_armor, equipped_relic]:
 		if slot.is_empty():
@@ -424,6 +609,10 @@ func get_stat_bonuses() -> Dictionary:
 		hp_b += int(def.get("max_hp_bonus", 0))
 		def_b += int(def.get("defense_bonus", 0))
 		spd_b += float(def.get("speed_bonus", 0.0))
+		fire_r += int(def.get("fire_res", 0))
+		frost_r += int(def.get("frost_res", 0))
+		lightning_r += int(def.get("lightning_res", 0))
+		poison_r += int(def.get("poison_res", 0))
 
 	return {
 		"melee_bonus": melee_b,
@@ -431,6 +620,10 @@ func get_stat_bonuses() -> Dictionary:
 		"max_hp_bonus": hp_b,
 		"defense_bonus": def_b,
 		"speed_bonus": spd_b,
+		"fire_res": clampi(fire_r, 0, 75),
+		"frost_res": clampi(frost_r, 0, 75),
+		"lightning_res": clampi(lightning_r, 0, 75),
+		"poison_res": clampi(poison_r, 0, 75),
 	}
 
 

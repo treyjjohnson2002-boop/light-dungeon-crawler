@@ -42,6 +42,12 @@ extends CanvasLayer
 @onready var merchant_overlay: CenterContainer = $MerchantOverlay
 @onready var merchant_title_label: Label = $MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox/MerchantTitleLabel
 @onready var merchant_stats_label: Label = $MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox/MerchantStatsLabel
+@onready var merchant_buy_tab_btn: Button = $MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox/MerchantTabsRow/MerchantBuyTabButton
+@onready var merchant_sell_tab_btn: Button = $MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox/MerchantTabsRow/MerchantSellTabButton
+@onready var merchant_hint_label: Label = $MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox/MerchantHintLabel
+@onready var merchant_buy_scroll: ScrollContainer = $MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox/MerchantBuyScroll
+@onready var merchant_buy_list: VBoxContainer = $MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox/MerchantBuyScroll/MerchantBuyList
+@onready var merchant_bag_center: CenterContainer = $MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox/MerchantBagCenter
 @onready var merchant_bag_grid: GridContainer = $MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox/MerchantBagCenter/MerchantBagGrid
 @onready var merchant_feedback_label: Label = $MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox/MerchantFeedbackLabel
 @onready var sell_all_gear_button: Button = $MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox/MerchantButtonsRow/SellAllGearButton
@@ -82,6 +88,7 @@ var _last_boss_phase: int = 1
 var _last_hp: int = 100
 var _last_max_hp: int = 100
 var _active_merchant_name: String = "Bram the Peddler"
+var _merchant_tab: String = "buy"
 
 
 func _ready() -> void:
@@ -101,6 +108,8 @@ func _ready() -> void:
 	choice_btn_2.pressed.connect(func() -> void: _select_choice(1))
 	choice_btn_3.pressed.connect(func() -> void: _select_choice(2))
 	close_inv_button.pressed.connect(_close_inventory)
+	merchant_buy_tab_btn.pressed.connect(func() -> void: _switch_merchant_tab("buy"))
+	merchant_sell_tab_btn.pressed.connect(func() -> void: _switch_merchant_tab("sell"))
 	sell_all_gear_button.pressed.connect(_on_sell_all_gear_pressed)
 	close_merchant_button.pressed.connect(_close_merchant_shop)
 	resume_button.pressed.connect(_close_pause_menu)
@@ -148,11 +157,19 @@ func _process(delta: float) -> void:
 	if player:
 		dash_bar.value = player.get_dash_ready_ratio() * 100.0
 		ranged_bar.value = player.get_ranged_ready_ratio() * 100.0
+		var status_parts: Array = []
+		var status_col: Color = Color(1.0, 0.65, 0.2, 1.0)
 		var fury_left: float = player.get_fury_time_left()
 		if fury_left > 0.0:
+			status_parts.append("Fury Elixir: %.1fs (+45%% DMG)" % fury_left)
+		var debuffs: Array = player.get_active_status_entries()
+		for db in debuffs:
+			status_parts.append(str(db["text"]))
+			status_col = db["color"]
+		if not status_parts.is_empty():
 			buff_label.visible = true
-			buff_label.text = "Fury Elixir: %.1fs (+45%% DMG)" % fury_left
-			buff_label.add_theme_color_override("font_color", Color(1.0, 0.65, 0.2, 1.0))
+			buff_label.text = "  |  ".join(status_parts)
+			buff_label.add_theme_color_override("font_color", status_col)
 		else:
 			buff_label.visible = false
 
@@ -395,7 +412,7 @@ func _open_merchant_shop() -> void:
 	var player: Player = _get_local_player()
 	if player and player.inventory:
 		_last_inv_snapshot = player.inventory.get_snapshot()
-	merchant_feedback_label.text = "\"Show me your spare dungeon spoils! Gold goes straight to your Treasury.\""
+	merchant_feedback_label.text = "\"Browse my elemental-warding wares or sell your spare dungeon spoils!\""
 	merchant_feedback_label.add_theme_color_override("font_color", Color(0.86, 0.88, 0.72, 1.0))
 	_refresh_merchant_panel()
 	merchant_overlay.visible = true
@@ -490,7 +507,7 @@ func _create_item_slot_box(entry: Dictionary, empty_label: String, is_equipped: 
 	return btn
 
 
-func _show_item_tooltip(entry: Dictionary, is_equipped: bool, is_merchant_mode: bool = false) -> void:
+func _show_item_tooltip(entry: Dictionary, is_equipped: bool, is_merchant_mode: bool = false, buy_price: int = 0) -> void:
 	var rarity: String = str(entry.get("rarity", "common"))
 	var item_type: String = str(entry.get("type", "consumable"))
 	var r_col: Color = InventoryComponent.get_rarity_color(rarity)
@@ -507,16 +524,19 @@ func _show_item_tooltip(entry: Dictionary, is_equipped: bool, is_merchant_mode: 
 	tooltip_rarity_label.text = "%s %s" % [rarity.to_upper(), item_type.to_upper()]
 	tooltip_rarity_label.add_theme_color_override("font_color", r_col.lerp(Color.WHITE, 0.25))
 
-	tooltip_desc_label.text = "%s\nSell Value: %dg" % [str(entry.get("description", "")), sell_val]
-
-	if is_merchant_mode:
-		tooltip_hint_label.text = "Click: Sell 1 for +%dg" % sell_val
-	elif is_equipped:
-		tooltip_hint_label.text = "Click: Unequip to Backpack"
-	elif item_type == "consumable":
-		tooltip_hint_label.text = "Left-Click: Use  |  Right-Click: Remove"
+	if buy_price > 0:
+		tooltip_desc_label.text = "%s\nPrice: %dg  |  Sell Value: %dg" % [str(entry.get("description", "")), buy_price, sell_val]
+		tooltip_hint_label.text = "Click: Buy for %dg" % buy_price
 	else:
-		tooltip_hint_label.text = "Left-Click: Equip  |  Right-Click: Remove"
+		tooltip_desc_label.text = "%s\nSell Value: %dg" % [str(entry.get("description", "")), sell_val]
+		if is_merchant_mode:
+			tooltip_hint_label.text = "Click: Sell 1 for +%dg" % sell_val
+		elif is_equipped:
+			tooltip_hint_label.text = "Click: Unequip to Backpack"
+		elif item_type == "consumable":
+			tooltip_hint_label.text = "Left-Click: Use  |  Right-Click: Remove"
+		else:
+			tooltip_hint_label.text = "Left-Click: Equip  |  Right-Click: Remove"
 
 	tooltip_panel.visible = true
 	tooltip_panel.reset_size()
@@ -597,9 +617,16 @@ func _create_merchant_slot_box(entry: Dictionary, bag_idx: int) -> Button:
 	return btn
 
 
+func _switch_merchant_tab(tab_id: String) -> void:
+	_merchant_tab = tab_id
+	_refresh_merchant_panel()
+
+
 func _refresh_merchant_panel() -> void:
 	tooltip_panel.visible = false
 	merchant_title_label.text = "WANDERING MERCHANT — %s" % _active_merchant_name.to_upper()
+	merchant_buy_tab_btn.text = "[ BUY WARES ]" if _merchant_tab == "buy" else "Buy Wares"
+	merchant_sell_tab_btn.text = "[ SELL GEAR ]" if _merchant_tab == "sell" else "Sell Gear"
 
 	var run_gold: int = int(_last_inv_snapshot.get("gold", 0))
 	var bag: Array = _last_inv_snapshot.get("bag", [])
@@ -611,24 +638,105 @@ func _refresh_merchant_panel() -> void:
 		max_slots,
 	]
 
-	for child in merchant_bag_grid.get_children():
+	var is_buy: bool = (_merchant_tab == "buy")
+	merchant_buy_scroll.visible = is_buy
+	merchant_bag_center.visible = not is_buy
+	sell_all_gear_button.visible = not is_buy
+
+	if is_buy:
+		merchant_hint_label.text = "Spend gold on elemental-resistance gear & supplies (auto-equips if slot is open):"
+		_refresh_merchant_buy_list()
+	else:
+		merchant_hint_label.text = "Equipped gear is safe. Click any backpack item below to sell it for gold:"
+		for child in merchant_bag_grid.get_children():
+			child.queue_free()
+
+		for i in range(max_slots):
+			var entry: Dictionary = bag[i] if i < bag.size() else {}
+			merchant_bag_grid.add_child(_create_merchant_slot_box(entry, i))
+
+		var player: Player = _get_local_player()
+		var summary: Dictionary = player.inventory.get_extra_gear_sell_summary() if (player and player.inventory) else {"count": 0, "gold": 0}
+		var gear_count: int = int(summary["count"])
+		var gear_gold: int = int(summary["gold"])
+		sell_all_gear_button.disabled = gear_count <= 0
+		if gear_count > 0:
+			sell_all_gear_button.text = "Sell All Extra Gear (%d items: +%dg)" % [gear_count, gear_gold]
+			sell_all_gear_button.add_theme_color_override("font_color", Color(1.0, 0.90, 0.38, 1.0))
+		else:
+			sell_all_gear_button.text = "No Extra Gear in Backpack"
+			sell_all_gear_button.add_theme_color_override("font_color", Color(0.62, 0.65, 0.72, 1.0))
+
+
+func _refresh_merchant_buy_list() -> void:
+	for child in merchant_buy_list.get_children():
 		child.queue_free()
 
-	for i in range(max_slots):
-		var entry: Dictionary = bag[i] if i < bag.size() else {}
-		merchant_bag_grid.add_child(_create_merchant_slot_box(entry, i))
+	var stock: Array = GameState.active_merchant_stock
+	for i in range(stock.size()):
+		var stock_entry: Dictionary = stock[i]
+		var item_id: String = str(stock_entry.get("item_id", ""))
+		var def: Dictionary = InventoryComponent.get_item_def(item_id)
+		if def.is_empty():
+			continue
+		var price: int = int(stock_entry.get("price", InventoryComponent.get_buy_price(item_id)))
+		var is_sold: bool = bool(stock_entry.get("sold", false)) and not bool(stock_entry.get("unlimited", false))
+		var rarity: String = str(def.get("rarity", "common"))
+		var r_col: Color = InventoryComponent.get_rarity_color(rarity)
 
+		var btn: Button = Button.new()
+		btn.custom_minimum_size = Vector2(0, 52)
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.icon = InventoryArt.get_item_icon(item_id)
+
+		if is_sold:
+			btn.disabled = true
+			btn.text = "[SOLD OUT] %s — %s" % [str(def["name"]), str(def["description"])]
+			btn.add_theme_color_override("font_color", Color(0.50, 0.52, 0.58, 0.85))
+		else:
+			var can_afford: bool = GameState.banked_gold >= price
+			btn.text = "[BUY %dg] %s (%s) — %s" % [price, str(def["name"]), str(def["type"]).capitalize(), str(def["description"])]
+			btn.add_theme_color_override("font_color", r_col.lerp(Color.WHITE, 0.15) if can_afford else Color(0.62, 0.60, 0.62, 1.0))
+			var fill_col: Color = Color(r_col.r * 0.16 + 0.08, r_col.g * 0.16 + 0.08, r_col.b * 0.16 + 0.10, 0.95)
+			btn.add_theme_stylebox_override("normal", _make_slot_style(r_col.darkened(0.18), fill_col, 2))
+			btn.add_theme_stylebox_override("hover", _make_slot_style(Color(1.0, 0.88, 0.34, 1.0), fill_col.lightened(0.14), 2))
+			var idx_copy: int = i
+			btn.pressed.connect(func() -> void: _on_merchant_item_buy_clicked(idx_copy))
+
+		var tip_entry: Dictionary = def.duplicate(true)
+		tip_entry["qty"] = 1
+		var p_copy: int = price
+		btn.mouse_entered.connect(func() -> void: _show_item_tooltip(tip_entry, false, false, p_copy))
+		btn.mouse_exited.connect(_hide_item_tooltip)
+		merchant_buy_list.add_child(btn)
+
+
+func _on_merchant_item_buy_clicked(stock_index: int) -> void:
 	var player: Player = _get_local_player()
-	var summary: Dictionary = player.inventory.get_extra_gear_sell_summary() if (player and player.inventory) else {"count": 0, "gold": 0}
-	var gear_count: int = int(summary["count"])
-	var gear_gold: int = int(summary["gold"])
-	sell_all_gear_button.disabled = gear_count <= 0
-	if gear_count > 0:
-		sell_all_gear_button.text = "Sell All Extra Gear (%d items: +%dg)" % [gear_count, gear_gold]
-		sell_all_gear_button.add_theme_color_override("font_color", Color(1.0, 0.90, 0.38, 1.0))
+	if player == null:
+		return
+	var stock: Array = GameState.active_merchant_stock
+	if stock_index < 0 or stock_index >= stock.size():
+		return
+	var entry: Dictionary = stock[stock_index]
+	if bool(entry.get("sold", false)) and not bool(entry.get("unlimited", false)):
+		return
+	var item_id: String = str(entry.get("item_id", ""))
+	var price: int = int(entry.get("price", InventoryComponent.get_buy_price(item_id)))
+	var res: Dictionary = player.buy_merchant_item(item_id, price)
+	if bool(res.get("ok", false)):
+		if not bool(entry.get("unlimited", false)):
+			entry["sold"] = true
+		var eq_txt: String = " (Equipped!)" if bool(res.get("auto_equipped", false)) else " (Added to Bag)"
+		merchant_feedback_label.text = "Purchased %s for %dg!%s" % [str(res["name"]), int(res["gold"]), eq_txt]
+		merchant_feedback_label.add_theme_color_override("font_color", Color(0.55, 0.98, 0.65, 1.0))
 	else:
-		sell_all_gear_button.text = "No Extra Gear in Backpack"
-		sell_all_gear_button.add_theme_color_override("font_color", Color(0.62, 0.65, 0.72, 1.0))
+		merchant_feedback_label.text = str(res.get("message", "Could not buy item."))
+		merchant_feedback_label.add_theme_color_override("font_color", Color(1.0, 0.45, 0.40, 1.0))
+	if player.inventory:
+		_last_inv_snapshot = player.inventory.get_snapshot()
+	_refresh_merchant_panel()
 
 
 func _on_merchant_item_sell_clicked(bag_index: int) -> void:
@@ -662,13 +770,18 @@ func _refresh_inventory_panel() -> void:
 	var player: Player = _get_local_player()
 	var run_gold: int = int(_last_inv_snapshot.get("gold", 0))
 	if player:
-		inv_stats_label.text = "Run: %dg (Treasury: %dg)  |  Sword: %d  |  Spell: %d  |  Def: %d  |  Spd: %.1f" % [
+		var res_map: Dictionary = player.get_elemental_resistances()
+		inv_stats_label.text = "Run: %dg (Treasury: %dg)  |  Sword: %d  |  Spell: %d  |  Def: %d  |  Spd: %.1f\nResistances — Fire: %d%%  |  Frost: %d%%  |  Lightning: %d%%  |  Poison: %d%%" % [
 			run_gold,
 			GameState.banked_gold,
 			player.get_effective_melee_damage(),
 			player.get_effective_ranged_damage(),
 			player.get_effective_defense(),
 			player.get_effective_move_speed(),
+			int(res_map["fire"]),
+			int(res_map["frost"]),
+			int(res_map["lightning"]),
+			int(res_map["poison"]),
 		]
 	else:
 		inv_stats_label.text = "Treasury: %dg" % GameState.banked_gold
