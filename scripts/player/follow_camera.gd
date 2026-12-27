@@ -1,11 +1,15 @@
 class_name FollowCamera
 extends Camera3D
-## Smooth isometric-style follow camera that tracks the midpoint of all active players.
+## Smooth isometric-style follow camera that adapts its angle near arena walls
+## and updates the wall/pillar see-through cutout patch every frame.
 
 @export var camera_offset: Vector3 = Vector3(0.0, 9.6, 7.8)
 @export var follow_speed: float = 7.5
 @export var coop_zoom_factor: float = 0.45
 @export var max_extra_zoom: float = 7.5
+@export var south_wall_lift: float = 2.6
+@export var south_wall_pull_in: float = 2.4
+@export var side_wall_inward_shift: float = 1.6
 
 var _shake_intensity: float = 0.0
 var _shake_time_left: float = 0.0
@@ -44,8 +48,23 @@ func _process(delta: float) -> void:
 			max_spread = maxf(max_spread, focus.distance_to(player.global_position))
 		extra_zoom = minf(max_extra_zoom, max_spread * coop_zoom_factor)
 
-	var zoom_dir: Vector3 = camera_offset.normalized()
-	var desired_position: Vector3 = focus + camera_offset + zoom_dir * extra_zoom
+	# Adaptive framing near walls:
+	# - Near South Wall (z > 5.5): lift slightly higher & pull Z closer so we look steeper over the wall
+	# - Near West/East Walls (|x| > 7.5): shift camera slightly inward toward center for a clear view
+	var south_t: float = clampf((focus.z - 5.5) / 6.0, 0.0, 1.0)
+	var side_x_bias: float = 0.0
+	if absf(focus.x) > 7.5:
+		var side_t: float = clampf((absf(focus.x) - 7.5) / 4.5, 0.0, 1.0)
+		side_x_bias = -signf(focus.x) * side_t * side_wall_inward_shift
+
+	var adaptive_offset: Vector3 = camera_offset + Vector3(
+		side_x_bias,
+		south_t * south_wall_lift,
+		-south_t * south_wall_pull_in
+	)
+
+	var zoom_dir: Vector3 = adaptive_offset.normalized()
+	var desired_position: Vector3 = focus + adaptive_offset + zoom_dir * extra_zoom
 	if not _initialized:
 		_base_position = global_position
 		_initialized = true
@@ -63,4 +82,8 @@ func _process(delta: float) -> void:
 		)
 
 	global_position = _base_position + shake_offset
-	look_at(focus + Vector3(0.0, 0.6, 0.0), Vector3.UP)
+	var look_target: Vector3 = focus + Vector3(0.0, 0.75, 0.0)
+	look_at(look_target, Vector3.UP)
+
+	# Open a smooth see-through patch in any wall or pillar between camera and player
+	DungeonTextures.update_cutout_focus(global_position, focus + Vector3(0.0, 1.0, 0.0), true)

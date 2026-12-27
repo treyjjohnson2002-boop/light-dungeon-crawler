@@ -30,7 +30,7 @@ var _enemy_container: Node3D
 var _loot_container: Node3D
 
 var _floor_mat: StandardMaterial3D
-var _wall_mat: StandardMaterial3D
+var _wall_mat: Material
 
 var _active_pillars: Array = []
 var _active_hazards: Array = []
@@ -86,10 +86,9 @@ func _cache_arena_visuals() -> void:
 	var wall_names: Array = ["WallNorthLeft", "WallNorthRight", "WallSouth", "WallWest", "WallEast"]
 	for w_name in wall_names:
 		var wall_mesh = _arena.get_node_or_null("%s/MeshInstance3D" % w_name)
-		if wall_mesh is MeshInstance3D and wall_mesh.mesh and wall_mesh.mesh.surface_get_material(0) is StandardMaterial3D:
+		if wall_mesh is MeshInstance3D and wall_mesh.mesh:
 			if _wall_mat == null:
-				_wall_mat = (wall_mesh.mesh.surface_get_material(0) as StandardMaterial3D).duplicate()
-				DungeonTextures.apply_wall_texture(_wall_mat, 0.48)
+				_wall_mat = DungeonTextures.create_cutout_wall_material(Color(0.36, 0.34, 0.4, 1.0), 0.48)
 			wall_mesh.set_surface_override_material(0, _wall_mat)
 
 
@@ -366,7 +365,7 @@ func _apply_zone_palette(zone: Dictionary) -> void:
 	if _floor_mat:
 		_floor_mat.albedo_color = (zone["floor_color"] as Color).lightened(0.18)
 	if _wall_mat:
-		_wall_mat.albedo_color = (zone["wall_color"] as Color).lightened(0.18)
+		DungeonTextures.set_material_tint(_wall_mat, (zone["wall_color"] as Color).lightened(0.18))
 	if _atmosphere:
 		_atmosphere.set_theme(zone["torch_color"], float(zone["torch_energy"]), zone["pillar_glow"])
 	if _world_env and _world_env.environment:

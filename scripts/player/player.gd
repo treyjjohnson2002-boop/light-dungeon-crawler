@@ -33,6 +33,10 @@ extends CharacterBody3D
 @onready var armor_pauldron_l: MeshInstance3D = $Visual/ArmorVisual/ArmorPauldronL
 @onready var armor_pauldron_r: MeshInstance3D = $Visual/ArmorVisual/ArmorPauldronR
 @onready var armor_trim_mesh: MeshInstance3D = $Visual/ArmorVisual/ArmorTrimMesh
+@onready var armor_sigil_mesh: MeshInstance3D = $Visual/ArmorVisual/ArmorSigilMesh
+@onready var leg_l: MeshInstance3D = $Visual/LegL
+@onready var leg_r: MeshInstance3D = $Visual/LegR
+@onready var cape_mesh: MeshInstance3D = $Visual/CapeMesh
 @onready var weapon_pivot: Node3D = $Visual/WeaponPivot
 @onready var sword_mesh: MeshInstance3D = $Visual/WeaponPivot/SwordMesh
 @onready var slash_arc: MeshInstance3D = $Visual/SlashArcMesh
@@ -41,6 +45,7 @@ extends CharacterBody3D
 @onready var ranged_muzzle: Marker3D = $Visual/CastArmPivot/RangedMuzzle
 
 var _facing_dir: Vector3 = Vector3.FORWARD
+var _walk_phase: float = 0.0
 var _dash_timer: float = 0.0
 var _dash_cooldown_timer: float = 0.0
 var _dash_dir: Vector3 = Vector3.FORWARD
@@ -93,6 +98,8 @@ func _ready() -> void:
 		armor_pauldron_l.set_surface_override_material(0, _armor_plate_material)
 		armor_pauldron_r.set_surface_override_material(0, _armor_plate_material)
 	_armor_trim_material = _duplicate_mesh_material(armor_trim_mesh)
+	if _armor_trim_material:
+		armor_sigil_mesh.set_surface_override_material(0, _armor_trim_material)
 
 	health.health_changed.connect(_on_health_changed)
 	health.damaged.connect(_on_damaged)
@@ -152,6 +159,7 @@ func _physics_process(delta: float) -> void:
 		_knockback_velocity = _knockback_velocity.move_toward(Vector3.ZERO, 38.0 * delta)
 
 	_update_facing(delta)
+	_update_walk_motion(delta)
 	_apply_gravity(delta)
 	move_and_slide()
 
@@ -542,6 +550,27 @@ func _update_facing(delta: float) -> void:
 	var target_yaw: float = atan2(-_facing_dir.x, -_facing_dir.z)
 	var turn_speed: float = 10.0 if _melee_timer > 0.0 else 16.0
 	visual.rotation.y = lerp_angle(visual.rotation.y, target_yaw, turn_speed * delta)
+
+
+func _update_walk_motion(delta: float) -> void:
+	var horiz_speed: float = Vector2(velocity.x, velocity.z).length()
+	if horiz_speed > 0.35:
+		_walk_phase += delta * clampf(horiz_speed * 1.9, 6.0, 15.0)
+		var bob: float = absf(sin(_walk_phase)) * 0.055
+		var swing: float = sin(_walk_phase) * 0.42
+		visual.position.y = lerpf(visual.position.y, bob, 14.0 * delta)
+		if leg_l and leg_r:
+			leg_l.rotation.x = swing
+			leg_r.rotation.x = -swing
+		if cape_mesh:
+			cape_mesh.rotation.x = deg_to_rad(18.0) + absf(sin(_walk_phase)) * 0.18 + clampf(horiz_speed * 0.025, 0.0, 0.25)
+	else:
+		visual.position.y = lerpf(visual.position.y, 0.0, 12.0 * delta)
+		if leg_l and leg_r:
+			leg_l.rotation.x = lerpf(leg_l.rotation.x, 0.0, 12.0 * delta)
+			leg_r.rotation.x = lerpf(leg_r.rotation.x, 0.0, 12.0 * delta)
+		if cape_mesh:
+			cape_mesh.rotation.x = lerpf(cape_mesh.rotation.x, deg_to_rad(16.0), 8.0 * delta)
 
 
 func _apply_gravity(delta: float) -> void:

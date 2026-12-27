@@ -1,4 +1,4 @@
-[gd_scene load_steps=17 format=3]
+[gd_scene load_steps=24 format=3]
 
 [ext_resource type="Script" path="res://scripts/enemies/brute_enemy.gd" id="1_brute"]
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="2_health"]
@@ -10,26 +10,54 @@ radius = 0.65
 height = 2.0
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_stone"]
-albedo_color = Color(0.4, 0.37, 0.34, 1)
+albedo_color = Color(0.42, 0.39, 0.36, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_stone_dark"]
+albedo_color = Color(0.28, 0.26, 0.25, 1)
 roughness = 0.92
 
 [sub_resource type="BoxMesh" id="BoxMesh_body"]
 material = SubResource("StandardMaterial3D_stone")
-size = Vector3(1.25, 1.75, 0.95)
+size = Vector3(1.22, 1.18, 0.88)
+
+[sub_resource type="BoxMesh" id="BoxMesh_leg"]
+material = SubResource("StandardMaterial3D_stone_dark")
+size = Vector3(0.42, 0.68, 0.46)
+
+[sub_resource type="BoxMesh" id="BoxMesh_shoulder"]
+material = SubResource("StandardMaterial3D_stone")
+size = Vector3(0.58, 0.52, 0.62)
+
+[sub_resource type="BoxMesh" id="BoxMesh_head"]
+material = SubResource("StandardMaterial3D_stone_dark")
+size = Vector3(0.56, 0.46, 0.52)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_core"]
 albedo_color = Color(1, 0.55, 0.14, 1)
 emission_enabled = true
-emission = Color(1, 0.45, 0.1, 1)
-emission_energy_multiplier = 2.2
+emission = Color(1, 0.44, 0.1, 1)
+emission_energy_multiplier = 2.6
 
 [sub_resource type="BoxMesh" id="BoxMesh_core"]
 material = SubResource("StandardMaterial3D_core")
-size = Vector3(0.42, 0.36, 0.18)
+size = Vector3(0.42, 0.38, 0.14)
+
+[sub_resource type="BoxMesh" id="BoxMesh_eye"]
+material = SubResource("StandardMaterial3D_core")
+size = Vector3(0.36, 0.09, 0.12)
 
 [sub_resource type="BoxMesh" id="BoxMesh_arm"]
+material = SubResource("StandardMaterial3D_stone_dark")
+size = Vector3(0.36, 0.85, 0.38)
+
+[sub_resource type="BoxMesh" id="BoxMesh_fist"]
 material = SubResource("StandardMaterial3D_stone")
-size = Vector3(0.42, 1.15, 0.45)
+size = Vector3(0.52, 0.52, 0.54)
+
+[sub_resource type="BoxMesh" id="BoxMesh_knuckle"]
+material = SubResource("StandardMaterial3D_core")
+size = Vector3(0.44, 0.12, 0.14)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_telegraph"]
 transparency = 1
@@ -80,24 +108,64 @@ shape = SubResource("CapsuleShape3D_col")
 
 [node name="Visual" type="Node3D" parent="."]
 
+[node name="LegL" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.34, 0.34, 0)
+mesh = SubResource("BoxMesh_leg")
+
+[node name="LegR" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.34, 0.34, 0)
+mesh = SubResource("BoxMesh_leg")
+
 [node name="BodyMesh" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.05, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.24, 0)
 mesh = SubResource("BoxMesh_body")
 
+[node name="ShoulderL" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(0.96, 0.28, 0, -0.28, 0.96, 0, 0, 0, 1, -0.78, 1.72, 0)
+mesh = SubResource("BoxMesh_shoulder")
+
+[node name="ShoulderR" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(0.96, -0.28, 0, 0.28, 0.96, 0, 0, 0, 1, 0.78, 1.72, 0)
+mesh = SubResource("BoxMesh_shoulder")
+
+[node name="HeadMesh" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.98, -0.1)
+mesh = SubResource("BoxMesh_head")
+
+[node name="EyeVisor" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.0, -0.35)
+mesh = SubResource("BoxMesh_eye")
+
 [node name="CoreMesh" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.32, -0.46)
+transform = Transform3D(0.707107, -0.707107, 0, 0.707107, 0.707107, 0, 0, 0, 1, 0, 1.32, -0.44)
 mesh = SubResource("BoxMesh_core")
 
 [node name="ArmsPivot" type="Node3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.55, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.62, 0)
 
 [node name="LeftArmMesh" type="MeshInstance3D" parent="Visual/ArmsPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.85, -0.35, -0.15)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.88, -0.36, -0.14)
 mesh = SubResource("BoxMesh_arm")
 
+[node name="LeftFistMesh" type="MeshInstance3D" parent="Visual/ArmsPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.9, -0.88, -0.22)
+mesh = SubResource("BoxMesh_fist")
+
+[node name="LeftKnuckleMesh" type="MeshInstance3D" parent="Visual/ArmsPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.9, -0.92, -0.46)
+mesh = SubResource("BoxMesh_knuckle")
+
 [node name="RightArmMesh" type="MeshInstance3D" parent="Visual/ArmsPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.85, -0.35, -0.15)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.88, -0.36, -0.14)
 mesh = SubResource("BoxMesh_arm")
+
+[node name="RightFistMesh" type="MeshInstance3D" parent="Visual/ArmsPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.9, -0.88, -0.22)
+mesh = SubResource("BoxMesh_fist")
+
+[node name="RightKnuckleMesh" type="MeshInstance3D" parent="Visual/ArmsPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.9, -0.92, -0.46)
+mesh = SubResource("BoxMesh_knuckle")
 
 [node name="TelegraphRing" type="MeshInstance3D" parent="Visual"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
@@ -115,7 +183,7 @@ collision_layer = 0
 collision_mask = 2
 script = ExtResource("4_hitbox")
 damage = 24
-knockback_force = 16.0
+knockback_force = 9.5
 team = "enemy"
 owner_id = 0
 
@@ -123,7 +191,7 @@ owner_id = 0
 shape = SubResource("CylinderShape3D_slam")
 
 [node name="HpLabel" type="Label3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.55, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.68, 0)
 billboard = 1
 text = "Stone Brute"
 font_size = 32

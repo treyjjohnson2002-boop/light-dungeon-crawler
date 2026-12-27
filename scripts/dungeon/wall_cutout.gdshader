@@ -1,0 +1,112 @@
+shader_type spatial;
+render_mode cull_back, depth_draw_opaque;
+
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
+uniform sampler2D roughness_tex : filter_linear_mipmap, repeat_enable;
+uniform vec4 albedo_color : source_color = vec4(0.35, 0.34, 0.4, 1.0);
+uniform float uv_scale = 0.48;
+uniform float normal_strength = 0.85;
+uniform float metallic_val = 0.0;
+
+uniform vec3 cutout_cam_pos = vec3(0.0, 10.0, 17.0);
+uniform vec3 cutout_player_pos = vec3(0.0, 1.0, 9.0);
+uniform float cutout_radius = 2.05;
+uniform float cutout_feather = 0.95;
+uniform float cutout_enabled = 1.0;
+
+varying vec3 v_world_pos;
+varying vec3 v_world_normal;
+
+void vertex() {
+	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+
+float bayer4x4(vec2 p) {
+	int x = int(mod(p.x, 4.0));
+	int y = int(mod(p.y, 4.0));
+	int idx = y * 4 + x;
+	if (idx == 0) return 0.0 / 16.0;
+	if (idx == 1) return 8.0 / 16.0;
+	if (idx == 2) return 2.0 / 16.0;
+	if (idx == 3) return 10.0 / 16.0;
+	if (idx == 4) return 12.0 / 16.0;
+	if (idx == 5) return 4.0 / 16.0;
+	if (idx == 6) return 14.0 / 16.0;
+	if (idx == 7) return 6.0 / 16.0;
+	if (idx == 8) return 3.0 / 16.0;
+	if (idx == 9) return 11.0 / 16.0;
+	if (idx == 10) return 1.0 / 16.0;
+	if (idx == 11) return 9.0 / 16.0;
+	if (idx == 12) return 15.0 / 16.0;
+	if (idx == 13) return 7.0 / 16.0;
+	if (idx == 14) return 13.0 / 16.0;
+	return 5.0 / 16.0;
+}
+
+void fragment() {
+	float rim_glow = 0.0;
+	if (cutout_enabled > 0.5) {
+		vec3 seg = cutout_player_pos - cutout_cam_pos;
+		float seg_len = length(seg);
+		vec3 ray_dir = seg / max(seg_len, 0.001);
+		vec3 to_frag = v_world_pos - cutout_cam_pos;
+		float proj = dot(to_frag, ray_dir);
+
+		// Only open a see-through patch in walls/pillars strictly between camera and player
+		if (proj > 0.5 && proj < seg_len - 0.35) {
+			vec3 closest = cutout_cam_pos + ray_dir * proj;
+			float perp_dist = length(v_world_pos - closest);
+			if (perp_dist < cutout_radius) {
+				discard;
+			}
+			float outer = cutout_radius + cutout_feather;
+			if (perp_dist < outer) {
+				float fade = (perp_dist - cutout_radius) / max(cutout_feather, 0.001);
+				if (fade < bayer4x4(FRAGCOORD.xy)) {
+					discard;
+				}
+				rim_glow = (1.0 - fade) * 0.45;
+			}
+		}
+	}
+
+	// Triplanar stone sampling (albedo + roughness + subtle bump shading)
+	vec3 wn = normalize(v_world_normal);
+	vec3 blend = pow(abs(wn), vec3(4.0));
+	blend /= max(blend.x + blend.y + blend.z, 0.0001);
+
+	vec2 uv_x = v_world_pos.zy * uv_scale;
+	vec2 uv_y = v_world_pos.xz * uv_scale;
+	vec2 uv_z = v_world_pos.xy * uv_scale;
+
+	vec3 tex_alb = texture(albedo_tex, uv_x).rgb * blend.x
+		+ texture(albedo_tex, uv_y).rgb * blend.y
+		+ texture(albedo_tex, uv_z).rgb * blend.z;
+
+	float tex_rough = texture(roughness_tex, uv_x).r * blend.x
+		+ texture(roughness_tex, uv_y).r * blend.y
+		+ texture(roughness_tex, uv_z).r * blend.z;
+
+	// World-space triplanar normal perturbation for directional torch sheen
+	vec3 nx = texture(normal_tex, uv_x).rgb * 2.0 - 1.0;
+	vec3 ny = texture(normal_tex, uv_y).rgb * 2.0 - 1.0;
+	vec3 nz = texture(normal_tex, uv_z).rgb * 2.0 - 1.0;
+	vec3 world_bump = normalize(
+		vec3(0.0, nx.y, nx.x) * blend.x
+		+ vec3(ny.x, 0.0, ny.y) * blend.y
+		+ vec3(nz.x, nz.y, 0.0) * blend.z
+		+ wn / max(normal_strength, 0.01)
+	);
+	vec3 final_wn = normalize(mix(wn, world_bump, clamp(normal_strength, 0.0, 1.0)));
+
+	ALBEDO = tex_alb * albedo_color.rgb;
+	ROUGHNESS = clamp(tex_rough, 0.45, 0.98);
+	METALLIC = metallic_val;
+	SPECULAR = 0.5;
+	NORMAL = normalize((VIEW_MATRIX * vec4(final_wn, 0.0)).xyz);
+	if (rim_glow > 0.01) {
+		EMISSION = vec3(0.35, 0.72, 1.0) * rim_glow;
+	}
+}

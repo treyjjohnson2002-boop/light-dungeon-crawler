@@ -58,11 +58,7 @@ func _process(delta: float) -> void:
 
 
 func _build_architectural_trim() -> void:
-	var trim_mat: StandardMaterial3D = StandardMaterial3D.new()
-	trim_mat.albedo_color = Color(0.24, 0.23, 0.28, 1.0)
-	trim_mat.metallic = 0.25
-	trim_mat.roughness = 0.72
-	DungeonTextures.apply_wall_texture(trim_mat, 0.65)
+	var trim_mat: ShaderMaterial = DungeonTextures.create_cutout_wall_material(Color(0.28, 0.27, 0.34, 1.0), 0.65, 0.22)
 
 	# Upper stone cornice cap along West, East, and South walls
 	var strips: Array = [

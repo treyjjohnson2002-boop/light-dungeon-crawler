@@ -3,12 +3,49 @@ extends RefCounted
 ## Generates and caches seamless procedural stone flagstone (floor) and
 ## running-bond masonry brick (walls/pillars/doorway) albedo + normal maps.
 
+const WALL_CUTOUT_SHADER: Shader = preload("res://scripts/dungeon/wall_cutout.gdshader")
+
 static var _floor_albedo: ImageTexture
 static var _floor_normal: ImageTexture
 static var _floor_roughness: ImageTexture
 static var _wall_albedo: ImageTexture
 static var _wall_normal: ImageTexture
 static var _wall_roughness: ImageTexture
+static var _cutout_materials: Array = []
+
+
+static func create_cutout_wall_material(tint: Color, scale_factor: float = 0.48, metallic: float = 0.0) -> ShaderMaterial:
+	_ensure_wall_textures()
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	mat.shader = WALL_CUTOUT_SHADER
+	mat.set_shader_parameter("albedo_tex", _wall_albedo)
+	mat.set_shader_parameter("normal_tex", _wall_normal)
+	mat.set_shader_parameter("roughness_tex", _wall_roughness)
+	mat.set_shader_parameter("albedo_color", tint)
+	mat.set_shader_parameter("uv_scale", scale_factor)
+	mat.set_shader_parameter("normal_strength", 0.95)
+	mat.set_shader_parameter("metallic_val", metallic)
+	_cutout_materials.append(mat)
+	return mat
+
+
+static func set_material_tint(mat: Material, tint: Color) -> void:
+	if mat is ShaderMaterial:
+		(mat as ShaderMaterial).set_shader_parameter("albedo_color", tint)
+	elif mat is StandardMaterial3D:
+		(mat as StandardMaterial3D).albedo_color = tint
+
+
+static func update_cutout_focus(cam_pos: Vector3, player_pos: Vector3, enabled: bool = true) -> void:
+	var alive: Array = []
+	for mat in _cutout_materials:
+		if is_instance_valid(mat) and mat is ShaderMaterial:
+			var sm: ShaderMaterial = mat as ShaderMaterial
+			sm.set_shader_parameter("cutout_cam_pos", cam_pos)
+			sm.set_shader_parameter("cutout_player_pos", player_pos)
+			sm.set_shader_parameter("cutout_enabled", 1.0 if enabled else 0.0)
+			alive.append(sm)
+	_cutout_materials = alive
 
 
 static func apply_floor_texture(mat: StandardMaterial3D) -> void:

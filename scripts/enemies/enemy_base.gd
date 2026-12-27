@@ -21,6 +21,7 @@ signal enemy_died(enemy: EnemyBase)
 @onready var hp_label: Label3D = $HpLabel
 
 var _facing_dir: Vector3 = Vector3.FORWARD
+var _walk_phase: float = 0.0
 var _knockback_velocity: Vector3 = Vector3.ZERO
 var _hit_flash_timer: float = 0.0
 var _chill_timer: float = 0.0
@@ -72,6 +73,14 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= gravity * delta
 
 	move_and_slide()
+
+	if visual:
+		var horiz_speed: float = Vector2(velocity.x, velocity.z).length()
+		if horiz_speed > 0.35:
+			_walk_phase += delta * clampf(horiz_speed * 2.2, 5.0, 12.0)
+			visual.position.y = lerpf(visual.position.y, absf(sin(_walk_phase)) * 0.06, 12.0 * delta)
+		else:
+			visual.position.y = lerpf(visual.position.y, 0.0, 10.0 * delta)
 
 
 func _tick_ai(_delta: float, _target: Node3D) -> void:

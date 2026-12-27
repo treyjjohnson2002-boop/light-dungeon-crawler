@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=23 format=3]
 
 [ext_resource type="Script" path="res://scripts/enemies/cultist_enemy.gd" id="1_cultist"]
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="2_health"]
@@ -9,39 +9,82 @@ radius = 0.4
 height = 1.6
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_robe"]
-albedo_color = Color(0.42, 0.14, 0.46, 1)
-roughness = 0.8
+albedo_color = Color(0.38, 0.11, 0.42, 1)
+roughness = 0.82
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_robe"]
 material = SubResource("StandardMaterial3D_robe")
-top_radius = 0.28
-bottom_radius = 0.48
-height = 1.55
+top_radius = 0.25
+bottom_radius = 0.5
+height = 1.38
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_mantle"]
+albedo_color = Color(0.56, 0.12, 0.24, 1)
+roughness = 0.76
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_mantle"]
+material = SubResource("StandardMaterial3D_mantle")
+top_radius = 0.34
+bottom_radius = 0.46
+height = 0.38
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_gold"]
+albedo_color = Color(0.92, 0.74, 0.28, 1)
+metallic = 0.72
+roughness = 0.3
+
+[sub_resource type="BoxMesh" id="BoxMesh_sash"]
+material = SubResource("StandardMaterial3D_gold")
+size = Vector3(0.16, 1.15, 0.08)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_hood"]
-albedo_color = Color(0.28, 0.09, 0.32, 1)
+albedo_color = Color(0.24, 0.08, 0.28, 1)
 roughness = 0.85
 
 [sub_resource type="SphereMesh" id="SphereMesh_hood"]
 material = SubResource("StandardMaterial3D_hood")
-radius = 0.3
-height = 0.58
+radius = 0.29
+height = 0.56
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_cowl_tip"]
+material = SubResource("StandardMaterial3D_hood")
+top_radius = 0.04
+bottom_radius = 0.24
+height = 0.42
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_shadow"]
+albedo_color = Color(0.05, 0.03, 0.07, 1)
+roughness = 0.95
+
+[sub_resource type="SphereMesh" id="SphereMesh_face_shadow"]
+material = SubResource("StandardMaterial3D_shadow")
+radius = 0.2
+height = 0.36
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_orb"]
+albedo_color = Color(0.98, 0.24, 0.56, 1)
+emission_enabled = true
+emission = Color(0.98, 0.18, 0.5, 1)
+emission_energy_multiplier = 2.6
+
+[sub_resource type="SphereMesh" id="SphereMesh_eye"]
+material = SubResource("StandardMaterial3D_orb")
+radius = 0.042
+height = 0.084
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_staff"]
-albedo_color = Color(0.28, 0.2, 0.16, 1)
-roughness = 0.9
+albedo_color = Color(0.22, 0.15, 0.13, 1)
+roughness = 0.88
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_staff"]
 material = SubResource("StandardMaterial3D_staff")
-top_radius = 0.05
-bottom_radius = 0.06
-height = 1.6
+top_radius = 0.045
+bottom_radius = 0.058
+height = 1.65
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_orb"]
-albedo_color = Color(0.95, 0.22, 0.5, 1)
-emission_enabled = true
-emission = Color(0.95, 0.18, 0.45, 1)
-emission_energy_multiplier = 2.2
+[sub_resource type="BoxMesh" id="BoxMesh_fork"]
+material = SubResource("StandardMaterial3D_gold")
+size = Vector3(0.06, 0.32, 0.06)
 
 [sub_resource type="SphereMesh" id="SphereMesh_orb"]
 material = SubResource("StandardMaterial3D_orb")
@@ -67,29 +110,61 @@ shape = SubResource("CapsuleShape3D_col")
 [node name="Visual" type="Node3D" parent="."]
 
 [node name="BodyMesh" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.78, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
 mesh = SubResource("CylinderMesh_robe")
 
+[node name="MantleMesh" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.24, 0)
+mesh = SubResource("CylinderMesh_mantle")
+
+[node name="SashMesh" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 0.99, 0.14, 0, -0.14, 0.99, 0, 0.74, -0.36)
+mesh = SubResource("BoxMesh_sash")
+
 [node name="HoodMesh" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.52, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.56, 0.02)
 mesh = SubResource("SphereMesh_hood")
+
+[node name="CowlTipMesh" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 0.766044, -0.642788, 0, 0.642788, 0.766044, 0, 1.76, 0.18)
+mesh = SubResource("CylinderMesh_cowl_tip")
+
+[node name="FaceShadowMesh" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.54, -0.12)
+mesh = SubResource("SphereMesh_face_shadow")
+
+[node name="EyeL" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.08, 1.56, -0.29)
+mesh = SubResource("SphereMesh_eye")
+
+[node name="EyeR" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.08, 1.56, -0.29)
+mesh = SubResource("SphereMesh_eye")
 
 [node name="StaffPivot" type="Node3D" parent="Visual"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.46, 0.9, -0.22)
 
 [node name="StaffMesh" type="MeshInstance3D" parent="Visual/StaffPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, -0.25)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, -0.25)
 mesh = SubResource("CylinderMesh_staff")
 
+[node name="StaffForkL" type="MeshInstance3D" parent="Visual/StaffPivot"]
+transform = Transform3D(0.866025, 0.5, 0, -0.5, 0.866025, 0, 0, 0, 1, -0.14, 0.94, -0.25)
+mesh = SubResource("BoxMesh_fork")
+
+[node name="StaffForkR" type="MeshInstance3D" parent="Visual/StaffPivot"]
+transform = Transform3D(0.866025, -0.5, 0, 0.5, 0.866025, 0, 0, 0, 1, 0.14, 0.94, -0.25)
+mesh = SubResource("BoxMesh_fork")
+
 [node name="StaffOrbMesh" type="MeshInstance3D" parent="Visual/StaffPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, -0.25)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0, -0.25)
 mesh = SubResource("SphereMesh_orb")
 
 [node name="Muzzle" type="Marker3D" parent="Visual/StaffPivot"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.15, -0.65)
 
 [node name="HpLabel" type="Label3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.25, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.38, 0)
 billboard = 1
 text = "Crimson Cultist"
 font_size = 30

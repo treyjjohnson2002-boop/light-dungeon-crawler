@@ -1,4 +1,4 @@
-[gd_scene load_steps=16 format=3]
+[gd_scene load_steps=25 format=3]
 
 [ext_resource type="Script" path="res://scripts/enemies/rusher_enemy.gd" id="1_rusher"]
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="2_health"]
@@ -9,33 +9,80 @@
 radius = 0.38
 height = 1.45
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_body"]
-albedo_color = Color(0.78, 0.75, 0.68, 1)
-roughness = 0.78
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_bone"]
+albedo_color = Color(0.84, 0.8, 0.72, 1)
+roughness = 0.72
 
-[sub_resource type="CapsuleMesh" id="CapsuleMesh_body"]
-material = SubResource("StandardMaterial3D_body")
-radius = 0.36
-height = 1.4
+[sub_resource type="CylinderMesh" id="CylinderMesh_torso"]
+material = SubResource("StandardMaterial3D_bone")
+top_radius = 0.28
+bottom_radius = 0.16
+height = 0.6
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_leg"]
+material = SubResource("StandardMaterial3D_bone")
+top_radius = 0.075
+bottom_radius = 0.065
+height = 0.52
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_iron"]
+albedo_color = Color(0.28, 0.25, 0.27, 1)
+metallic = 0.55
+roughness = 0.55
+
+[sub_resource type="BoxMesh" id="BoxMesh_rib"]
+material = SubResource("StandardMaterial3D_iron")
+size = Vector3(0.46, 0.06, 0.34)
+
+[sub_resource type="BoxMesh" id="BoxMesh_waist"]
+material = SubResource("StandardMaterial3D_iron")
+size = Vector3(0.38, 0.18, 0.26)
+
+[sub_resource type="BoxMesh" id="BoxMesh_shoulder"]
+material = SubResource("StandardMaterial3D_iron")
+size = Vector3(0.26, 0.22, 0.3)
+
+[sub_resource type="SphereMesh" id="SphereMesh_skull"]
+material = SubResource("StandardMaterial3D_bone")
+radius = 0.23
+height = 0.44
+
+[sub_resource type="BoxMesh" id="BoxMesh_jaw"]
+material = SubResource("StandardMaterial3D_bone")
+size = Vector3(0.22, 0.14, 0.2)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_eye"]
-albedo_color = Color(1, 0.22, 0.2, 1)
+albedo_color = Color(1, 0.22, 0.18, 1)
 emission_enabled = true
-emission = Color(1, 0.18, 0.15, 1)
-emission_energy_multiplier = 2.5
+emission = Color(1, 0.18, 0.14, 1)
+emission_energy_multiplier = 2.8
 
-[sub_resource type="BoxMesh" id="BoxMesh_eyes"]
+[sub_resource type="SphereMesh" id="SphereMesh_eye"]
 material = SubResource("StandardMaterial3D_eye")
-size = Vector3(0.38, 0.11, 0.14)
+radius = 0.045
+height = 0.09
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_arm"]
+material = SubResource("StandardMaterial3D_bone")
+top_radius = 0.06
+bottom_radius = 0.055
+height = 0.48
+
+[sub_resource type="BoxMesh" id="BoxMesh_guard"]
+material = SubResource("StandardMaterial3D_iron")
+size = Vector3(0.26, 0.07, 0.08)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_blade"]
-albedo_color = Color(0.78, 0.22, 0.24, 1)
-metallic = 0.55
-roughness = 0.35
+albedo_color = Color(0.84, 0.22, 0.22, 1)
+metallic = 0.65
+roughness = 0.3
+emission_enabled = true
+emission = Color(0.75, 0.15, 0.14, 1)
+emission_energy_multiplier = 0.7
 
 [sub_resource type="BoxMesh" id="BoxMesh_blade"]
 material = SubResource("StandardMaterial3D_blade")
-size = Vector3(0.11, 0.12, 1.05)
+size = Vector3(0.09, 0.14, 1.05)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_slash"]
 transparency = 1
@@ -69,19 +116,71 @@ shape = SubResource("CapsuleShape3D_col")
 
 [node name="Visual" type="Node3D" parent="."]
 
-[node name="BodyMesh" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
-mesh = SubResource("CapsuleMesh_body")
+[node name="LegL" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.14, 0.26, 0)
+mesh = SubResource("CylinderMesh_leg")
 
-[node name="EyeVisor" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.12, -0.3)
-mesh = SubResource("BoxMesh_eyes")
+[node name="LegR" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.14, 0.26, 0)
+mesh = SubResource("CylinderMesh_leg")
+
+[node name="WaistMesh" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.54, 0)
+mesh = SubResource("BoxMesh_waist")
+
+[node name="BodyMesh" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.88, 0)
+mesh = SubResource("CylinderMesh_torso")
+
+[node name="Rib1" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.02, 0)
+mesh = SubResource("BoxMesh_rib")
+
+[node name="Rib2" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.88, 0)
+mesh = SubResource("BoxMesh_rib")
+
+[node name="ShoulderL" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(0.94, 0.34, 0, -0.34, 0.94, 0, 0, 0, 1, -0.34, 1.12, 0)
+mesh = SubResource("BoxMesh_shoulder")
+
+[node name="ShoulderR" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(0.94, -0.34, 0, 0.34, 0.94, 0, 0, 0, 1, 0.34, 1.12, 0)
+mesh = SubResource("BoxMesh_shoulder")
+
+[node name="LeftArmMesh" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 0.707107, 0.707107, 0, -0.707107, 0.707107, -0.36, 0.86, -0.18)
+mesh = SubResource("CylinderMesh_arm")
+
+[node name="SkullMesh" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.38, -0.02)
+mesh = SubResource("SphereMesh_skull")
+
+[node name="JawMesh" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.24, -0.09)
+mesh = SubResource("BoxMesh_jaw")
+
+[node name="EyeL" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.08, 1.38, -0.22)
+mesh = SubResource("SphereMesh_eye")
+
+[node name="EyeR" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.08, 1.38, -0.22)
+mesh = SubResource("SphereMesh_eye")
 
 [node name="WeaponPivot" type="Node3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+
+[node name="RightArmMesh" type="MeshInstance3D" parent="Visual/WeaponPivot"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0.38, 0, -0.2)
+mesh = SubResource("CylinderMesh_arm")
+
+[node name="GuardMesh" type="MeshInstance3D" parent="Visual/WeaponPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.38, 0, -0.44)
+mesh = SubResource("BoxMesh_guard")
 
 [node name="BladeMesh" type="MeshInstance3D" parent="Visual/WeaponPivot"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.42, 0, -0.62)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.38, 0, -0.96)
 mesh = SubResource("BoxMesh_blade")
 
 [node name="SlashMesh" type="MeshInstance3D" parent="Visual"]
@@ -95,7 +194,7 @@ collision_layer = 0
 collision_mask = 2
 script = ExtResource("4_hitbox")
 damage = 14
-knockback_force = 10.5
+knockback_force = 6.2
 team = "enemy"
 owner_id = 0
 
@@ -103,7 +202,7 @@ owner_id = 0
 shape = SubResource("BoxShape3D_attack")
 
 [node name="HpLabel" type="Label3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.95, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.02, 0)
 billboard = 1
 text = "Skeleton Rusher"
 font_size = 30
