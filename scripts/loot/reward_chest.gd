@@ -166,7 +166,10 @@ func _open_chest(opener: Node3D) -> void:
 
 
 func _build_reward_list(opener: Node3D) -> Array:
-	var gold_chunk: int = 40 + (_floor_loop - 1) * 15
+	var diff: Dictionary = GameState.get_difficulty_info()
+	var reward_mult: float = float(diff["reward_mult"])
+	var tier: int = int(diff["tier"])
+	var gold_chunk: int = int(round((45 + (_floor_loop - 1) * 20) * reward_mult))
 	var rewards: Array = [
 		{"kind": "gold", "amount": gold_chunk},
 		{"kind": "gold", "amount": gold_chunk},
@@ -175,24 +178,20 @@ func _build_reward_list(opener: Node3D) -> Array:
 		{"kind": "item", "item_id": "fury_elixir", "qty": 1},
 	]
 
-	# Guaranteed Epic/Legendary Boss Gear (prefer one the player doesn't own yet)
+	# Guaranteed Boss Legendary/Epic Gear (prioritizing unowned Boss Armor, Weapon, or Relic)
+	var boss_pool: Array = ["warden_aegis", "obsidian_reaver", "warden_crown"]
 	var inv = opener.get_node_or_null("InventoryComponent")
-	var boss_gear: String = "obsidian_reaver"
+	var chosen_boss_gear: String = boss_pool[(_floor_loop + tier - 1) % boss_pool.size()]
 	if inv is InventoryComponent:
-		var has_reaver: bool = inv.has_item_anywhere("obsidian_reaver")
-		var has_crown: bool = inv.has_item_anywhere("warden_crown")
-		if not has_reaver and has_crown:
-			boss_gear = "obsidian_reaver"
-		elif has_reaver and not has_crown:
-			boss_gear = "warden_crown"
-		else:
-			boss_gear = "obsidian_reaver" if (_floor_loop % 2 == 1) else "warden_crown"
+		for candidate in boss_pool:
+			if not inv.has_item_anywhere(candidate):
+				chosen_boss_gear = candidate
+				break
+	rewards.append({"kind": "item", "item_id": chosen_boss_gear, "qty": 1})
 
-	rewards.append({"kind": "item", "item_id": boss_gear, "qty": 1})
-
-	# Bonus rare drop on Floor 2+
-	if _floor_loop >= 2:
-		var bonus_pool: Array = ["crimson_fang", "ember_signet", "guardian_charm"]
+	# Second guaranteed armor/gear drop on Veteran+ or Floor 2+
+	if tier >= 2 or _floor_loop >= 2:
+		var bonus_pool: Array = ["ember_cuirass", "knight_plate", "crimson_fang", "ember_signet", "guardian_charm"]
 		var bonus_id: String = bonus_pool[randi() % bonus_pool.size()]
 		rewards.append({"kind": "item", "item_id": bonus_id, "qty": 1})
 

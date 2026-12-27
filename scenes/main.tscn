@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="Script" path="res://scripts/player/follow_camera.gd" id="2_cam"]
@@ -6,13 +6,23 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="4_hud"]
 [ext_resource type="Script" path="res://scripts/dungeon/zone_door.gd" id="5_door"]
 [ext_resource type="Script" path="res://scripts/dungeon/dungeon_manager.gd" id="6_manager"]
+[ext_resource type="Script" path="res://scripts/dungeon/dungeon_atmosphere.gd" id="7_atmo"]
 
 [sub_resource type="Environment" id="Environment_main"]
 background_mode = 1
-background_color = Color(0.06, 0.06, 0.09, 1)
+background_color = Color(0.04, 0.04, 0.07, 1)
 ambient_light_source = 2
-ambient_light_color = Color(0.32, 0.34, 0.42, 1)
-ambient_light_energy = 0.65
+ambient_light_color = Color(0.32, 0.35, 0.46, 1)
+ambient_light_energy = 0.52
+tonemap_mode = 3
+tonemap_exposure = 1.08
+glow_enabled = true
+glow_intensity = 0.58
+glow_strength = 0.95
+glow_bloom = 0.22
+fog_enabled = true
+fog_light_color = Color(0.11, 0.11, 0.17, 1)
+fog_density = 0.012
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_floor"]
 albedo_color = Color(0.22, 0.23, 0.27, 1)
@@ -58,9 +68,10 @@ environment = SubResource("Environment_main")
 
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 0, 14, 0)
-light_color = Color(0.85, 0.88, 1, 1)
-light_energy = 0.7
+light_color = Color(0.86, 0.9, 1, 1)
+light_energy = 0.68
 shadow_enabled = true
+shadow_blur = 1.6
 
 [node name="FollowCamera" type="Camera3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 0.642788, 0.766044, 0, -0.766044, 0.642788, 0, 9.8, 17.0)
@@ -140,29 +151,8 @@ mesh = SubResource("BoxMesh_wall_ew")
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Arena/WallEast"]
 shape = SubResource("BoxShape3D_wall_ew")
 
-[node name="TorchNW" type="OmniLight3D" parent="Arena"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.5, 3.2, -10.5)
-light_color = Color(1, 0.65, 0.3, 1)
-light_energy = 2.6
-omni_range = 12.0
-
-[node name="TorchNE" type="OmniLight3D" parent="Arena"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.5, 3.2, -10.5)
-light_color = Color(1, 0.65, 0.3, 1)
-light_energy = 2.6
-omni_range = 12.0
-
-[node name="TorchSW" type="OmniLight3D" parent="Arena"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10.5, 3.2, 10.5)
-light_color = Color(1, 0.65, 0.3, 1)
-light_energy = 2.6
-omni_range = 12.0
-
-[node name="TorchSE" type="OmniLight3D" parent="Arena"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.5, 3.2, 10.5)
-light_color = Color(1, 0.65, 0.3, 1)
-light_energy = 2.6
-omni_range = 12.0
+[node name="DungeonAtmosphere" type="Node3D" parent="Arena"]
+script = ExtResource("7_atmo")
 
 [node name="DynamicTerrain" type="Node3D" parent="."]
 

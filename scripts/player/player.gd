@@ -28,6 +28,11 @@ extends CharacterBody3D
 @onready var melee_hitbox: HitboxComponent = $Visual/MeleeHitbox
 @onready var visual: Node3D = $Visual
 @onready var body_mesh: MeshInstance3D = $Visual/BodyMesh
+@onready var armor_visual: Node3D = $Visual/ArmorVisual
+@onready var armor_chest_mesh: MeshInstance3D = $Visual/ArmorVisual/ArmorChestMesh
+@onready var armor_pauldron_l: MeshInstance3D = $Visual/ArmorVisual/ArmorPauldronL
+@onready var armor_pauldron_r: MeshInstance3D = $Visual/ArmorVisual/ArmorPauldronR
+@onready var armor_trim_mesh: MeshInstance3D = $Visual/ArmorVisual/ArmorTrimMesh
 @onready var weapon_pivot: Node3D = $Visual/WeaponPivot
 @onready var sword_mesh: MeshInstance3D = $Visual/WeaponPivot/SwordMesh
 @onready var slash_arc: MeshInstance3D = $Visual/SlashArcMesh
@@ -67,6 +72,8 @@ var _base_body_material: StandardMaterial3D
 var _sword_material: StandardMaterial3D
 var _slash_material: StandardMaterial3D
 var _orb_material: StandardMaterial3D
+var _armor_plate_material: StandardMaterial3D
+var _armor_trim_material: StandardMaterial3D
 
 
 func _ready() -> void:
@@ -81,6 +88,11 @@ func _ready() -> void:
 	_sword_material = _duplicate_mesh_material(sword_mesh)
 	_slash_material = _duplicate_mesh_material(slash_arc)
 	_orb_material = _duplicate_mesh_material(cast_orb_mesh)
+	_armor_plate_material = _duplicate_mesh_material(armor_chest_mesh)
+	if _armor_plate_material:
+		armor_pauldron_l.set_surface_override_material(0, _armor_plate_material)
+		armor_pauldron_r.set_surface_override_material(0, _armor_plate_material)
+	_armor_trim_material = _duplicate_mesh_material(armor_trim_mesh)
 
 	health.health_changed.connect(_on_health_changed)
 	health.damaged.connect(_on_damaged)
@@ -96,6 +108,7 @@ func _ready() -> void:
 	GameState.report_player_health(peer_id, health.current_health, health.max_health)
 	GameState.report_player_xp(peer_id, progression.current_xp, progression.xp_to_next, progression.level)
 	GameState.report_player_inventory(peer_id, inventory.get_snapshot())
+	_sync_equipment_stats()
 	_sync_active_spell_visuals()
 
 
@@ -246,6 +259,10 @@ func get_effective_ranged_damage() -> int:
 func get_effective_move_speed() -> float:
 	var bonus: float = float(inventory.get_stat_bonuses()["speed_bonus"]) if inventory else 0.0
 	return move_speed + bonus
+
+
+func get_effective_defense() -> int:
+	return int(inventory.get_stat_bonuses()["defense_bonus"]) if inventory else 0
 
 
 func get_fury_time_left() -> float:
@@ -586,6 +603,8 @@ func _sync_equipment_stats() -> void:
 	if health == null or inventory == null:
 		return
 	var bonuses: Dictionary = inventory.get_stat_bonuses()
+	health.damage_reduction = int(bonuses["defense_bonus"])
+
 	var new_max_hp: int = _base_max_health + int(bonuses["max_hp_bonus"])
 	if new_max_hp != health.max_health:
 		var delta_hp: int = new_max_hp - health.max_health
@@ -595,6 +614,21 @@ func _sync_equipment_stats() -> void:
 		else:
 			health.current_health = mini(health.max_health, health.current_health)
 		GameState.report_player_health(peer_id, health.current_health, health.max_health)
+
+	if armor_visual:
+		var has_armor: bool = not inventory.equipped_armor.is_empty()
+		armor_visual.visible = has_armor
+		if has_armor:
+			var def: Dictionary = InventoryComponent.get_item_def(str(inventory.equipped_armor["id"]))
+			var plate_col: Color = def.get("color", Color(0.66, 0.74, 0.84, 1.0))
+			var trim_col: Color = def.get("trim_color", Color(1.0, 0.82, 0.25, 1.0))
+			if _armor_plate_material:
+				_armor_plate_material.albedo_color = plate_col
+				_armor_plate_material.metallic = 0.72 if str(def.get("rarity", "")) in ["rare", "epic", "legendary"] else 0.35
+			if _armor_trim_material:
+				_armor_trim_material.albedo_color = trim_col
+				_armor_trim_material.emission = trim_col
+				_armor_trim_material.emission_energy_multiplier = 1.4 if str(def.get("rarity", "")) in ["epic", "legendary"] else 0.6
 
 
 func _on_inventory_changed(snapshot: Dictionary) -> void:

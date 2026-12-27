@@ -143,6 +143,7 @@ func _build_doorway() -> void:
 	_trigger_area.add_child(trig_col)
 
 	_trigger_area.body_entered.connect(_on_trigger_body_entered)
+	_trigger_area.body_exited.connect(_on_trigger_body_exited)
 
 
 func lock_door(reason_text: String = "SEALED — Defeat all enemies") -> void:
@@ -200,3 +201,8 @@ func _on_trigger_body_entered(body: Node3D) -> void:
 		return
 	_transition_consumed = true
 	player_entered_door.emit()
+
+
+func _on_trigger_body_exited(body: Node3D) -> void:
+	if _is_unlocked and body is Player:
+		_transition_consumed = false

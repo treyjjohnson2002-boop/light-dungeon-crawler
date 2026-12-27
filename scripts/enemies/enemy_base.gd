@@ -92,10 +92,11 @@ func apply_chill(duration: float) -> void:
 	GameState.log_event("%s chilled for %.1fs!" % [enemy_name, duration])
 
 
-func apply_difficulty_scale(hp_mult: float, damage_mult: float) -> void:
+func apply_difficulty_scale(hp_mult: float, damage_mult: float, speed_mult: float = 1.0) -> void:
 	if health:
 		health.max_health = maxi(1, int(round(health.max_health * hp_mult)))
 		health.reset_health()
+	move_speed *= speed_mult
 	_on_difficulty_scaled(damage_mult)
 	_update_hp_label()
 

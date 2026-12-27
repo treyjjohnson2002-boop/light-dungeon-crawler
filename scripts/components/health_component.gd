@@ -8,6 +8,7 @@ signal died(source_id: int)
 
 @export var max_health: int = 100
 @export var invuln_duration: float = 0.25
+@export var damage_reduction: int = 0
 
 var current_health: int = 100
 var is_dead: bool = false
@@ -34,12 +35,13 @@ func take_damage(amount: int, knockback: Vector3 = Vector3.ZERO, source_id: int 
 	if amount <= 0 or is_invulnerable():
 		return false
 
-	current_health = maxi(0, current_health - amount)
+	var final_damage: int = maxi(1, amount - maxi(0, damage_reduction))
+	current_health = maxi(0, current_health - final_damage)
 	if invuln_duration > 0.0:
 		_invuln_timer = invuln_duration
 
 	health_changed.emit(current_health, max_health)
-	damaged.emit(amount, knockback, source_id)
+	damaged.emit(final_damage, knockback, source_id)
 
 	if current_health <= 0 and not is_dead:
 		is_dead = true

@@ -1,5 +1,5 @@
 extends Node
-## Central registry for active players and run state.
+## Central registry for active players, difficulty tiers, persistent unlocks, and run signals.
 ## Uses a peer_id dictionary from day 1 so co-op can plug in cleanly later.
 
 signal player_registered(peer_id: int, player: Node3D)
@@ -17,10 +17,104 @@ signal boss_health_changed(boss_name: String, current: int, max_hp: int, phase: 
 signal camera_shake_requested(intensity: float, duration: float)
 signal victory_reached(zones_cleared: int)
 signal player_inventory_changed(peer_id: int, snapshot: Dictionary)
+signal difficulty_changed(tier: int, info: Dictionary)
+signal difficulty_select_requested(newly_unlocked_tier: int, can_continue_gear: bool)
+signal run_next_difficulty_chosen(tier: int, keep_gear: bool)
+
+const PROGRESS_PATH: String = "user://dungeon_progress.json"
+
+const DIFFICULTY_TIERS: Array = [
+	{
+		"tier": 1,
+		"name": "Adventurer",
+		"color": Color(0.62, 0.92, 1.0, 1.0),
+		"hp_mult": 1.0,
+		"damage_mult": 1.0,
+		"speed_mult": 1.0,
+		"reward_mult": 1.0,
+		"gear_bonus": 0.0,
+		"summary": "Standard dungeon challenge (1.0x Enemy HP & DMG)",
+	},
+	{
+		"tier": 2,
+		"name": "Veteran",
+		"color": Color(0.45, 0.95, 0.55, 1.0),
+		"hp_mult": 1.45,
+		"damage_mult": 1.25,
+		"speed_mult": 1.1,
+		"reward_mult": 1.35,
+		"gear_bonus": 0.12,
+		"summary": "1.45x HP, 1.25x DMG, +10% Speed | +35% Gold/XP & better gear",
+	},
+	{
+		"tier": 3,
+		"name": "Nightmare",
+		"color": Color(0.86, 0.48, 1.0, 1.0),
+		"hp_mult": 2.0,
+		"damage_mult": 1.55,
+		"speed_mult": 1.18,
+		"reward_mult": 1.75,
+		"gear_bonus": 0.24,
+		"summary": "2.0x HP, 1.55x DMG, +18% Speed | +75% Gold/XP & Epic drops",
+	},
+	{
+		"tier": 4,
+		"name": "Torment",
+		"color": Color(1.0, 0.42, 0.22, 1.0),
+		"hp_mult": 2.75,
+		"damage_mult": 1.95,
+		"speed_mult": 1.25,
+		"reward_mult": 2.25,
+		"gear_bonus": 0.35,
+		"summary": "2.75x HP, 1.95x DMG, +25% Speed | 2.25x Gold/XP & max loot",
+	},
+]
 
 var players: Dictionary = {}
 var current_level_index: int = 1
 var current_zone_name: String = ""
+var current_difficulty_tier: int = 1
+var highest_unlocked_difficulty: int = 1
+var runs_completed: int = 0
+
+
+func _ready() -> void:
+	_load_progress()
+
+
+func get_difficulty_info(tier: int = -1) -> Dictionary:
+	var t: int = current_difficulty_tier if tier <= 0 else tier
+	var idx: int = clampi(t - 1, 0, DIFFICULTY_TIERS.size() - 1)
+	return DIFFICULTY_TIERS[idx]
+
+
+func set_difficulty(tier: int) -> Dictionary:
+	var clamped: int = clampi(tier, 1, highest_unlocked_difficulty)
+	current_difficulty_tier = clamped
+	var info: Dictionary = get_difficulty_info(clamped)
+	_save_progress()
+	difficulty_changed.emit(clamped, info)
+	return info
+
+
+func record_run_completed() -> int:
+	runs_completed += 1
+	var newly_unlocked: int = 0
+	var next_tier: int = current_difficulty_tier + 1
+	if next_tier <= DIFFICULTY_TIERS.size() and next_tier > highest_unlocked_difficulty:
+		highest_unlocked_difficulty = next_tier
+		newly_unlocked = next_tier
+	_save_progress()
+	return newly_unlocked
+
+
+func request_difficulty_select(newly_unlocked_tier: int = 0, can_continue_gear: bool = true) -> void:
+	difficulty_select_requested.emit(newly_unlocked_tier, can_continue_gear)
+
+
+func choose_next_difficulty(tier: int, keep_gear: bool = true) -> void:
+	set_difficulty(tier)
+	run_next_difficulty_chosen.emit(current_difficulty_tier, keep_gear)
 
 
 func register_player(peer_id: int, player: Node3D) -> void:
@@ -118,9 +212,11 @@ func report_player_inventory(peer_id: int, snapshot: Dictionary) -> void:
 
 
 func grant_xp(amount: int) -> void:
+	var reward_mult: float = float(get_difficulty_info()["reward_mult"])
+	var scaled: int = maxi(1, int(round(amount * reward_mult)))
 	for player in get_all_players():
 		if player.has_method("gain_xp"):
-			player.gain_xp(amount)
+			player.gain_xp(scaled)
 
 
 func heal_all_players(amount: int) -> void:
@@ -134,3 +230,29 @@ func heal_all_players(amount: int) -> void:
 
 func log_event(message: String) -> void:
 	combat_event.emit(message)
+
+
+func _save_progress() -> void:
+	var data: Dictionary = {
+		"highest_unlocked_difficulty": highest_unlocked_difficulty,
+		"current_difficulty_tier": current_difficulty_tier,
+		"runs_completed": runs_completed,
+	}
+	var f: FileAccess = FileAccess.open(PROGRESS_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(data))
+		f.close()
+
+
+func _load_progress() -> void:
+	if not FileAccess.file_exists(PROGRESS_PATH):
+		return
+	var f: FileAccess = FileAccess.open(PROGRESS_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
+	if parsed is Dictionary:
+		highest_unlocked_difficulty = clampi(int(parsed.get("highest_unlocked_difficulty", 1)), 1, DIFFICULTY_TIERS.size())
+		current_difficulty_tier = clampi(int(parsed.get("current_difficulty_tier", 1)), 1, highest_unlocked_difficulty)
+		runs_completed = maxi(0, int(parsed.get("runs_completed", 0)))

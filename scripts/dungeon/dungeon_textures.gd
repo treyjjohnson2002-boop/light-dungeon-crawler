@@ -5,8 +5,10 @@ extends RefCounted
 
 static var _floor_albedo: ImageTexture
 static var _floor_normal: ImageTexture
+static var _floor_roughness: ImageTexture
 static var _wall_albedo: ImageTexture
 static var _wall_normal: ImageTexture
+static var _wall_roughness: ImageTexture
 
 
 static func apply_floor_texture(mat: StandardMaterial3D) -> void:
@@ -16,8 +18,10 @@ static func apply_floor_texture(mat: StandardMaterial3D) -> void:
 	mat.albedo_texture = _floor_albedo
 	mat.normal_enabled = true
 	mat.normal_texture = _floor_normal
-	mat.normal_scale = 0.85
-	mat.roughness = 0.86
+	mat.normal_scale = 0.95
+	mat.roughness = 1.0
+	mat.roughness_texture = _floor_roughness
+	mat.metallic_specular = 0.55
 	mat.uv1_triplanar = true
 	mat.uv1_scale = Vector3(0.36, 0.36, 0.36)
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -30,21 +34,24 @@ static func apply_wall_texture(mat: StandardMaterial3D, scale_factor: float = 0.
 	mat.albedo_texture = _wall_albedo
 	mat.normal_enabled = true
 	mat.normal_texture = _wall_normal
-	mat.normal_scale = 0.95
-	mat.roughness = 0.84
+	mat.normal_scale = 1.05
+	mat.roughness = 1.0
+	mat.roughness_texture = _wall_roughness
+	mat.metallic_specular = 0.48
 	mat.uv1_triplanar = true
 	mat.uv1_scale = Vector3(scale_factor, scale_factor, scale_factor)
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
 static func _ensure_floor_textures() -> void:
-	if _floor_albedo != null and _floor_normal != null:
+	if _floor_albedo != null and _floor_normal != null and _floor_roughness != null:
 		return
 	var size: int = 256
 	var heights: PackedFloat32Array = PackedFloat32Array()
 	heights.resize(size * size)
 
 	var albedo_img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var rough_img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
 	var tiles: int = 4
 	var tile_px: float = float(size) / float(tiles)
 
@@ -67,41 +74,46 @@ static func _ensure_floor_textures() -> void:
 
 			var h: float
 			var lum: float
+			var rough: float
 			if edge_dist < 2.2:
-				# Recessed dark mortar seam
 				h = 0.14 + grain * 0.25
-				lum = 0.34 + grain * 0.3
+				lum = 0.32 + grain * 0.3
+				rough = 0.97
 			elif edge_dist < 5.5:
-				# Chiseled bevel transitioning up onto the flagstone slab
 				var bevel_t: float = (edge_dist - 2.2) / 3.3
 				h = lerpf(0.25, 0.84, bevel_t) + grain * 0.3
-				lum = lerpf(0.56, 0.80 + (tile_hash - 0.5) * 0.16, bevel_t) + grain
+				lum = lerpf(0.55, 0.82 + (tile_hash - 0.5) * 0.16, bevel_t) + grain
+				rough = lerpf(0.88, 0.68, bevel_t)
 			else:
-				# Flagstone face with subtle per-tile variation and pitted grain
 				h = 0.84 + (tile_hash - 0.5) * 0.08 + grain * 0.45
-				lum = 0.82 + (tile_hash - 0.5) * 0.18 + grain
+				lum = 0.84 + (tile_hash - 0.5) * 0.18 + grain
+				rough = 0.62 + tile_hash * 0.14 + absf(grain) * 0.35
 
 			lum = clampf(lum, 0.24, 0.98)
+			rough = clampf(rough, 0.48, 0.98)
 			heights[y * size + x] = clampf(h, 0.0, 1.0)
-			# Slight warm/cool mineral tint per flagstone
 			var tint_r: float = clampf(lum * (0.98 + (tile_hash - 0.5) * 0.05), 0.0, 1.0)
 			var tint_g: float = clampf(lum * 0.99, 0.0, 1.0)
 			var tint_b: float = clampf(lum * (1.01 - (tile_hash - 0.5) * 0.04), 0.0, 1.0)
 			albedo_img.set_pixel(x, y, Color(tint_r, tint_g, tint_b, 1.0))
+			rough_img.set_pixel(x, y, Color(rough, rough, rough, 1.0))
 
 	albedo_img.generate_mipmaps()
+	rough_img.generate_mipmaps()
 	_floor_albedo = ImageTexture.create_from_image(albedo_img)
-	_floor_normal = _build_normal_texture(heights, size, 2.6)
+	_floor_roughness = ImageTexture.create_from_image(rough_img)
+	_floor_normal = _build_normal_texture(heights, size, 2.8)
 
 
 static func _ensure_wall_textures() -> void:
-	if _wall_albedo != null and _wall_normal != null:
+	if _wall_albedo != null and _wall_normal != null and _wall_roughness != null:
 		return
 	var size: int = 256
 	var heights: PackedFloat32Array = PackedFloat32Array()
 	heights.resize(size * size)
 
 	var albedo_img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var rough_img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
 	var rows: int = 6
 	var cols: int = 3
 	var row_px: float = float(size) / float(rows)
@@ -125,28 +137,35 @@ static func _ensure_wall_textures() -> void:
 
 			var h: float
 			var lum: float
+			var rough: float
 			if edge_dist < 2.4:
-				# Deep mortar joint between bricks
 				h = 0.12 + grain * 0.2
-				lum = 0.32 + grain * 0.25
+				lum = 0.30 + grain * 0.25
+				rough = 0.98
 			elif edge_dist < 5.6:
 				var bevel_t: float = (edge_dist - 2.4) / 3.2
 				h = lerpf(0.24, 0.86, bevel_t) + grain * 0.35
-				lum = lerpf(0.54, 0.80 + (brick_hash - 0.5) * 0.2, bevel_t) + grain
+				lum = lerpf(0.54, 0.82 + (brick_hash - 0.5) * 0.2, bevel_t) + grain
+				rough = lerpf(0.92, 0.72, bevel_t)
 			else:
 				h = 0.86 + (brick_hash - 0.5) * 0.1 + grain * 0.5
-				lum = 0.81 + (brick_hash - 0.5) * 0.22 + grain
+				lum = 0.83 + (brick_hash - 0.5) * 0.22 + grain
+				rough = 0.68 + brick_hash * 0.14 + absf(grain) * 0.3
 
 			lum = clampf(lum, 0.22, 0.98)
+			rough = clampf(rough, 0.52, 0.98)
 			heights[y * size + x] = clampf(h, 0.0, 1.0)
 			var tint_r: float = clampf(lum * (1.0 + (brick_hash - 0.5) * 0.06), 0.0, 1.0)
 			var tint_g: float = clampf(lum * 0.98, 0.0, 1.0)
 			var tint_b: float = clampf(lum * (0.99 - (brick_hash - 0.5) * 0.05), 0.0, 1.0)
 			albedo_img.set_pixel(x, y, Color(tint_r, tint_g, tint_b, 1.0))
+			rough_img.set_pixel(x, y, Color(rough, rough, rough, 1.0))
 
 	albedo_img.generate_mipmaps()
+	rough_img.generate_mipmaps()
 	_wall_albedo = ImageTexture.create_from_image(albedo_img)
-	_wall_normal = _build_normal_texture(heights, size, 3.0)
+	_wall_roughness = ImageTexture.create_from_image(rough_img)
+	_wall_normal = _build_normal_texture(heights, size, 3.2)
 
 
 static func _build_normal_texture(heights: PackedFloat32Array, size: int, strength: float) -> ImageTexture:

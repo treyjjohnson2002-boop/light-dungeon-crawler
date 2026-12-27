@@ -1,4 +1,4 @@
-[gd_scene load_steps=23 format=3]
+[gd_scene load_steps=28 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/player/player_input.gd" id="2_input"]
@@ -28,6 +28,31 @@ roughness = 0.3
 [sub_resource type="BoxMesh" id="BoxMesh_visor"]
 material = SubResource("StandardMaterial3D_visor")
 size = Vector3(0.42, 0.16, 0.2)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_armor_plate"]
+albedo_color = Color(0.66, 0.74, 0.84, 1)
+metallic = 0.65
+roughness = 0.32
+
+[sub_resource type="BoxMesh" id="BoxMesh_armor_chest"]
+material = SubResource("StandardMaterial3D_armor_plate")
+size = Vector3(0.86, 0.68, 0.62)
+
+[sub_resource type="BoxMesh" id="BoxMesh_armor_pauldron"]
+material = SubResource("StandardMaterial3D_armor_plate")
+size = Vector3(0.32, 0.3, 0.42)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_armor_trim"]
+albedo_color = Color(1, 0.82, 0.25, 1)
+metallic = 0.7
+roughness = 0.28
+emission_enabled = true
+emission = Color(1, 0.72, 0.2, 1)
+emission_energy_multiplier = 0.9
+
+[sub_resource type="BoxMesh" id="BoxMesh_armor_trim"]
+material = SubResource("StandardMaterial3D_armor_trim")
+size = Vector3(0.9, 0.12, 0.66)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_arm"]
 albedo_color = Color(0.2, 0.38, 0.66, 1)
@@ -86,6 +111,12 @@ shape = SubResource("CapsuleShape3D_body")
 
 [node name="Visual" type="Node3D" parent="."]
 
+[node name="HeroLight" type="OmniLight3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.85, 0.45)
+light_color = Color(0.82, 0.9, 1, 1)
+light_energy = 1.05
+omni_range = 6.5
+
 [node name="BodyMesh" type="MeshInstance3D" parent="Visual"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
 mesh = SubResource("CapsuleMesh_body")
@@ -93,6 +124,25 @@ mesh = SubResource("CapsuleMesh_body")
 [node name="VisorMesh" type="MeshInstance3D" parent="Visual"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, -0.32)
 mesh = SubResource("BoxMesh_visor")
+
+[node name="ArmorVisual" type="Node3D" parent="Visual"]
+visible = false
+
+[node name="ArmorChestMesh" type="MeshInstance3D" parent="Visual/ArmorVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.84, 0)
+mesh = SubResource("BoxMesh_armor_chest")
+
+[node name="ArmorPauldronL" type="MeshInstance3D" parent="Visual/ArmorVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.52, 1.08, 0)
+mesh = SubResource("BoxMesh_armor_pauldron")
+
+[node name="ArmorPauldronR" type="MeshInstance3D" parent="Visual/ArmorVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.52, 1.08, 0)
+mesh = SubResource("BoxMesh_armor_pauldron")
+
+[node name="ArmorTrimMesh" type="MeshInstance3D" parent="Visual/ArmorVisual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.62, 0)
+mesh = SubResource("BoxMesh_armor_trim")
 
 [node name="WeaponPivot" type="Node3D" parent="Visual"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)

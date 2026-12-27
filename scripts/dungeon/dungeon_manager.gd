@@ -1,10 +1,10 @@
 class_name DungeonManager
 extends Node
-## Drives multi-zone dungeon progression:
-## - Spawns zone enemy rosters and tracks room clear state
-## - Opens the walk-through ZoneDoor once every enemy in the room is defeated
-## - Morphs arena terrain (sinking old pillars & growing new pillars out of the ground)
-##   on zone transitions and during the Boss Phase 2 shift.
+## Drives 8-room dungeon runs with:
+## - Distinct visual atmospheres, shifting pillar terrain, and enemy rosters
+## - Enemy loot drops (gold, potions, weapons, armor, relics) scaled by difficulty
+## - Boss Phase 2 mid-fight pillar shifts and Boss Reward Chest
+## - Unlockable post-run Difficulty Tiers via the golden victory gate.
 
 const RUSHER_SCENE: PackedScene = preload("res://scenes/enemies/rusher_enemy.tscn")
 const CULTIST_SCENE: PackedScene = preload("res://scenes/enemies/cultist_enemy.tscn")
@@ -14,6 +14,8 @@ const HAZARD_ORB_SCENE: PackedScene = preload("res://scenes/enemies/hazard_orb.t
 
 @export var arena_path: NodePath = NodePath("../Arena")
 @export var door_path: NodePath = NodePath("../Arena/ZoneDoor")
+@export var atmosphere_path: NodePath = NodePath("../Arena/DungeonAtmosphere")
+@export var world_env_path: NodePath = NodePath("../WorldEnvironment")
 @export var terrain_container_path: NodePath = NodePath("../DynamicTerrain")
 @export var enemy_container_path: NodePath = NodePath("../Enemies")
 @export var loot_container_path: NodePath = NodePath("../Loot")
@@ -21,13 +23,14 @@ const HAZARD_ORB_SCENE: PackedScene = preload("res://scenes/enemies/hazard_orb.t
 
 var _arena: Node3D
 var _zone_door: ZoneDoor
+var _atmosphere: DungeonAtmosphere
+var _world_env: WorldEnvironment
 var _terrain_container: Node3D
 var _enemy_container: Node3D
 var _loot_container: Node3D
 
 var _floor_mat: StandardMaterial3D
 var _wall_mat: StandardMaterial3D
-var _torches: Array = []
 
 var _active_pillars: Array = []
 var _active_hazards: Array = []
@@ -38,6 +41,7 @@ var _total_zone_enemies: int = 0
 var _current_zone_index: int = 0
 var _floor_loop: int = 1
 var _zones_cleared_total: int = 0
+var _last_newly_unlocked_tier: int = 0
 var _pending_spawn_timer: float = -1.0
 var _pending_zone_data: Dictionary = {}
 var _zones: Array = []
@@ -46,6 +50,8 @@ var _zones: Array = []
 func _ready() -> void:
 	_arena = get_node_or_null(arena_path) as Node3D
 	_zone_door = get_node_or_null(door_path) as ZoneDoor
+	_atmosphere = get_node_or_null(atmosphere_path) as DungeonAtmosphere
+	_world_env = get_node_or_null(world_env_path) as WorldEnvironment
 	_terrain_container = get_node_or_null(terrain_container_path) as Node3D
 	_enemy_container = get_node_or_null(enemy_container_path) as Node3D
 	_loot_container = get_node_or_null(loot_container_path) as Node3D
@@ -55,6 +61,7 @@ func _ready() -> void:
 
 	if _zone_door:
 		_zone_door.player_entered_door.connect(_on_player_entered_door)
+	GameState.run_next_difficulty_chosen.connect(_on_next_difficulty_chosen)
 
 	call_deferred("_start_zone", 0, true)
 
@@ -85,10 +92,6 @@ func _cache_arena_visuals() -> void:
 				DungeonTextures.apply_wall_texture(_wall_mat, 0.48)
 			wall_mesh.set_surface_override_material(0, _wall_mat)
 
-	for child in _arena.get_children():
-		if child is OmniLight3D:
-			_torches.append(child)
-
 
 func _build_zone_definitions() -> void:
 	_zones = [
@@ -98,6 +101,7 @@ func _build_zone_definitions() -> void:
 			"wall_color": Color(0.30, 0.28, 0.33, 1.0),
 			"torch_color": Color(1.0, 0.66, 0.32, 1.0),
 			"torch_energy": 2.6,
+			"fog_color": Color(0.10, 0.11, 0.16, 1.0),
 			"pillar_color": Color(0.32, 0.30, 0.36, 1.0),
 			"pillar_glow": Color(0.35, 0.82, 1.0, 1.0),
 			"is_boss": false,
@@ -115,11 +119,36 @@ func _build_zone_definitions() -> void:
 			],
 		},
 		{
+			"name": "Gallery of Bones",
+			"floor_color": Color(0.20, 0.24, 0.22, 1.0),
+			"wall_color": Color(0.26, 0.30, 0.27, 1.0),
+			"torch_color": Color(0.55, 0.95, 0.52, 1.0),
+			"torch_energy": 2.7,
+			"fog_color": Color(0.08, 0.13, 0.11, 1.0),
+			"pillar_color": Color(0.26, 0.30, 0.28, 1.0),
+			"pillar_glow": Color(0.45, 0.95, 0.62, 1.0),
+			"is_boss": false,
+			"pillars": [
+				{"pos": Vector3(-5.2, 0.0, -1.5), "size": Vector3(1.6, 3.4, 4.2)},
+				{"pos": Vector3(5.2, 0.0, -1.5), "size": Vector3(1.6, 3.4, 4.2)},
+				{"pos": Vector3(0.0, 0.0, -7.2), "size": Vector3(2.2, 3.8, 1.6)},
+			],
+			"hazards": [],
+			"enemies": [
+				{"type": "rusher", "pos": Vector3(-8.2, 0.2, -5.5)},
+				{"type": "rusher", "pos": Vector3(8.2, 0.2, -5.5)},
+				{"type": "rusher", "pos": Vector3(0.0, 0.2, -3.5)},
+				{"type": "cultist", "pos": Vector3(-5.5, 0.2, -9.5)},
+				{"type": "cultist", "pos": Vector3(5.5, 0.2, -9.5)},
+			],
+		},
+		{
 			"name": "Sanctum of Embers",
 			"floor_color": Color(0.24, 0.19, 0.19, 1.0),
 			"wall_color": Color(0.32, 0.22, 0.22, 1.0),
 			"torch_color": Color(1.0, 0.44, 0.18, 1.0),
 			"torch_energy": 3.0,
+			"fog_color": Color(0.16, 0.09, 0.08, 1.0),
 			"pillar_color": Color(0.30, 0.21, 0.20, 1.0),
 			"pillar_glow": Color(1.0, 0.42, 0.14, 1.0),
 			"is_boss": false,
@@ -141,29 +170,118 @@ func _build_zone_definitions() -> void:
 			],
 		},
 		{
-			"name": "Gauntlet of Stone",
-			"floor_color": Color(0.16, 0.19, 0.26, 1.0),
-			"wall_color": Color(0.22, 0.24, 0.34, 1.0),
-			"torch_color": Color(0.42, 0.72, 1.0, 1.0),
-			"torch_energy": 3.0,
-			"pillar_color": Color(0.20, 0.22, 0.32, 1.0),
-			"pillar_glow": Color(0.45, 0.85, 1.0, 1.0),
+			"name": "Forge of the Golems",
+			"floor_color": Color(0.26, 0.21, 0.16, 1.0),
+			"wall_color": Color(0.34, 0.26, 0.20, 1.0),
+			"torch_color": Color(1.0, 0.62, 0.16, 1.0),
+			"torch_energy": 3.1,
+			"fog_color": Color(0.16, 0.11, 0.07, 1.0),
+			"pillar_color": Color(0.32, 0.25, 0.20, 1.0),
+			"pillar_glow": Color(1.0, 0.68, 0.18, 1.0),
 			"is_boss": false,
 			"pillars": [
-				{"pos": Vector3(0.0, 0.0, 0.5), "size": Vector3(2.4, 4.0, 2.4)},
-				{"pos": Vector3(-7.0, 0.0, -4.5), "size": Vector3(1.8, 3.6, 1.8)},
-				{"pos": Vector3(7.0, 0.0, -4.5), "size": Vector3(1.8, 3.6, 1.8)},
-				{"pos": Vector3(-7.0, 0.0, 4.5), "size": Vector3(1.8, 3.6, 1.8)},
-				{"pos": Vector3(7.0, 0.0, 4.5), "size": Vector3(1.8, 3.6, 1.8)},
+				{"pos": Vector3(0.0, 0.0, 0.5), "size": Vector3(2.6, 4.0, 2.6)},
+				{"pos": Vector3(-7.5, 0.0, -5.5), "size": Vector3(1.8, 3.6, 1.8)},
+				{"pos": Vector3(7.5, 0.0, -5.5), "size": Vector3(1.8, 3.6, 1.8)},
+				{"pos": Vector3(-7.5, 0.0, 5.5), "size": Vector3(1.8, 3.6, 1.8)},
+				{"pos": Vector3(7.5, 0.0, 5.5), "size": Vector3(1.8, 3.6, 1.8)},
+			],
+			"hazards": [
+				{"pos": Vector3(0.0, 0.0, -4.2), "offset": Vector3(0.0, 0.0, 8.4), "speed": 1.5},
+			],
+			"enemies": [
+				{"type": "brute", "pos": Vector3(-4.5, 0.2, -5.8)},
+				{"type": "brute", "pos": Vector3(4.5, 0.2, -5.8)},
+				{"type": "cultist", "pos": Vector3(-8.5, 0.2, -9.0)},
+				{"type": "cultist", "pos": Vector3(8.5, 0.2, -9.0)},
+				{"type": "rusher", "pos": Vector3(0.0, 0.2, -8.5)},
+			],
+		},
+		{
+			"name": "Vault of Frost",
+			"floor_color": Color(0.16, 0.21, 0.28, 1.0),
+			"wall_color": Color(0.21, 0.27, 0.36, 1.0),
+			"torch_color": Color(0.42, 0.84, 1.0, 1.0),
+			"torch_energy": 3.0,
+			"fog_color": Color(0.08, 0.13, 0.19, 1.0),
+			"pillar_color": Color(0.22, 0.28, 0.38, 1.0),
+			"pillar_glow": Color(0.45, 0.92, 1.0, 1.0),
+			"is_boss": false,
+			"pillars": [
+				{"pos": Vector3(-6.2, 0.0, -6.5), "size": Vector3(2.8, 3.6, 1.5)},
+				{"pos": Vector3(6.2, 0.0, -6.5), "size": Vector3(2.8, 3.6, 1.5)},
+				{"pos": Vector3(-3.4, 0.0, 2.2), "size": Vector3(1.7, 3.8, 1.7)},
+				{"pos": Vector3(3.4, 0.0, 2.2), "size": Vector3(1.7, 3.8, 1.7)},
+				{"pos": Vector3(0.0, 0.0, -3.2), "size": Vector3(1.8, 4.2, 1.8)},
 			],
 			"hazards": [],
 			"enemies": [
-				{"type": "brute", "pos": Vector3(-4.5, 0.2, -5.5)},
-				{"type": "brute", "pos": Vector3(4.5, 0.2, -5.5)},
-				{"type": "rusher", "pos": Vector3(-9.0, 0.2, 0.0)},
-				{"type": "rusher", "pos": Vector3(9.0, 0.2, 0.0)},
-				{"type": "cultist", "pos": Vector3(-3.0, 0.2, -9.8)},
-				{"type": "cultist", "pos": Vector3(3.0, 0.2, -9.8)},
+				{"type": "rusher", "pos": Vector3(-9.0, 0.2, -2.0)},
+				{"type": "rusher", "pos": Vector3(9.0, 0.2, -2.0)},
+				{"type": "rusher", "pos": Vector3(0.0, 0.2, -6.5)},
+				{"type": "cultist", "pos": Vector3(-7.0, 0.2, -9.8)},
+				{"type": "cultist", "pos": Vector3(7.0, 0.2, -9.8)},
+				{"type": "cultist", "pos": Vector3(0.0, 0.2, -9.8)},
+				{"type": "brute", "pos": Vector3(0.0, 0.2, -0.5)},
+			],
+		},
+		{
+			"name": "Corridor of Blades",
+			"floor_color": Color(0.20, 0.16, 0.26, 1.0),
+			"wall_color": Color(0.26, 0.20, 0.34, 1.0),
+			"torch_color": Color(0.76, 0.42, 1.0, 1.0),
+			"torch_energy": 3.1,
+			"fog_color": Color(0.12, 0.08, 0.17, 1.0),
+			"pillar_color": Color(0.24, 0.19, 0.32, 1.0),
+			"pillar_glow": Color(0.82, 0.45, 1.0, 1.0),
+			"is_boss": false,
+			"pillars": [
+				{"pos": Vector3(-3.8, 0.0, -4.5), "size": Vector3(1.5, 3.8, 4.2)},
+				{"pos": Vector3(3.8, 0.0, -4.5), "size": Vector3(1.5, 3.8, 4.2)},
+				{"pos": Vector3(-8.5, 0.0, 2.5), "size": Vector3(1.8, 3.6, 3.0)},
+				{"pos": Vector3(8.5, 0.0, 2.5), "size": Vector3(1.8, 3.6, 3.0)},
+			],
+			"hazards": [
+				{"pos": Vector3(-7.5, 0.0, 0.0), "offset": Vector3(15.0, 0.0, 0.0), "speed": 1.8},
+				{"pos": Vector3(7.5, 0.0, 5.2), "offset": Vector3(-15.0, 0.0, 0.0), "speed": 1.8},
+			],
+			"enemies": [
+				{"type": "rusher", "pos": Vector3(-8.5, 0.2, -7.5)},
+				{"type": "rusher", "pos": Vector3(8.5, 0.2, -7.5)},
+				{"type": "rusher", "pos": Vector3(0.0, 0.2, -5.5)},
+				{"type": "brute", "pos": Vector3(-6.8, 0.2, -2.5)},
+				{"type": "brute", "pos": Vector3(6.8, 0.2, -2.5)},
+				{"type": "cultist", "pos": Vector3(-2.5, 0.2, -9.8)},
+				{"type": "cultist", "pos": Vector3(2.5, 0.2, -9.8)},
+			],
+		},
+		{
+			"name": "Obsidian Antechamber",
+			"floor_color": Color(0.17, 0.16, 0.22, 1.0),
+			"wall_color": Color(0.24, 0.20, 0.28, 1.0),
+			"torch_color": Color(1.0, 0.36, 0.42, 1.0),
+			"torch_energy": 3.2,
+			"fog_color": Color(0.14, 0.08, 0.13, 1.0),
+			"pillar_color": Color(0.21, 0.18, 0.26, 1.0),
+			"pillar_glow": Color(1.0, 0.34, 0.45, 1.0),
+			"is_boss": false,
+			"pillars": [
+				{"pos": Vector3(-5.8, 0.0, -7.2), "size": Vector3(1.9, 4.2, 1.9)},
+				{"pos": Vector3(5.8, 0.0, -7.2), "size": Vector3(1.9, 4.2, 1.9)},
+				{"pos": Vector3(-5.8, 0.0, 0.0), "size": Vector3(1.9, 4.2, 1.9)},
+				{"pos": Vector3(5.8, 0.0, 0.0), "size": Vector3(1.9, 4.2, 1.9)},
+				{"pos": Vector3(-5.8, 0.0, 6.2), "size": Vector3(1.9, 4.2, 1.9)},
+				{"pos": Vector3(5.8, 0.0, 6.2), "size": Vector3(1.9, 4.2, 1.9)},
+			],
+			"hazards": [],
+			"enemies": [
+				{"type": "brute", "pos": Vector3(-3.0, 0.2, -4.5)},
+				{"type": "brute", "pos": Vector3(3.0, 0.2, -4.5)},
+				{"type": "rusher", "pos": Vector3(-9.2, 0.2, -3.5)},
+				{"type": "rusher", "pos": Vector3(9.2, 0.2, -3.5)},
+				{"type": "cultist", "pos": Vector3(-8.8, 0.2, -9.5)},
+				{"type": "cultist", "pos": Vector3(8.8, 0.2, -9.5)},
+				{"type": "cultist", "pos": Vector3(0.0, 0.2, -9.8)},
 			],
 		},
 		{
@@ -171,7 +289,8 @@ func _build_zone_definitions() -> void:
 			"floor_color": Color(0.16, 0.13, 0.17, 1.0),
 			"wall_color": Color(0.22, 0.16, 0.22, 1.0),
 			"torch_color": Color(1.0, 0.30, 0.16, 1.0),
-			"torch_energy": 3.4,
+			"torch_energy": 3.5,
+			"fog_color": Color(0.16, 0.07, 0.08, 1.0),
 			"pillar_color": Color(0.18, 0.15, 0.22, 1.0),
 			"pillar_glow": Color(1.0, 0.36, 0.14, 1.0),
 			"is_boss": true,
@@ -184,7 +303,7 @@ func _build_zone_definitions() -> void:
 				{"pos": Vector3(-3.8, 0.0, -8.5), "size": Vector3(1.9, 4.8, 1.9)},
 				{"pos": Vector3(3.8, 0.0, -8.5), "size": Vector3(1.9, 4.8, 1.9)},
 			],
-			# Phase 2 mid-fight terrain shift: inner cross of molten obelisks for nova cover!
+			# Phase 2 mid-fight terrain shift: inner cross of molten obelisks for nova cover
 			"phase2_pillars": [
 				{"pos": Vector3(-4.6, 0.0, -3.2), "size": Vector3(1.8, 4.6, 1.8)},
 				{"pos": Vector3(4.6, 0.0, -3.2), "size": Vector3(1.8, 4.6, 1.8)},
@@ -203,9 +322,10 @@ func _build_zone_definitions() -> void:
 func _start_zone(zone_idx: int, instant_terrain: bool = false) -> void:
 	_current_zone_index = zone_idx
 	var zone: Dictionary = _zones[zone_idx]
+	var diff_info: Dictionary = GameState.get_difficulty_info()
 	var zone_label: String = str(zone["name"])
 	if _floor_loop > 1:
-		zone_label = "%s (Floor %d)" % [zone_label, _floor_loop]
+		zone_label = "%s (Run %d)" % [zone_label, _floor_loop]
 
 	_clear_projectiles()
 	_clear_hazards()
@@ -232,14 +352,14 @@ func _start_zone(zone_idx: int, instant_terrain: bool = false) -> void:
 
 	if instant_terrain:
 		_spawn_zone_encounters(zone)
-		GameState.log_event("Entered Zone 1: %s — Defeat all enemies to unlock the North Gate!" % zone_label)
+		GameState.log_event("Entered Room 1/8 [%s]: %s — Defeat all enemies to unlock the North Gate!" % [str(diff_info["name"]), zone_label])
 	else:
 		_pending_zone_data = zone
 		_pending_spawn_timer = 0.65
 		if bool(zone["is_boss"]):
-			GameState.log_event("BOSS ARENA: %s — Pillars rise from the earth!" % zone_label)
+			GameState.log_event("FINAL ROOM (8/8): %s — Pillars rise from the earth!" % zone_label)
 		else:
-			GameState.log_event("Entered Zone %d: %s — The chamber shifts!" % [zone_idx + 1, zone_label])
+			GameState.log_event("Entered Room %d/8: %s — The chamber shifts!" % [zone_idx + 1, zone_label])
 
 
 func _apply_zone_palette(zone: Dictionary) -> void:
@@ -247,10 +367,12 @@ func _apply_zone_palette(zone: Dictionary) -> void:
 		_floor_mat.albedo_color = (zone["floor_color"] as Color).lightened(0.18)
 	if _wall_mat:
 		_wall_mat.albedo_color = (zone["wall_color"] as Color).lightened(0.18)
-	for torch in _torches:
-		if is_instance_valid(torch) and torch is OmniLight3D:
-			torch.light_color = zone["torch_color"]
-			torch.light_energy = float(zone["torch_energy"])
+	if _atmosphere:
+		_atmosphere.set_theme(zone["torch_color"], float(zone["torch_energy"]), zone["pillar_glow"])
+	if _world_env and _world_env.environment:
+		var fog_col: Color = zone.get("fog_color", Color(0.1, 0.1, 0.16, 1.0))
+		_world_env.environment.fog_light_color = fog_col
+		_world_env.environment.background_color = fog_col.darkened(0.55)
 
 
 func _reposition_players_to_entrance() -> void:
@@ -269,7 +391,6 @@ func _shift_pillars(layout: Array, stone_color: Color, glow_color: Color, instan
 	if _terrain_container == null:
 		return
 
-	# Sink existing pillars smoothly into the ground
 	for old_pillar in _active_pillars:
 		if is_instance_valid(old_pillar) and old_pillar is ShiftingPillar:
 			if instant:
@@ -281,7 +402,6 @@ func _shift_pillars(layout: Array, stone_color: Color, glow_color: Color, instan
 	if not instant and not layout.is_empty():
 		GameState.request_camera_shake(0.38, 0.75)
 
-	# Grow new pillars out of the ground
 	for spec in layout:
 		var pillar: ShiftingPillar = ShiftingPillar.new()
 		_terrain_container.add_child(pillar)
@@ -298,8 +418,12 @@ func _spawn_zone_encounters(zone: Dictionary) -> void:
 	if _enemy_container == null:
 		return
 
-	var hp_mult: float = 1.0 + float(_floor_loop - 1) * 0.35
-	var dmg_mult: float = 1.0 + float(_floor_loop - 1) * 0.25
+	var diff: Dictionary = GameState.get_difficulty_info()
+	var loop_hp: float = 1.0 + float(_floor_loop - 1) * 0.25
+	var loop_dmg: float = 1.0 + float(_floor_loop - 1) * 0.18
+	var hp_mult: float = float(diff["hp_mult"]) * loop_hp
+	var dmg_mult: float = float(diff["damage_mult"]) * loop_dmg
+	var spd_mult: float = float(diff["speed_mult"])
 
 	for h_spec in zone["hazards"]:
 		var orb = HAZARD_ORB_SCENE.instantiate()
@@ -307,7 +431,7 @@ func _spawn_zone_encounters(zone: Dictionary) -> void:
 		orb.global_position = h_spec["pos"]
 		if orb is HazardOrb:
 			orb.patrol_offset = h_spec["offset"]
-			orb.patrol_speed = float(h_spec["speed"])
+			orb.patrol_speed = float(h_spec["speed"]) * spd_mult
 		_active_hazards.append(orb)
 
 	for e_spec in zone["enemies"]:
@@ -318,8 +442,8 @@ func _spawn_zone_encounters(zone: Dictionary) -> void:
 		_enemy_container.add_child(enemy)
 		enemy.global_position = e_spec["pos"]
 		if enemy is EnemyBase:
-			if _floor_loop > 1:
-				enemy.apply_difficulty_scale(hp_mult, dmg_mult)
+			if not is_equal_approx(hp_mult, 1.0) or not is_equal_approx(dmg_mult, 1.0) or not is_equal_approx(spd_mult, 1.0):
+				enemy.apply_difficulty_scale(hp_mult, dmg_mult, spd_mult)
 			enemy.enemy_died.connect(_on_enemy_died)
 			_active_enemies.append(enemy)
 		if enemy is BossWarden:
@@ -354,37 +478,46 @@ func _on_enemy_died(enemy: EnemyBase) -> void:
 
 func _spawn_enemy_loot(enemy: EnemyBase) -> void:
 	if enemy == null or enemy is BossWarden:
-		# Boss loot comes dramatically from the Boss Reward Chest!
 		return
 	var parent_node: Node = _loot_container if _loot_container else get_tree().current_scene
 	if parent_node == null:
 		return
 
+	var diff: Dictionary = GameState.get_difficulty_info()
+	var reward_mult: float = float(diff["reward_mult"])
+	var gear_bonus: float = float(diff["gear_bonus"])
+	var tier: int = int(diff["tier"])
 	var pos: Vector3 = enemy.global_position + Vector3(0.0, 0.55, 0.0)
+
 	var gold_min: int = 8
 	var gold_max: int = 16
-	var potion_chance: float = 0.35
-	var gear_chance: float = 0.22
-	var gear_pool: Array = ["tempered_blade", "ember_signet", "fury_elixir"]
+	var potion_chance: float = 0.34
+	var gear_chance: float = 0.25 + gear_bonus
+	var gear_pool: Array = ["crypt_brigandine", "tempered_blade", "ember_signet", "fury_elixir"]
 
 	if enemy is BruteEnemy:
-		gold_min = 22
-		gold_max = 36
+		gold_min = 24
+		gold_max = 38
 		potion_chance = 0.65
-		gear_chance = 0.50
-		gear_pool = ["crimson_fang", "ember_signet", "guardian_charm", "fury_elixir"]
+		gear_chance = minf(0.85, 0.55 + gear_bonus)
+		gear_pool = ["knight_plate", "ember_cuirass", "crimson_fang", "guardian_charm", "fury_elixir"]
+		if tier >= 3:
+			gear_pool.append("obsidian_reaver")
 	elif enemy is CultistEnemy:
 		gold_min = 12
 		gold_max = 22
 		potion_chance = 0.40
-		gear_chance = 0.28
-		gear_pool = ["ember_signet", "guardian_charm", "fury_elixir", "tempered_blade"]
+		gear_chance = minf(0.75, 0.32 + gear_bonus)
+		gear_pool = ["crypt_brigandine", "knight_plate", "ember_signet", "guardian_charm", "fury_elixir"]
+	elif _current_zone_index >= 3:
+		gear_pool.append("knight_plate")
 
-	# Always drop gold coins
+	# Always drop gold coins scaled by difficulty
+	var gold_amt: int = maxi(1, int(round(randi_range(gold_min, gold_max) * reward_mult * _floor_loop)))
 	var gold_drop: LootDrop = LootDrop.new()
 	parent_node.add_child(gold_drop)
 	gold_drop.global_position = pos
-	gold_drop.configure_gold(randi_range(gold_min, gold_max) * _floor_loop)
+	gold_drop.configure_gold(gold_amt)
 
 	# Chance to drop a Health Potion
 	if randf() <= potion_chance:
@@ -393,7 +526,7 @@ func _spawn_enemy_loot(enemy: EnemyBase) -> void:
 		pot_drop.global_position = pos
 		pot_drop.configure_item("health_potion", 1)
 
-	# Chance to drop weapon, relic, or Fury Elixir
+	# Chance to drop armor, weapon, relic, or Fury Elixir
 	if randf() <= gear_chance and not gear_pool.is_empty():
 		var item_id: String = gear_pool[randi() % gear_pool.size()]
 		var gear_drop: LootDrop = LootDrop.new()
@@ -418,7 +551,6 @@ func _on_boss_phase_changed(new_phase: int) -> void:
 	var zone: Dictionary = _zones[_current_zone_index]
 	if not zone.has("phase2_pillars"):
 		return
-	# Mid-fight terrain shift: sink outer pillars and erupt molten inner pillars!
 	_shift_pillars(
 		zone["phase2_pillars"],
 		Color(0.24, 0.12, 0.14, 1.0),
@@ -426,10 +558,8 @@ func _on_boss_phase_changed(new_phase: int) -> void:
 		false,
 		0.65
 	)
-	for torch in _torches:
-		if is_instance_valid(torch) and torch is OmniLight3D:
-			torch.light_color = Color(1.0, 0.18, 0.1, 1.0)
-			torch.light_energy = 4.2
+	if _atmosphere:
+		_atmosphere.set_theme(Color(1.0, 0.18, 0.1, 1.0), 4.2, Color(1.0, 0.25, 0.08, 1.0))
 
 
 func _on_room_cleared() -> void:
@@ -440,19 +570,23 @@ func _on_room_cleared() -> void:
 	var is_last_zone: bool = _current_zone_index >= _zones.size() - 1
 
 	if is_last_zone:
-		# Victory! Sink boss pillars, light chamber in gold, and raise the Boss Reward Chest!
+		_last_newly_unlocked_tier = GameState.record_run_completed()
 		_shift_pillars([], Color.WHITE, Color.GOLD, false)
-		for torch in _torches:
-			if is_instance_valid(torch) and torch is OmniLight3D:
-				torch.light_color = Color(1.0, 0.86, 0.42, 1.0)
-				torch.light_energy = 3.6
+		if _atmosphere:
+			_atmosphere.set_theme(Color(1.0, 0.86, 0.42, 1.0), 3.6, Color(1.0, 0.86, 0.35, 1.0))
 		_spawn_boss_reward_chest()
-		var next_floor_label: String = "Floor %d (Endless)" % (_floor_loop + 1)
+
+		var portal_label: String = "Choose Next Difficulty"
 		if _zone_door:
-			_zone_door.unlock_door(next_floor_label, false, true)
-		GameState.report_room_cleared(_current_zone_index + 1, str(current_zone["name"]), next_floor_label)
+			_zone_door.unlock_door(portal_label, false, true)
+		GameState.report_room_cleared(_current_zone_index + 1, str(current_zone["name"]), portal_label)
 		GameState.report_victory(_zones_cleared_total)
-		GameState.log_event("VICTORY! Open the Boss Reward Chest, then walk through the golden gate for Floor %d!" % (_floor_loop + 1))
+
+		if _last_newly_unlocked_tier > 0:
+			var unlocked_name: String = str(GameState.get_difficulty_info(_last_newly_unlocked_tier)["name"])
+			GameState.log_event("RUN COMPLETE! Unlocked %s Difficulty! Open the Boss Chest, then walk through the golden gate!" % unlocked_name)
+		else:
+			GameState.log_event("RUN COMPLETE! Open the Boss Reward Chest, then walk through the golden gate to pick your next difficulty!")
 	else:
 		var next_zone: Dictionary = _zones[_current_zone_index + 1]
 		var next_name: String = str(next_zone["name"])
@@ -460,16 +594,28 @@ func _on_room_cleared() -> void:
 		if _zone_door:
 			_zone_door.unlock_door(next_name, is_boss_next, false)
 		GameState.report_room_cleared(_current_zone_index + 1, str(current_zone["name"]), next_name)
-		GameState.log_event("Room Cleared! Collect your loot, then walk through the open North Gate to %s." % next_name)
+		GameState.log_event("Room %d/8 Cleared! Collect your loot, then walk through the North Gate to %s." % [_current_zone_index + 1, next_name])
 
 
 func _on_player_entered_door() -> void:
-	GameState.heal_all_players(heal_between_zones)
 	var next_idx: int = _current_zone_index + 1
 	if next_idx >= _zones.size():
-		_floor_loop += 1
-		next_idx = 0
+		# Completed all 8 rooms — open the Difficulty Selection overlay!
+		GameState.request_difficulty_select(_last_newly_unlocked_tier, true)
+		return
+	GameState.heal_all_players(heal_between_zones)
 	_start_zone(next_idx, false)
+
+
+func _on_next_difficulty_chosen(_tier: int, keep_gear: bool) -> void:
+	if not keep_gear:
+		get_tree().paused = false
+		get_tree().reload_current_scene()
+		return
+	_floor_loop += 1
+	_last_newly_unlocked_tier = 0
+	GameState.heal_all_players(999)
+	_start_zone(0, false)
 
 
 func _clear_hazards() -> void:

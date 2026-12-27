@@ -101,6 +101,22 @@ func _build_visual(title: String, col: Color, kind_style: String, show_beam: boo
 		blade.material = mat
 		mesh_inst.mesh = blade
 		mesh_inst.rotation.z = deg_to_rad(25.0)
+	elif kind_style == "armor":
+		var chest: BoxMesh = BoxMesh.new()
+		chest.size = Vector3(0.52, 0.54, 0.28)
+		chest.material = mat
+		mesh_inst.mesh = chest
+		var sh_mesh: BoxMesh = BoxMesh.new()
+		sh_mesh.size = Vector3(0.22, 0.2, 0.26)
+		sh_mesh.material = mat
+		var left_sh: MeshInstance3D = MeshInstance3D.new()
+		left_sh.mesh = sh_mesh
+		left_sh.position = Vector3(-0.34, 0.16, 0.0)
+		_visual.add_child(left_sh)
+		var right_sh: MeshInstance3D = MeshInstance3D.new()
+		right_sh.mesh = sh_mesh
+		right_sh.position = Vector3(0.34, 0.16, 0.0)
+		_visual.add_child(right_sh)
 	else:
 		var gem: SphereMesh = SphereMesh.new()
 		gem.radius = 0.26

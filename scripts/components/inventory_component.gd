@@ -1,11 +1,11 @@
 class_name InventoryComponent
 extends Node
-## Per-player gold, consumable bag, and Weapon/Relic equipment slots.
+## Per-player gold, consumable bag, and Weapon / Armor / Relic equipment slots.
 ## Keeps item catalog and stat bonuses centralized and co-op friendly.
 
 signal inventory_changed(snapshot: Dictionary)
 
-const MAX_BAG_SLOTS: int = 12
+const MAX_BAG_SLOTS: int = 14
 
 const RARITY_COLORS: Dictionary = {
 	"common": Color(0.86, 0.88, 0.92, 1.0),
@@ -21,6 +21,7 @@ const ITEM_DB: Dictionary = {
 		"type": "consumable",
 		"rarity": "common",
 		"color": Color(0.95, 0.22, 0.3, 1.0),
+		"trim_color": Color(1.0, 0.72, 0.72, 1.0),
 		"description": "Restore 45 HP",
 		"heal": 45,
 	},
@@ -30,6 +31,7 @@ const ITEM_DB: Dictionary = {
 		"type": "consumable",
 		"rarity": "rare",
 		"color": Color(1.0, 0.56, 0.14, 1.0),
+		"trim_color": Color(1.0, 0.88, 0.45, 1.0),
 		"description": "+45% Sword & Spell damage for 15s",
 		"buff_mult": 1.45,
 		"buff_duration": 15.0,
@@ -40,6 +42,7 @@ const ITEM_DB: Dictionary = {
 		"type": "weapon",
 		"rarity": "common",
 		"color": Color(0.82, 0.88, 0.95, 1.0),
+		"trim_color": Color(0.55, 0.62, 0.72, 1.0),
 		"description": "+6 Sword Damage",
 		"melee_bonus": 6,
 	},
@@ -49,6 +52,7 @@ const ITEM_DB: Dictionary = {
 		"type": "weapon",
 		"rarity": "rare",
 		"color": Color(0.95, 0.28, 0.38, 1.0),
+		"trim_color": Color(1.0, 0.72, 0.35, 1.0),
 		"description": "+12 Sword Dmg, +4 Spell Dmg",
 		"melee_bonus": 12,
 		"spell_bonus": 4,
@@ -59,9 +63,54 @@ const ITEM_DB: Dictionary = {
 		"type": "weapon",
 		"rarity": "epic",
 		"color": Color(0.82, 0.36, 1.0, 1.0),
+		"trim_color": Color(1.0, 0.55, 0.18, 1.0),
 		"description": "+22 Sword Dmg, +8 Spell Dmg",
 		"melee_bonus": 22,
 		"spell_bonus": 8,
+	},
+	"crypt_brigandine": {
+		"id": "crypt_brigandine",
+		"name": "Crypt Brigandine",
+		"type": "armor",
+		"rarity": "common",
+		"color": Color(0.56, 0.36, 0.24, 1.0),
+		"trim_color": Color(0.82, 0.66, 0.42, 1.0),
+		"description": "+3 Defense, +15 Max HP",
+		"defense_bonus": 3,
+		"max_hp_bonus": 15,
+	},
+	"knight_plate": {
+		"id": "knight_plate",
+		"name": "Knight's Plate",
+		"type": "armor",
+		"rarity": "rare",
+		"color": Color(0.66, 0.74, 0.84, 1.0),
+		"trim_color": Color(0.32, 0.68, 1.0, 1.0),
+		"description": "+6 Defense, +30 Max HP",
+		"defense_bonus": 6,
+		"max_hp_bonus": 30,
+	},
+	"ember_cuirass": {
+		"id": "ember_cuirass",
+		"name": "Ember Cuirass",
+		"type": "armor",
+		"rarity": "epic",
+		"color": Color(0.42, 0.18, 0.22, 1.0),
+		"trim_color": Color(1.0, 0.48, 0.14, 1.0),
+		"description": "+9 Defense, +45 Max HP",
+		"defense_bonus": 9,
+		"max_hp_bonus": 45,
+	},
+	"warden_aegis": {
+		"id": "warden_aegis",
+		"name": "Warden's Aegis",
+		"type": "armor",
+		"rarity": "legendary",
+		"color": Color(0.2, 0.18, 0.26, 1.0),
+		"trim_color": Color(1.0, 0.82, 0.22, 1.0),
+		"description": "+13 Defense, +70 Max HP",
+		"defense_bonus": 13,
+		"max_hp_bonus": 70,
 	},
 	"ember_signet": {
 		"id": "ember_signet",
@@ -69,6 +118,7 @@ const ITEM_DB: Dictionary = {
 		"type": "relic",
 		"rarity": "rare",
 		"color": Color(1.0, 0.45, 0.18, 1.0),
+		"trim_color": Color(1.0, 0.82, 0.35, 1.0),
 		"description": "+10 Spell Damage",
 		"spell_bonus": 10,
 	},
@@ -78,8 +128,10 @@ const ITEM_DB: Dictionary = {
 		"type": "relic",
 		"rarity": "rare",
 		"color": Color(0.32, 0.88, 0.65, 1.0),
-		"description": "+35 Max HP",
+		"trim_color": Color(0.8, 1.0, 0.9, 1.0),
+		"description": "+35 Max HP, +2 Defense",
 		"max_hp_bonus": 35,
+		"defense_bonus": 2,
 	},
 	"warden_crown": {
 		"id": "warden_crown",
@@ -87,6 +139,7 @@ const ITEM_DB: Dictionary = {
 		"type": "relic",
 		"rarity": "legendary",
 		"color": Color(1.0, 0.82, 0.22, 1.0),
+		"trim_color": Color(1.0, 0.45, 0.15, 1.0),
 		"description": "+16 Spell Dmg, +45 Max HP, +1.0 Speed",
 		"spell_bonus": 16,
 		"max_hp_bonus": 45,
@@ -97,6 +150,7 @@ const ITEM_DB: Dictionary = {
 var gold: int = 0
 var bag: Array = []
 var equipped_weapon: Dictionary = {}
+var equipped_armor: Dictionary = {}
 var equipped_relic: Dictionary = {}
 
 
@@ -127,9 +181,13 @@ func add_item(item_id: String, qty: int = 1, allow_auto_equip: bool = true) -> D
 
 	var item_type: String = str(def.get("type", "consumable"))
 
-	# Auto-equip into an empty weapon or relic slot on pickup
+	# Auto-equip into an empty weapon, armor, or relic slot on pickup
 	if allow_auto_equip and item_type == "weapon" and equipped_weapon.is_empty():
 		equipped_weapon = _make_entry(def, 1)
+		_emit_snapshot()
+		return {"added": true, "auto_equipped": true, "def": def}
+	if allow_auto_equip and item_type == "armor" and equipped_armor.is_empty():
+		equipped_armor = _make_entry(def, 1)
 		_emit_snapshot()
 		return {"added": true, "auto_equipped": true, "def": def}
 	if allow_auto_equip and item_type == "relic" and equipped_relic.is_empty():
@@ -166,6 +224,14 @@ func equip_from_bag(bag_index: int) -> Dictionary:
 			bag.insert(bag_index, previous)
 		_emit_snapshot()
 		return equipped_weapon
+	elif item_type == "armor":
+		var previous: Dictionary = equipped_armor
+		equipped_armor = entry
+		bag.remove_at(bag_index)
+		if not previous.is_empty():
+			bag.insert(bag_index, previous)
+		_emit_snapshot()
+		return equipped_armor
 	elif item_type == "relic":
 		var previous: Dictionary = equipped_relic
 		equipped_relic = entry
@@ -209,6 +275,8 @@ func get_item_count(item_id: String) -> int:
 func has_item_anywhere(item_id: String) -> bool:
 	if str(equipped_weapon.get("id", "")) == item_id:
 		return true
+	if str(equipped_armor.get("id", "")) == item_id:
+		return true
 	if str(equipped_relic.get("id", "")) == item_id:
 		return true
 	for entry in bag:
@@ -221,21 +289,24 @@ func get_stat_bonuses() -> Dictionary:
 	var melee_b: int = 0
 	var spell_b: int = 0
 	var hp_b: int = 0
+	var def_b: int = 0
 	var spd_b: float = 0.0
 
-	for slot in [equipped_weapon, equipped_relic]:
+	for slot in [equipped_weapon, equipped_armor, equipped_relic]:
 		if slot.is_empty():
 			continue
 		var def: Dictionary = get_item_def(str(slot["id"]))
 		melee_b += int(def.get("melee_bonus", 0))
 		spell_b += int(def.get("spell_bonus", 0))
 		hp_b += int(def.get("max_hp_bonus", 0))
+		def_b += int(def.get("defense_bonus", 0))
 		spd_b += float(def.get("speed_bonus", 0.0))
 
 	return {
 		"melee_bonus": melee_b,
 		"spell_bonus": spell_b,
 		"max_hp_bonus": hp_b,
+		"defense_bonus": def_b,
 		"speed_bonus": spd_b,
 	}
 
@@ -248,6 +319,7 @@ func get_snapshot() -> Dictionary:
 		"max_slots": MAX_BAG_SLOTS,
 		"bag": bag.duplicate(true),
 		"weapon": equipped_weapon.duplicate(true),
+		"armor": equipped_armor.duplicate(true),
 		"relic": equipped_relic.duplicate(true),
 		"bonuses": get_stat_bonuses(),
 	}
