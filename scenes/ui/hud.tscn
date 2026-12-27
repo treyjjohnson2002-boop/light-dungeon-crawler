@@ -1,0 +1,89 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/hud.gd" id="1_hud"]
+
+[node name="HUD" type="CanvasLayer"]
+script = ExtResource("1_hud")
+
+[node name="MarginContainer" type="MarginContainer" parent="."]
+offset_right = 270.0
+offset_bottom = 145.0
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 16
+
+[node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer"]
+layout_mode = 2
+
+[node name="StatsPanel" type="PanelContainer" parent="MarginContainer/VBoxContainer"]
+layout_mode = 2
+
+[node name="StatsVBox" type="VBoxContainer" parent="MarginContainer/VBoxContainer/StatsPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="HpLabel" type="Label" parent="MarginContainer/VBoxContainer/StatsPanel/StatsVBox"]
+layout_mode = 2
+text = "HP: 100 / 100"
+
+[node name="HpBar" type="ProgressBar" parent="MarginContainer/VBoxContainer/StatsPanel/StatsVBox"]
+custom_minimum_size = Vector2(220, 18)
+layout_mode = 2
+value = 100.0
+show_percentage = false
+
+[node name="DashLabel" type="Label" parent="MarginContainer/VBoxContainer/StatsPanel/StatsVBox"]
+layout_mode = 2
+text = "Dash (Space)"
+
+[node name="DashBar" type="ProgressBar" parent="MarginContainer/VBoxContainer/StatsPanel/StatsVBox"]
+custom_minimum_size = Vector2(220, 10)
+layout_mode = 2
+value = 100.0
+show_percentage = false
+
+[node name="RangedLabel" type="Label" parent="MarginContainer/VBoxContainer/StatsPanel/StatsVBox"]
+layout_mode = 2
+text = "Arcane Bolt (RMB / K)"
+
+[node name="RangedBar" type="ProgressBar" parent="MarginContainer/VBoxContainer/StatsPanel/StatsVBox"]
+custom_minimum_size = Vector2(220, 10)
+layout_mode = 2
+value = 100.0
+show_percentage = false
+
+[node name="ControlsMargin" type="MarginContainer" parent="."]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -260.0
+offset_bottom = 165.0
+grow_horizontal = 0
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 16
+
+[node name="ControlsPanel" type="PanelContainer" parent="ControlsMargin"]
+layout_mode = 2
+
+[node name="ControlsLabel" type="Label" parent="ControlsMargin/ControlsPanel"]
+layout_mode = 2
+text = "Controls:
+WASD / Arrows — Move
+Mouse — Aim
+LMB / J — Sword Slash
+RMB / K — Arcane Bolt
+Space / Shift — Dash (i-frames)
+R — Reset Arena"
+
+[node name="EventMargin" type="MarginContainer" parent="."]
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_top = -50.0
+offset_right = 540.0
+grow_vertical = 0
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_bottom = 16
+
+[node name="EventLabel" type="Label" parent="EventMargin"]
+layout_mode = 2
+text = "Week 1 Combat Arena — Test sword, bolts, and dash i-frames!"
