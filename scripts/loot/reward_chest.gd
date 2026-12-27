@@ -169,7 +169,7 @@ func _build_reward_list(opener: Node3D) -> Array:
 	var diff: Dictionary = GameState.get_difficulty_info()
 	var reward_mult: float = float(diff["reward_mult"])
 	var tier: int = int(diff["tier"])
-	var gold_chunk: int = int(round((45 + (_floor_loop - 1) * 20) * reward_mult))
+	var gold_chunk: int = int(round((32 + (_floor_loop - 1) * 14) * reward_mult))
 	var rewards: Array = [
 		{"kind": "gold", "amount": gold_chunk},
 		{"kind": "gold", "amount": gold_chunk},

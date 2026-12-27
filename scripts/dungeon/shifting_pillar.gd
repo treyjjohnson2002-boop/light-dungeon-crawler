@@ -8,6 +8,7 @@ enum State { IDLE, WARNING, RISING, SINKING }
 var pillar_size: Vector3 = Vector3(1.8, 3.4, 1.8)
 var _stone_color: Color = Color(0.3, 0.28, 0.34, 1.0)
 var _glow_color: Color = Color(1.0, 0.48, 0.16, 1.0)
+var _theme_id: String = "fortress"
 
 var _body: StaticBody3D
 var _mesh: MeshInstance3D
@@ -25,10 +26,11 @@ var _target_y: float = 0.0
 var _pushed_actors: bool = false
 
 
-func configure(size: Vector3, stone_color: Color, glow_color: Color) -> void:
+func configure(size: Vector3, stone_color: Color, glow_color: Color, theme_id: String = "fortress") -> void:
 	pillar_size = size
 	_stone_color = stone_color
 	_glow_color = glow_color
+	_theme_id = theme_id
 	_build_nodes()
 
 
@@ -43,14 +45,14 @@ func _build_nodes() -> void:
 
 	var box_mesh: BoxMesh = BoxMesh.new()
 	box_mesh.size = pillar_size
-	var stone_mat: ShaderMaterial = DungeonTextures.create_cutout_wall_material(_stone_color.lightened(0.18), 0.52)
+	var stone_mat: ShaderMaterial = DungeonTextures.create_cutout_wall_material(_stone_color.lightened(0.18), 0.52, 0.08 if _theme_id == "citadel" else 0.0, _theme_id)
 	box_mesh.material = stone_mat
 
 	_mesh = MeshInstance3D.new()
 	_mesh.mesh = box_mesh
 	_body.add_child(_mesh)
 
-	# Glowing rune band near top of pillar for visibility & boss atmosphere
+	# Glowing rune band or crystal collar near top of pillar
 	var trim_box: BoxMesh = BoxMesh.new()
 	trim_box.size = Vector3(pillar_size.x + 0.08, 0.22, pillar_size.z + 0.08)
 	var trim_mat: StandardMaterial3D = StandardMaterial3D.new()
@@ -64,6 +66,15 @@ func _build_nodes() -> void:
 	_trim_mesh.mesh = trim_box
 	_trim_mesh.position = Vector3(0.0, pillar_size.y * 0.36, 0.0)
 	_body.add_child(_trim_mesh)
+
+	# Base plinth or rocky skirt for visual grounding
+	var plinth_box: BoxMesh = BoxMesh.new()
+	plinth_box.size = Vector3(pillar_size.x + 0.32, 0.34, pillar_size.z + 0.32)
+	plinth_box.material = stone_mat
+	var plinth_inst: MeshInstance3D = MeshInstance3D.new()
+	plinth_inst.mesh = plinth_box
+	plinth_inst.position = Vector3(0.0, -pillar_size.y * 0.5 + 0.17, 0.0)
+	_body.add_child(plinth_inst)
 
 	var shape: BoxShape3D = BoxShape3D.new()
 	shape.size = pillar_size

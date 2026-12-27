@@ -171,8 +171,10 @@ func _process(delta: float) -> void:
 	if not _landed:
 		_velocity.y -= 16.0 * delta
 		global_position += _velocity * delta
-		global_position.x = clampf(global_position.x, -arena_clamp, arena_clamp)
-		global_position.z = clampf(global_position.z, -arena_clamp, arena_clamp)
+		var clamp_x: float = maxf(4.0, GameState.current_room_half_size.x - 1.35)
+		var clamp_z: float = maxf(4.0, GameState.current_room_half_size.y - 1.35)
+		global_position.x = clampf(global_position.x, -clamp_x, clamp_x)
+		global_position.z = clampf(global_position.z, -clamp_z, clamp_z)
 		if global_position.y <= 0.12:
 			global_position.y = 0.12
 			_velocity = Vector3.ZERO

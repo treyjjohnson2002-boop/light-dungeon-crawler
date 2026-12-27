@@ -3,13 +3,13 @@ extends Camera3D
 ## Supports both Isometric follow camera (with adaptive wall framing + cutout patch)
 ## and optional First-Person eye-level camera with mouse look (toggled with V or menus).
 
-@export var camera_offset: Vector3 = Vector3(0.0, 9.6, 7.8)
+@export var camera_offset: Vector3 = Vector3(0.0, 6.4, 8.6)
 @export var follow_speed: float = 7.5
 @export var coop_zoom_factor: float = 0.45
 @export var max_extra_zoom: float = 7.5
-@export var south_wall_lift: float = 2.6
-@export var south_wall_pull_in: float = 2.4
-@export var side_wall_inward_shift: float = 1.6
+@export var south_wall_lift: float = 2.0
+@export var south_wall_pull_in: float = 2.2
+@export var side_wall_inward_shift: float = 1.5
 @export var mouse_sensitivity: float = 0.0028
 @export var fp_eye_height: float = 1.48
 
@@ -19,7 +19,7 @@ var _shake_duration: float = 0.01
 var _base_position: Vector3 = Vector3.ZERO
 var _initialized: bool = false
 var _fp_yaw: float = 0.0
-var _fp_pitch: float = -0.06
+var _fp_pitch: float = -0.04
 
 
 func _ready() -> void:
@@ -43,12 +43,12 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var mm: InputEventMouseMotion = event as InputEventMouseMotion
 		_fp_yaw -= mm.relative.x * mouse_sensitivity
-		_fp_pitch = clampf(_fp_pitch - mm.relative.y * mouse_sensitivity, deg_to_rad(-34.0), deg_to_rad(32.0))
+		_fp_pitch = clampf(_fp_pitch - mm.relative.y * mouse_sensitivity, deg_to_rad(-38.0), deg_to_rad(54.0))
 
 
 func _on_camera_mode_changed(is_first_person: bool) -> void:
 	if is_first_person:
-		_fp_pitch = -0.06
+		_fp_pitch = -0.04
 	else:
 		# Re-seed isometric base position smoothly from current player spot
 		var players: Array = GameState.get_all_players()
@@ -107,7 +107,7 @@ func _process(delta: float) -> void:
 		DungeonTextures.update_cutout_focus(global_position, global_position, false)
 		return
 
-	fov = lerpf(fov, 50.0, 10.0 * delta)
+	fov = lerpf(fov, 54.0, 10.0 * delta)
 	var focus: Vector3 = Vector3.ZERO
 	for player in active_players:
 		focus += player.global_position
@@ -120,10 +120,14 @@ func _process(delta: float) -> void:
 			max_spread = maxf(max_spread, focus.distance_to(player.global_position))
 		extra_zoom = minf(max_extra_zoom, max_spread * coop_zoom_factor)
 
-	var south_t: float = clampf((focus.z - 5.5) / 6.0, 0.0, 1.0)
+	var half_w: float = maxf(8.0, GameState.current_room_half_size.x)
+	var half_d: float = maxf(8.0, GameState.current_room_half_size.y)
+	var south_start: float = maxf(1.0, half_d - 6.8)
+	var south_t: float = clampf((focus.z - south_start) / 5.5, 0.0, 1.0)
+	var side_start: float = maxf(2.0, half_w - 5.2)
 	var side_x_bias: float = 0.0
-	if absf(focus.x) > 7.5:
-		var side_t: float = clampf((absf(focus.x) - 7.5) / 4.5, 0.0, 1.0)
+	if absf(focus.x) > side_start:
+		var side_t: float = clampf((absf(focus.x) - side_start) / 4.2, 0.0, 1.0)
 		side_x_bias = -signf(focus.x) * side_t * side_wall_inward_shift
 
 	var adaptive_offset: Vector3 = camera_offset + Vector3(
@@ -140,7 +144,7 @@ func _process(delta: float) -> void:
 	_base_position = _base_position.lerp(desired_position, 1.0 - exp(-follow_speed * delta))
 
 	global_position = _base_position + shake_offset
-	var look_target: Vector3 = focus + Vector3(0.0, 0.75, 0.0)
+	var look_target: Vector3 = focus + Vector3(0.0, 1.15, -0.55)
 	look_at(look_target, Vector3.UP)
 
 	DungeonTextures.update_cutout_focus(global_position, focus + Vector3(0.0, 1.0, 0.0), true)

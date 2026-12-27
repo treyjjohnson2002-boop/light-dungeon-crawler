@@ -1,32 +1,87 @@
 class_name DungeonTextures
 extends RefCounted
-## Generates and caches seamless procedural stone flagstone (floor) and
-## running-bond masonry brick (walls/pillars/doorway) albedo + normal maps.
+## Generates and caches seamless procedural albedo, normal, and roughness maps
+## across progressive architectural themes (Cave -> Ruins -> Fortress -> Citadel),
+## including custom patterned Ceiling Art (cavern mineral vaults, timber coffers,
+## ribbed fortress vaults, and gilded citadel fresco rosettes).
 
 const WALL_CUTOUT_SHADER: Shader = preload("res://scripts/dungeon/wall_cutout.gdshader")
 
-static var _floor_albedo: ImageTexture
-static var _floor_normal: ImageTexture
-static var _floor_roughness: ImageTexture
-static var _wall_albedo: ImageTexture
-static var _wall_normal: ImageTexture
-static var _wall_roughness: ImageTexture
+static var _cache: Dictionary = {}
 static var _cutout_materials: Array = []
 
 
-static func create_cutout_wall_material(tint: Color, scale_factor: float = 0.48, metallic: float = 0.0) -> ShaderMaterial:
-	_ensure_wall_textures()
+static func create_cutout_wall_material(
+	tint: Color,
+	scale_factor: float = 0.48,
+	metallic: float = 0.0,
+	theme_id: String = "fortress",
+	cam_near_fade: float = 0.0,
+	self_illum: float = 0.0,
+	is_ceiling_prop: bool = false
+) -> ShaderMaterial:
 	var mat: ShaderMaterial = ShaderMaterial.new()
 	mat.shader = WALL_CUTOUT_SHADER
-	mat.set_shader_parameter("albedo_tex", _wall_albedo)
-	mat.set_shader_parameter("normal_tex", _wall_normal)
-	mat.set_shader_parameter("roughness_tex", _wall_roughness)
+	apply_cutout_wall_theme(mat, tint, theme_id, scale_factor, metallic, cam_near_fade, self_illum, is_ceiling_prop)
+	_cutout_materials.append(mat)
+	return mat
+
+
+static func apply_cutout_wall_theme(
+	mat: ShaderMaterial,
+	tint: Color,
+	theme_id: String = "fortress",
+	scale_factor: float = 0.48,
+	metallic: float = 0.0,
+	cam_near_fade: float = 0.0,
+	self_illum: float = 0.0,
+	is_ceiling_prop: bool = false
+) -> void:
+	if mat == null:
+		return
+	var tex: Dictionary = _get_texture_set("wall", theme_id)
+	mat.set_shader_parameter("albedo_tex", tex["albedo"])
+	mat.set_shader_parameter("normal_tex", tex["normal"])
+	mat.set_shader_parameter("roughness_tex", tex["roughness"])
 	mat.set_shader_parameter("albedo_color", tint)
 	mat.set_shader_parameter("uv_scale", scale_factor)
 	mat.set_shader_parameter("normal_strength", 0.95)
 	mat.set_shader_parameter("metallic_val", metallic)
+	mat.set_shader_parameter("cam_near_fade", cam_near_fade)
+	mat.set_shader_parameter("self_illumination", self_illum)
+	mat.set_shader_parameter("ceiling_prop", 1.0 if is_ceiling_prop else 0.0)
+
+
+static func create_ceiling_art_material(
+	tint: Color,
+	theme_id: String = "fortress",
+	scale_factor: float = 0.22
+) -> ShaderMaterial:
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	mat.shader = WALL_CUTOUT_SHADER
+	apply_ceiling_art_theme(mat, tint, theme_id, scale_factor)
 	_cutout_materials.append(mat)
 	return mat
+
+
+static func apply_ceiling_art_theme(
+	mat: ShaderMaterial,
+	tint: Color,
+	theme_id: String = "fortress",
+	scale_factor: float = 0.22
+) -> void:
+	if mat == null:
+		return
+	var tex: Dictionary = _get_texture_set("ceiling", theme_id)
+	mat.set_shader_parameter("albedo_tex", tex["albedo"])
+	mat.set_shader_parameter("normal_tex", tex["normal"])
+	mat.set_shader_parameter("roughness_tex", tex["roughness"])
+	mat.set_shader_parameter("albedo_color", tint)
+	mat.set_shader_parameter("uv_scale", scale_factor)
+	mat.set_shader_parameter("normal_strength", 1.05)
+	mat.set_shader_parameter("metallic_val", 0.12 if theme_id == "citadel" else 0.04)
+	mat.set_shader_parameter("cam_near_fade", 3.8)
+	mat.set_shader_parameter("self_illumination", 0.16)
 
 
 static func set_material_tint(mat: Material, tint: Color) -> void:
@@ -48,161 +103,451 @@ static func update_cutout_focus(cam_pos: Vector3, player_pos: Vector3, enabled: 
 	_cutout_materials = alive
 
 
-static func apply_floor_texture(mat: StandardMaterial3D) -> void:
+static func apply_floor_texture(mat: StandardMaterial3D, theme_id: String = "fortress") -> void:
 	if mat == null:
 		return
-	_ensure_floor_textures()
-	mat.albedo_texture = _floor_albedo
+	var tex: Dictionary = _get_texture_set("floor", theme_id)
+	mat.albedo_texture = tex["albedo"]
 	mat.normal_enabled = true
-	mat.normal_texture = _floor_normal
-	mat.normal_scale = 0.95
+	mat.normal_texture = tex["normal"]
+	mat.normal_scale = 1.05 if theme_id == "cave" else 0.95
 	mat.roughness = 1.0
-	mat.roughness_texture = _floor_roughness
-	mat.metallic_specular = 0.55
+	mat.roughness_texture = tex["roughness"]
+	mat.metallic_specular = 0.42 if theme_id == "cave" else 0.58
 	mat.uv1_triplanar = true
-	mat.uv1_scale = Vector3(0.36, 0.36, 0.36)
+	var scale_val: float = 0.28 if theme_id == "cave" else 0.36
+	mat.uv1_scale = Vector3(scale_val, scale_val, scale_val)
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
-static func apply_wall_texture(mat: StandardMaterial3D, scale_factor: float = 0.48) -> void:
+static func apply_wall_texture(mat: StandardMaterial3D, scale_factor: float = 0.48, theme_id: String = "fortress") -> void:
 	if mat == null:
 		return
-	_ensure_wall_textures()
-	mat.albedo_texture = _wall_albedo
+	var tex: Dictionary = _get_texture_set("wall", theme_id)
+	mat.albedo_texture = tex["albedo"]
 	mat.normal_enabled = true
-	mat.normal_texture = _wall_normal
+	mat.normal_texture = tex["normal"]
 	mat.normal_scale = 1.05
 	mat.roughness = 1.0
-	mat.roughness_texture = _wall_roughness
+	mat.roughness_texture = tex["roughness"]
 	mat.metallic_specular = 0.48
 	mat.uv1_triplanar = true
 	mat.uv1_scale = Vector3(scale_factor, scale_factor, scale_factor)
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
-static func _ensure_floor_textures() -> void:
-	if _floor_albedo != null and _floor_normal != null and _floor_roughness != null:
-		return
-	var size: int = 256
+static func _get_texture_set(surface: String, theme_id: String) -> Dictionary:
+	var norm_theme: String = theme_id
+	if not (norm_theme in ["cave", "ruins", "fortress", "citadel"]):
+		norm_theme = "fortress"
+	var key: String = "%s_%s" % [surface, norm_theme]
+	if _cache.has(key):
+		return _cache[key]
+
+	var result: Dictionary
+	match surface:
+		"floor":
+			result = _generate_floor_set(norm_theme)
+		"ceiling":
+			result = _generate_ceiling_art_set(norm_theme)
+		_:
+			result = _generate_wall_set(norm_theme)
+	_cache[key] = result
+	return result
+
+
+static func _generate_floor_set(theme_id: String) -> Dictionary:
+	var size: int = 192
 	var heights: PackedFloat32Array = PackedFloat32Array()
 	heights.resize(size * size)
 
 	var albedo_img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
 	var rough_img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
-	var tiles: int = 4
-	var tile_px: float = float(size) / float(tiles)
 
-	for y in range(size):
-		var row: int = int(floor(float(y) / tile_px))
-		var row_offset: float = 0.5 if (row % 2 == 1) else 0.0
-		var local_y: float = fposmod(float(y), tile_px)
-		for x in range(size):
-			var shifted_x: float = fposmod(float(x) + row_offset * tile_px, float(size))
-			var col: int = int(floor(shifted_x / tile_px))
-			var local_x: float = fposmod(shifted_x, tile_px)
+	if theme_id == "cave":
+		# Natural uneven cavern stone floor with mossy earth seams and damp mineral sheen
+		for y in range(size):
+			for x in range(size):
+				var fx: float = float(x) / float(size)
+				var fy: float = float(y) / float(size)
+				var rock_wave: float = sin(fx * TAU * 3.0 + sin(fy * TAU * 2.0) * 1.4) * 0.5 + 0.5
+				var rock_wave2: float = cos(fy * TAU * 4.0 + cos(fx * TAU * 3.0) * 1.1) * 0.5 + 0.5
+				var coarse: float = _smooth_noise(x, y, 24, 19)
+				var med: float = _smooth_noise(x, y, 8, 67)
+				var grain: float = (_hash2(x, y, 103) - 0.5) * 0.14
+				var h: float = clampf(0.28 + coarse * 0.42 + med * 0.22 + (rock_wave * rock_wave2) * 0.18 + grain * 0.4, 0.05, 0.98)
+				var moss_mask: float = clampf((0.46 - h) * 3.2, 0.0, 1.0)
+				var damp_mask: float = clampf((rock_wave * rock_wave2 - 0.58) * 2.4, 0.0, 1.0)
 
-			var edge_dist: float = minf(
-				minf(local_x, tile_px - 1.0 - local_x),
-				minf(local_y, tile_px - 1.0 - local_y)
-			)
+				var base_lum: float = clampf(0.50 + h * 0.46 + grain, 0.22, 0.96)
+				var r: float = lerpf(base_lum * 0.96, base_lum * 0.62, moss_mask)
+				var g: float = lerpf(base_lum * 0.94, base_lum * 1.04, moss_mask)
+				var b: float = lerpf(base_lum * 0.88, base_lum * 0.64, moss_mask)
+				var rough: float = clampf(0.88 - damp_mask * 0.34 + moss_mask * 0.1 + absf(grain) * 0.25, 0.45, 0.98)
 
-			var tile_hash: float = _hash2(col, row, 17)
-			var grain: float = (_hash2(x, y, 53) - 0.5) * 0.09 + (_hash2(x / 2, y / 2, 91) - 0.5) * 0.07
+				heights[y * size + x] = h
+				albedo_img.set_pixel(x, y, Color(clampf(r, 0.0, 1.0), clampf(g, 0.0, 1.0), clampf(b, 0.0, 1.0), 1.0))
+				rough_img.set_pixel(x, y, Color(rough, rough, rough, 1.0))
+	else:
+		# Architectural tiles: Ruins (cracked/weathered), Fortress (crisp flagstones), Citadel (inlaid diamond sanctum)
+		var tiles: int = 4 if theme_id != "citadel" else 3
+		var tile_px: float = float(size) / float(tiles)
+		for y in range(size):
+			var row: int = int(floor(float(y) / tile_px))
+			var row_offset: float = 0.5 if (row % 2 == 1 and theme_id != "citadel") else 0.0
+			var local_y: float = fposmod(float(y), tile_px)
+			for x in range(size):
+				var shifted_x: float = fposmod(float(x) + row_offset * tile_px, float(size))
+				var col: int = int(floor(shifted_x / tile_px))
+				var local_x: float = fposmod(shifted_x, tile_px)
 
-			var h: float
-			var lum: float
-			var rough: float
-			if edge_dist < 2.2:
-				h = 0.14 + grain * 0.25
-				lum = 0.32 + grain * 0.3
-				rough = 0.97
-			elif edge_dist < 5.5:
-				var bevel_t: float = (edge_dist - 2.2) / 3.3
-				h = lerpf(0.25, 0.84, bevel_t) + grain * 0.3
-				lum = lerpf(0.55, 0.82 + (tile_hash - 0.5) * 0.16, bevel_t) + grain
-				rough = lerpf(0.88, 0.68, bevel_t)
-			else:
-				h = 0.84 + (tile_hash - 0.5) * 0.08 + grain * 0.45
-				lum = 0.84 + (tile_hash - 0.5) * 0.18 + grain
-				rough = 0.62 + tile_hash * 0.14 + absf(grain) * 0.35
+				var edge_dist: float = minf(
+					minf(local_x, tile_px - 1.0 - local_x),
+					minf(local_y, tile_px - 1.0 - local_y)
+				)
+				var tile_hash: float = _hash2(col, row, 17 if theme_id == "fortress" else 41)
+				var grain: float = (_hash2(x, y, 53) - 0.5) * 0.09 + (_hash2(x / 2, y / 2, 91) - 0.5) * 0.07
 
-			lum = clampf(lum, 0.24, 0.98)
-			rough = clampf(rough, 0.48, 0.98)
-			heights[y * size + x] = clampf(h, 0.0, 1.0)
-			var tint_r: float = clampf(lum * (0.98 + (tile_hash - 0.5) * 0.05), 0.0, 1.0)
-			var tint_g: float = clampf(lum * 0.99, 0.0, 1.0)
-			var tint_b: float = clampf(lum * (1.01 - (tile_hash - 0.5) * 0.04), 0.0, 1.0)
-			albedo_img.set_pixel(x, y, Color(tint_r, tint_g, tint_b, 1.0))
-			rough_img.set_pixel(x, y, Color(rough, rough, rough, 1.0))
+				var crack: float = 0.0
+				if theme_id == "ruins":
+					var cn: float = absf(_smooth_noise(x, y, 12, 151) - 0.5)
+					if cn < 0.045:
+						crack = 1.0 - cn / 0.045
+
+				var inlay_gold: float = 0.0
+				if theme_id == "citadel":
+					var nx: float = absf(local_x / tile_px - 0.5)
+					var ny: float = absf(local_y / tile_px - 0.5)
+					var diamond_dist: float = absf((nx + ny) - 0.36)
+					if diamond_dist < 0.032:
+						inlay_gold = 1.0 - diamond_dist / 0.032
+
+				var h: float
+				var lum: float
+				var rough: float
+				if edge_dist < 2.2 or crack > 0.5:
+					h = 0.14 + grain * 0.25
+					lum = 0.30 + grain * 0.3
+					rough = 0.97
+				elif edge_dist < 5.0:
+					var bevel_t: float = (edge_dist - 2.2) / 2.8
+					h = lerpf(0.26, 0.84, bevel_t) + grain * 0.3
+					lum = lerpf(0.54, 0.82 + (tile_hash - 0.5) * 0.16, bevel_t) + grain
+					rough = lerpf(0.88, 0.65, bevel_t)
+				else:
+					h = 0.84 + (tile_hash - 0.5) * 0.08 + grain * 0.45
+					lum = 0.84 + (tile_hash - 0.5) * 0.18 + grain
+					rough = (0.54 if theme_id == "citadel" else 0.64) + tile_hash * 0.14 + absf(grain) * 0.32
+
+				lum = clampf(lum, 0.22, 0.98)
+				rough = clampf(rough, 0.38, 0.98)
+				heights[y * size + x] = clampf(h + inlay_gold * 0.08, 0.0, 1.0)
+				var r: float = lum * (0.98 + (tile_hash - 0.5) * 0.05)
+				var g: float = lum * 0.99
+				var b: float = lum * (1.01 - (tile_hash - 0.5) * 0.04)
+				if theme_id == "ruins" and edge_dist < 3.5:
+					g *= 1.12
+					r *= 0.85
+				if inlay_gold > 0.05:
+					r = lerpf(r, 1.0, inlay_gold * 0.68)
+					g = lerpf(g, 0.84, inlay_gold * 0.62)
+					b = lerpf(b, 0.44, inlay_gold * 0.55)
+					rough = lerpf(rough, 0.35, inlay_gold)
+				albedo_img.set_pixel(x, y, Color(clampf(r, 0.0, 1.0), clampf(g, 0.0, 1.0), clampf(b, 0.0, 1.0), 1.0))
+				rough_img.set_pixel(x, y, Color(rough, rough, rough, 1.0))
 
 	albedo_img.generate_mipmaps()
 	rough_img.generate_mipmaps()
-	_floor_albedo = ImageTexture.create_from_image(albedo_img)
-	_floor_roughness = ImageTexture.create_from_image(rough_img)
-	_floor_normal = _build_normal_texture(heights, size, 2.8)
+	return {
+		"albedo": ImageTexture.create_from_image(albedo_img),
+		"roughness": ImageTexture.create_from_image(rough_img),
+		"normal": _build_normal_texture(heights, size, 3.0 if theme_id == "cave" else 2.8),
+	}
 
 
-static func _ensure_wall_textures() -> void:
-	if _wall_albedo != null and _wall_normal != null and _wall_roughness != null:
-		return
-	var size: int = 256
+static func _generate_wall_set(theme_id: String) -> Dictionary:
+	var size: int = 192
 	var heights: PackedFloat32Array = PackedFloat32Array()
 	heights.resize(size * size)
 
 	var albedo_img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
 	var rough_img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
-	var rows: int = 6
-	var cols: int = 3
-	var row_px: float = float(size) / float(rows)
-	var col_px: float = float(size) / float(cols)
 
-	for y in range(size):
-		var row: int = int(floor(float(y) / row_px))
-		var row_offset: float = 0.5 if (row % 2 == 1) else 0.0
-		var local_y: float = fposmod(float(y), row_px)
-		for x in range(size):
-			var shifted_x: float = fposmod(float(x) + row_offset * col_px, float(size))
-			var col: int = int(floor(shifted_x / col_px))
-			var local_x: float = fposmod(shifted_x, col_px)
+	if theme_id == "cave":
+		# Stratified jagged cave rock ledges with fissures & subtle moss
+		for y in range(size):
+			var fy: float = float(y) / float(size)
+			for x in range(size):
+				var fx: float = float(x) / float(size)
+				var strata_shift: float = sin(fx * TAU * 2.0) * 0.08 + cos(fx * TAU * 5.0) * 0.03
+				var strata_y: float = fposmod(fy * 6.0 + strata_shift, 1.0)
+				var ledge: float = smoothstep(0.0, 0.16, strata_y) * (1.0 - smoothstep(0.84, 1.0, strata_y))
+				var coarse: float = _smooth_noise(x, y, 16, 223)
+				var detail: float = _smooth_noise(x, y, 6, 311)
+				var grain: float = (_hash2(x, y, 71) - 0.5) * 0.14
+				var h: float = clampf(0.18 + ledge * 0.42 + coarse * 0.30 + detail * 0.18 + grain * 0.35, 0.04, 0.98)
+				var crevice: float = 1.0 - clampf(h * 1.8, 0.0, 1.0)
 
-			var edge_x: float = minf(local_x, col_px - 1.0 - local_x)
-			var edge_y: float = minf(local_y, row_px - 1.0 - local_y)
-			var edge_dist: float = minf(edge_x, edge_y)
+				var lum: float = clampf(0.36 + h * 0.58 + grain, 0.18, 0.96)
+				var r: float = lum * (1.02 - crevice * 0.16)
+				var g: float = lum * (0.97 + crevice * 0.14)
+				var b: float = lum * (0.90 - crevice * 0.10)
+				var rough: float = clampf(0.76 + (1.0 - h) * 0.22, 0.58, 0.98)
 
-			var brick_hash: float = _hash2(col, row, 131)
-			var grain: float = (_hash2(x, y, 71) - 0.5) * 0.11 + (_hash2(x / 3, y / 3, 211) - 0.5) * 0.08
+				heights[y * size + x] = h
+				albedo_img.set_pixel(x, y, Color(clampf(r, 0.0, 1.0), clampf(g, 0.0, 1.0), clampf(b, 0.0, 1.0), 1.0))
+				rough_img.set_pixel(x, y, Color(rough, rough, rough, 1.0))
+	else:
+		# Running-bond stone masonry (Ruins rough cyclopean, Fortress crisp castle bricks, Citadel grand ashlar)
+		var rows: int = 5 if theme_id == "ruins" else (6 if theme_id == "fortress" else 4)
+		var cols: int = 3
+		var row_px: float = float(size) / float(rows)
+		var col_px: float = float(size) / float(cols)
 
-			var h: float
-			var lum: float
-			var rough: float
-			if edge_dist < 2.4:
-				h = 0.12 + grain * 0.2
-				lum = 0.30 + grain * 0.25
-				rough = 0.98
-			elif edge_dist < 5.6:
-				var bevel_t: float = (edge_dist - 2.4) / 3.2
-				h = lerpf(0.24, 0.86, bevel_t) + grain * 0.35
-				lum = lerpf(0.54, 0.82 + (brick_hash - 0.5) * 0.2, bevel_t) + grain
-				rough = lerpf(0.92, 0.72, bevel_t)
-			else:
-				h = 0.86 + (brick_hash - 0.5) * 0.1 + grain * 0.5
-				lum = 0.83 + (brick_hash - 0.5) * 0.22 + grain
-				rough = 0.68 + brick_hash * 0.14 + absf(grain) * 0.3
+		for y in range(size):
+			var row: int = int(floor(float(y) / row_px))
+			var row_offset: float = 0.5 if (row % 2 == 1) else 0.0
+			var local_y: float = fposmod(float(y), row_px)
+			for x in range(size):
+				var wobble: float = 0.0
+				if theme_id == "ruins":
+					wobble = (_smooth_noise(x, y, 10, 409) - 0.5) * 3.8
+				var shifted_x: float = fposmod(float(x) + row_offset * col_px + wobble, float(size))
+				var col: int = int(floor(shifted_x / col_px))
+				var local_x: float = fposmod(shifted_x, col_px)
 
-			lum = clampf(lum, 0.22, 0.98)
-			rough = clampf(rough, 0.52, 0.98)
-			heights[y * size + x] = clampf(h, 0.0, 1.0)
-			var tint_r: float = clampf(lum * (1.0 + (brick_hash - 0.5) * 0.06), 0.0, 1.0)
-			var tint_g: float = clampf(lum * 0.98, 0.0, 1.0)
-			var tint_b: float = clampf(lum * (0.99 - (brick_hash - 0.5) * 0.05), 0.0, 1.0)
-			albedo_img.set_pixel(x, y, Color(tint_r, tint_g, tint_b, 1.0))
-			rough_img.set_pixel(x, y, Color(rough, rough, rough, 1.0))
+				var edge_x: float = minf(local_x, col_px - 1.0 - local_x)
+				var edge_y: float = minf(local_y, row_px - 1.0 - local_y)
+				var edge_dist: float = minf(edge_x, edge_y)
+
+				var brick_hash: float = _hash2(col, row, 131)
+				var grain: float = (_hash2(x, y, 71) - 0.5) * 0.11 + (_hash2(x / 3, y / 3, 211) - 0.5) * 0.08
+
+				var h: float
+				var lum: float
+				var rough: float
+				var mortar_w: float = 2.8 if theme_id == "ruins" else 2.2
+				if edge_dist < mortar_w:
+					h = 0.12 + grain * 0.2
+					lum = 0.28 + grain * 0.25
+					rough = 0.98
+				elif edge_dist < mortar_w + 3.0:
+					var bevel_t: float = (edge_dist - mortar_w) / 3.0
+					h = lerpf(0.24, 0.86, bevel_t) + grain * 0.35
+					lum = lerpf(0.54, 0.84 + (brick_hash - 0.5) * 0.2, bevel_t) + grain
+					rough = lerpf(0.92, 0.68, bevel_t)
+				else:
+					h = 0.86 + (brick_hash - 0.5) * 0.1 + grain * 0.5
+					lum = 0.84 + (brick_hash - 0.5) * 0.22 + grain
+					rough = (0.58 if theme_id == "citadel" else 0.68) + brick_hash * 0.14 + absf(grain) * 0.28
+
+				lum = clampf(lum, 0.22, 0.98)
+				rough = clampf(rough, 0.45, 0.98)
+				heights[y * size + x] = clampf(h, 0.0, 1.0)
+				var tint_r: float = lum * (1.0 + (brick_hash - 0.5) * 0.06)
+				var tint_g: float = lum * 0.98
+				var tint_b: float = lum * (0.99 - (brick_hash - 0.5) * 0.05)
+				if theme_id == "citadel" and edge_dist >= mortar_w and edge_dist < mortar_w + 1.4:
+					# Subtle gilded trim glint along grand citadel masonry seams
+					tint_r = lerpf(tint_r, 0.95, 0.28)
+					tint_g = lerpf(tint_g, 0.78, 0.24)
+					tint_b = lerpf(tint_b, 0.42, 0.18)
+				albedo_img.set_pixel(x, y, Color(clampf(tint_r, 0.0, 1.0), clampf(tint_g, 0.0, 1.0), clampf(tint_b, 0.0, 1.0), 1.0))
+				rough_img.set_pixel(x, y, Color(rough, rough, rough, 1.0))
 
 	albedo_img.generate_mipmaps()
 	rough_img.generate_mipmaps()
-	_wall_albedo = ImageTexture.create_from_image(albedo_img)
-	_wall_roughness = ImageTexture.create_from_image(rough_img)
-	_wall_normal = _build_normal_texture(heights, size, 3.2)
+	return {
+		"albedo": ImageTexture.create_from_image(albedo_img),
+		"roughness": ImageTexture.create_from_image(rough_img),
+		"normal": _build_normal_texture(heights, size, 3.6 if theme_id == "cave" else 3.2),
+	}
+
+
+static func _generate_ceiling_art_set(theme_id: String) -> Dictionary:
+	## Procedural overhead ceiling art tailored to each biome:
+	## - cave: vaulted cavern rock dome with mineral crystal veins
+	## - ruins: recessed stone coffers crossed by dark timber beams & iron studs
+	## - fortress: gothic groin-vault ribs with carved central rosette bosses
+	## - citadel: grand fresco rosette & gilded octagonal vault paneling
+	var size: int = 192
+	var heights: PackedFloat32Array = PackedFloat32Array()
+	heights.resize(size * size)
+
+	var albedo_img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var rough_img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
+
+	for y in range(size):
+		var fy: float = float(y) / float(size)
+		for x in range(size):
+			var fx: float = float(x) / float(size)
+			var dx: float = fx - 0.5
+			var dy: float = fy - 0.5
+			var rad: float = sqrt(dx * dx + dy * dy)
+			var ang: float = atan2(dy, dx)
+			var grain: float = (_hash2(x, y, 503) - 0.5) * 0.10
+
+			var h: float = 0.5
+			var r: float = 0.6
+			var g: float = 0.6
+			var b: float = 0.6
+			var rough: float = 0.8
+
+			if theme_id == "cave":
+				var coarse: float = _smooth_noise(x, y, 16, 613)
+				var detail: float = _smooth_noise(x, y, 6, 709)
+				var ridge: float = absf(sin((fx * 2.0 + coarse * 0.65) * TAU) * cos((fy * 2.0 + detail * 0.5) * TAU))
+				var vein_noise: float = absf(_smooth_noise(x, y, 10, 811) - 0.5)
+				var crystal_vein: float = clampf((0.055 - vein_noise) / 0.055, 0.0, 1.0)
+				h = clampf(0.24 + coarse * 0.45 + ridge * 0.25 + detail * 0.12, 0.05, 0.98)
+				var lum: float = clampf(0.38 + h * 0.50 + grain, 0.18, 0.95)
+				r = lerpf(lum * 0.92, 0.52, crystal_vein * 0.72)
+				g = lerpf(lum * 0.94, 0.92, crystal_vein * 0.78)
+				b = lerpf(lum * 0.98, 1.0, crystal_vein * 0.82)
+				rough = lerpf(0.86, 0.28, crystal_vein)
+
+			elif theme_id == "ruins":
+				# Timber beam grid (border + cross beams) framing recessed cracked stone coffers
+				var edge_x: float = minf(fx, 1.0 - fx)
+				var edge_y: float = minf(fy, 1.0 - fy)
+				var mid_x: float = absf(fx - 0.5)
+				var mid_y: float = absf(fy - 0.5)
+				var is_beam: bool = (edge_x < 0.075 or edge_y < 0.075 or mid_x < 0.045 or mid_y < 0.045)
+				var is_rivet: bool = (mid_x < 0.022 and mid_y < 0.022) or (edge_x < 0.03 and edge_y < 0.03)
+				if is_rivet:
+					h = 0.96
+					r = 0.72
+					g = 0.64
+					b = 0.50
+					rough = 0.36
+				elif is_beam:
+					var wood_grain: float = sin((fx + fy) * 90.0) * 0.06 + grain
+					h = 0.84 + wood_grain * 0.3
+					r = 0.62 + wood_grain
+					g = 0.46 + wood_grain * 0.8
+					b = 0.32 + wood_grain * 0.6
+					rough = 0.78
+				else:
+					var coffer_step: float = minf(minf(edge_x - 0.075, edge_y - 0.075), minf(mid_x - 0.045, mid_y - 0.045))
+					var bevel: float = clampf(coffer_step / 0.05, 0.0, 1.0)
+					var stone_n: float = _smooth_noise(x, y, 8, 919)
+					h = lerpf(0.62, 0.32 + stone_n * 0.16, bevel)
+					var lum: float = lerpf(0.76, 0.56 + stone_n * 0.22, bevel) + grain
+					r = lum * 0.96
+					g = lum * 0.95
+					b = lum * 0.90
+					rough = 0.84
+
+			elif theme_id == "fortress":
+				# Medieval groin-vault ceiling: diagonal stone ribs, perimeter frame, carved central boss rosette
+				var edge: float = minf(minf(fx, 1.0 - fx), minf(fy, 1.0 - fy))
+				var diag1: float = absf(dx - dy)
+				var diag2: float = absf(dx + dy)
+				var rib_dist: float = minf(minf(diag1, diag2), edge)
+				var rosette: float = 0.12 + 0.022 * cos(ang * 8.0)
+
+				if rad < rosette:
+					var petal: float = 0.5 + 0.5 * cos(ang * 8.0)
+					h = 0.88 + petal * 0.1
+					var boss_lum: float = 0.78 + petal * 0.18 + grain * 0.5
+					r = boss_lum * 1.06
+					g = boss_lum * 0.94
+					b = boss_lum * 0.72
+					rough = 0.50
+				elif rib_dist < 0.055:
+					var arch_profile: float = cos((rib_dist / 0.055) * PI * 0.5)
+					h = 0.66 + arch_profile * 0.28
+					var rib_lum: float = 0.72 + arch_profile * 0.22 + grain * 0.6
+					r = rib_lum * 0.98
+					g = rib_lum * 0.96
+					b = rib_lum * 0.94
+					rough = 0.62
+				else:
+					# Recessed masonry vault webbing
+					var web_ring: float = absf(rad - 0.32)
+					var trim_line: float = 1.0 if web_ring < 0.015 else 0.0
+					var sn: float = _smooth_noise(x, y, 8, 997)
+					h = 0.34 + sn * 0.14 + trim_line * 0.22
+					var lum: float = 0.56 + sn * 0.20 + trim_line * 0.18 + grain
+					r = lum * 0.95
+					g = lum * 0.96
+					b = lum * 1.02
+					rough = 0.76
+
+			else:
+				# Citadel grand gilded gothic fresco rosette & octagonal coffer art
+				var edge: float = minf(minf(fx, 1.0 - fx), minf(fy, 1.0 - fy))
+				var diag1: float = absf(dx - dy)
+				var diag2: float = absf(dx + dy)
+				var oct_r: float = maxf(maxf(absf(dx), absf(dy)), (absf(dx) + absf(dy)) * 0.7071)
+				var star_wave: float = 0.5 + 0.5 * cos(ang * 12.0)
+				var is_gold_ring: bool = (absf(rad - 0.16) < 0.018 or absf(oct_r - 0.36) < 0.020 or edge < 0.032)
+				var is_rib: bool = (minf(diag1, diag2) < 0.034 or absf(dx) < 0.022 or absf(dy) < 0.022)
+
+				if rad < 0.15:
+					# Radiant sun-compass centerpiece medallion
+					h = 0.86 + star_wave * 0.12
+					var center_t: float = 1.0 - rad / 0.15
+					r = lerpf(0.86, 1.0, center_t * 0.7 + star_wave * 0.2)
+					g = lerpf(0.64, 0.88, center_t * 0.6 + star_wave * 0.2)
+					b = lerpf(0.28, 0.44, center_t * 0.5)
+					rough = 0.36
+				elif is_gold_ring:
+					h = 0.90
+					r = 0.96 + grain * 0.4
+					g = 0.76 + grain * 0.3
+					b = 0.34 + grain * 0.2
+					rough = 0.34
+				elif is_rib:
+					h = 0.78
+					var rib_lum: float = 0.66 + grain * 0.6
+					r = rib_lum * 0.98
+					g = rib_lum * 0.86
+					b = rib_lum * 0.94
+					rough = 0.52
+				else:
+					# Deep gothic fresco panels with subtle star-ray mural shading
+					var ray_glow: float = star_wave * clampf(1.0 - rad * 2.0, 0.0, 1.0)
+					var sn: float = _smooth_noise(x, y, 10, 1117)
+					h = 0.32 + sn * 0.12
+					var base_l: float = 0.42 + sn * 0.16 + ray_glow * 0.24 + grain
+					r = base_l * 1.06
+					g = base_l * 0.84
+					b = base_l * 0.94
+					rough = 0.68
+
+			heights[y * size + x] = clampf(h, 0.0, 1.0)
+			albedo_img.set_pixel(x, y, Color(clampf(r, 0.0, 1.0), clampf(g, 0.0, 1.0), clampf(b, 0.0, 1.0), 1.0))
+			rough_img.set_pixel(x, y, Color(clampf(rough, 0.25, 0.98), clampf(rough, 0.25, 0.98), clampf(rough, 0.25, 0.98), 1.0))
+
+	albedo_img.generate_mipmaps()
+	rough_img.generate_mipmaps()
+	return {
+		"albedo": ImageTexture.create_from_image(albedo_img),
+		"roughness": ImageTexture.create_from_image(rough_img),
+		"normal": _build_normal_texture(heights, size, 3.4),
+	}
+
+
+static func _smooth_noise(x: int, y: int, cell: int, seed_val: int) -> float:
+	var gx: int = int(floor(float(x) / float(cell)))
+	var gy: int = int(floor(float(y) / float(cell)))
+	var fx: float = float(x - gx * cell) / float(cell)
+	var fy: float = float(y - gy * cell) / float(cell)
+	var sx: float = fx * fx * (3.0 - 2.0 * fx)
+	var sy: float = fy * fy * (3.0 - 2.0 * fy)
+	var wrap: int = maxi(1, 192 / cell)
+	var x0: int = posmod(gx, wrap)
+	var x1: int = posmod(gx + 1, wrap)
+	var y0: int = posmod(gy, wrap)
+	var y1: int = posmod(gy + 1, wrap)
+	var n00: float = _hash2(x0, y0, seed_val)
+	var n10: float = _hash2(x1, y0, seed_val)
+	var n01: float = _hash2(x0, y1, seed_val)
+	var n11: float = _hash2(x1, y1, seed_val)
+	var nx0: float = lerpf(n00, n10, sx)
+	var nx1: float = lerpf(n01, n11, sx)
+	return lerpf(nx0, nx1, sy)
 
 
 static func _build_normal_texture(heights: PackedFloat32Array, size: int, strength: float) -> ImageTexture:

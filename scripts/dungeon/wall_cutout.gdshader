@@ -14,6 +14,9 @@ uniform vec3 cutout_player_pos = vec3(0.0, 1.0, 9.0);
 uniform float cutout_radius = 2.05;
 uniform float cutout_feather = 0.95;
 uniform float cutout_enabled = 1.0;
+uniform float cam_near_fade = 0.0;
+uniform float self_illumination = 0.0;
+uniform float ceiling_prop = 0.0;
 
 varying vec3 v_world_pos;
 varying vec3 v_world_normal;
@@ -48,6 +51,30 @@ float bayer4x4(vec2 p) {
 void fragment() {
 	float rim_glow = 0.0;
 	if (cutout_enabled > 0.5) {
+		if (ceiling_prop > 0.5) {
+			// Fade overhead ceiling props on the camera's side of the player in 3rd-person
+			float z_margin = (cutout_player_pos.z - 1.2) - v_world_pos.z;
+			if (z_margin < 0.0) {
+				discard;
+			}
+			if (z_margin < 3.4) {
+				float cf = clamp(z_margin / 3.4, 0.0, 1.0);
+				if (cf < bayer4x4(FRAGCOORD.xy)) {
+					discard;
+				}
+			}
+		}
+
+		if (cam_near_fade > 0.01) {
+			float cam_dist = length(v_world_pos - cutout_cam_pos);
+			if (cam_dist < cam_near_fade) {
+				float nf = clamp((cam_dist - cam_near_fade * 0.42) / max(cam_near_fade * 0.58, 0.01), 0.0, 1.0);
+				if (nf < bayer4x4(FRAGCOORD.xy)) {
+					discard;
+				}
+			}
+		}
+
 		vec3 seg = cutout_player_pos - cutout_cam_pos;
 		float seg_len = length(seg);
 		vec3 ray_dir = seg / max(seg_len, 0.001);
@@ -101,12 +128,17 @@ void fragment() {
 	);
 	vec3 final_wn = normalize(mix(wn, world_bump, clamp(normal_strength, 0.0, 1.0)));
 
-	ALBEDO = tex_alb * albedo_color.rgb;
+	vec3 final_albedo = tex_alb * albedo_color.rgb;
+	ALBEDO = final_albedo;
 	ROUGHNESS = clamp(tex_rough, 0.45, 0.98);
 	METALLIC = metallic_val;
 	SPECULAR = 0.5;
 	NORMAL = normalize((VIEW_MATRIX * vec4(final_wn, 0.0)).xyz);
+	vec3 emit_col = final_albedo * self_illumination;
 	if (rim_glow > 0.01) {
-		EMISSION = vec3(0.35, 0.72, 1.0) * rim_glow;
+		emit_col += vec3(0.35, 0.72, 1.0) * rim_glow;
+	}
+	if (length(emit_col) > 0.001) {
+		EMISSION = emit_col;
 	}
 }

@@ -13,6 +13,8 @@ var _gate_body: StaticBody3D
 var _gate_collision: CollisionShape3D
 var _portal_mesh: MeshInstance3D
 var _portal_mat: StandardMaterial3D
+var _frame_mat: StandardMaterial3D
+var _gate_mat: StandardMaterial3D
 var _beacon_light: OmniLight3D
 var _status_label: Label3D
 var _trigger_area: Area3D
@@ -28,15 +30,25 @@ func _ready() -> void:
 	lock_door("SEALED — Defeat all enemies")
 
 
+func set_theme(theme_id: String, stone_color: Color) -> void:
+	if _frame_mat:
+		_frame_mat.albedo_color = stone_color.lightened(0.16)
+		DungeonTextures.apply_wall_texture(_frame_mat, 0.55, theme_id)
+	if _gate_mat:
+		_gate_mat.albedo_color = stone_color.darkened(0.12)
+		_gate_mat.metallic = 0.12 if theme_id == "cave" else 0.42
+		DungeonTextures.apply_wall_texture(_gate_mat, 0.62, theme_id)
+
+
 func _build_doorway() -> void:
-	var frame_mat: StandardMaterial3D = StandardMaterial3D.new()
-	frame_mat.albedo_color = Color(0.34, 0.31, 0.39, 1.0)
-	DungeonTextures.apply_wall_texture(frame_mat, 0.55)
+	_frame_mat = StandardMaterial3D.new()
+	_frame_mat.albedo_color = Color(0.34, 0.31, 0.39, 1.0)
+	DungeonTextures.apply_wall_texture(_frame_mat, 0.55)
 
 	# Left & right stone archway columns + top lintel
 	var col_mesh: BoxMesh = BoxMesh.new()
 	col_mesh.size = Vector3(0.7, door_height + 0.6, 1.35)
-	col_mesh.material = frame_mat
+	col_mesh.material = _frame_mat
 
 	var left_jamb: MeshInstance3D = MeshInstance3D.new()
 	left_jamb.mesh = col_mesh
@@ -50,7 +62,7 @@ func _build_doorway() -> void:
 
 	var lintel_mesh: BoxMesh = BoxMesh.new()
 	lintel_mesh.size = Vector3(door_width + 1.6, 0.65, 1.45)
-	lintel_mesh.material = frame_mat
+	lintel_mesh.material = _frame_mat
 
 	var lintel: MeshInstance3D = MeshInstance3D.new()
 	lintel.mesh = lintel_mesh
@@ -66,11 +78,11 @@ func _build_doorway() -> void:
 
 	var gate_mesh_res: BoxMesh = BoxMesh.new()
 	gate_mesh_res.size = Vector3(door_width, door_height, 0.75)
-	var gate_mat: StandardMaterial3D = StandardMaterial3D.new()
-	gate_mat.albedo_color = Color(0.28, 0.25, 0.32, 1.0)
-	gate_mat.metallic = 0.35
-	DungeonTextures.apply_wall_texture(gate_mat, 0.62)
-	gate_mesh_res.material = gate_mat
+	_gate_mat = StandardMaterial3D.new()
+	_gate_mat.albedo_color = Color(0.28, 0.25, 0.32, 1.0)
+	_gate_mat.metallic = 0.35
+	DungeonTextures.apply_wall_texture(_gate_mat, 0.62)
+	gate_mesh_res.material = _gate_mat
 
 	var gate_visual: MeshInstance3D = MeshInstance3D.new()
 	gate_visual.mesh = gate_mesh_res

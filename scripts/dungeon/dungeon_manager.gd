@@ -1,10 +1,9 @@
 class_name DungeonManager
 extends Node
-## Drives 8-room dungeon runs with:
-## - Distinct visual atmospheres, shifting pillar terrain, and enemy rosters
-## - Enemy loot drops (gold, potions, weapons, armor, relics) scaled by difficulty
-## - Boss Phase 2 mid-fight pillar shifts and Boss Reward Chest
-## - Unlockable post-run Difficulty Tiers via the golden victory gate.
+## Drives 8-room progressive dungeon runs transitioning from Cave Entrance into an Ancient Fortress & Citadel:
+## - Dynamic variable room dimensions (smaller cozy caves, wide grottos, elongated fortress halls, colossal boss keep)
+## - Progressive architectural themes (cave -> ruins -> fortress -> citadel) with vaulted ceiling art & randomized terrain depth
+## - Shifting pillar terrain, boss Phase 2 shifts, rebalanced loot drops, and Boss Reward Chest.
 
 const RUSHER_SCENE: PackedScene = preload("res://scenes/enemies/rusher_enemy.tscn")
 const CULTIST_SCENE: PackedScene = preload("res://scenes/enemies/cultist_enemy.tscn")
@@ -30,7 +29,8 @@ var _enemy_container: Node3D
 var _loot_container: Node3D
 
 var _floor_mat: StandardMaterial3D
-var _wall_mat: Material
+var _wall_mat: ShaderMaterial
+var _wall_north_header: StaticBody3D
 
 var _active_pillars: Array = []
 var _active_hazards: Array = []
@@ -39,6 +39,9 @@ var _active_chest: RewardChest = null
 var _total_zone_enemies: int = 0
 
 var _current_zone_index: int = 0
+var _current_room_size: Vector2 = Vector2(24.0, 24.0)
+var _current_wall_height: float = 5.6
+var _current_theme_id: String = "cave"
 var _floor_loop: int = 1
 var _zones_cleared_total: int = 0
 var _last_newly_unlocked_tier: int = 0
@@ -77,242 +80,310 @@ func _process(delta: float) -> void:
 func _cache_arena_visuals() -> void:
 	if _arena == null:
 		return
-	var floor_mesh = _arena.get_node_or_null("Floor/MeshInstance3D")
-	if floor_mesh is MeshInstance3D and floor_mesh.mesh and floor_mesh.mesh.surface_get_material(0) is StandardMaterial3D:
-		_floor_mat = (floor_mesh.mesh.surface_get_material(0) as StandardMaterial3D).duplicate()
-		DungeonTextures.apply_floor_texture(_floor_mat)
-		floor_mesh.set_surface_override_material(0, _floor_mat)
 
+	var floor_body: StaticBody3D = _arena.get_node_or_null("Floor") as StaticBody3D
+	if floor_body:
+		var floor_mesh: MeshInstance3D = floor_body.get_node_or_null("MeshInstance3D") as MeshInstance3D
+		if floor_mesh and floor_mesh.mesh is BoxMesh:
+			floor_mesh.mesh = (floor_mesh.mesh as BoxMesh).duplicate()
+			_floor_mat = StandardMaterial3D.new()
+			_floor_mat.roughness = 0.9
+			DungeonTextures.apply_floor_texture(_floor_mat, "cave")
+			floor_mesh.set_surface_override_material(0, _floor_mat)
+		var floor_col: CollisionShape3D = floor_body.get_node_or_null("CollisionShape3D") as CollisionShape3D
+		if floor_col and floor_col.shape is BoxShape3D:
+			floor_col.shape = (floor_col.shape as BoxShape3D).duplicate()
+
+	_wall_mat = DungeonTextures.create_cutout_wall_material(Color(0.36, 0.34, 0.4, 1.0), 0.48, 0.0, "cave")
 	var wall_names: Array = ["WallNorthLeft", "WallNorthRight", "WallSouth", "WallWest", "WallEast"]
 	for w_name in wall_names:
-		var wall_mesh = _arena.get_node_or_null("%s/MeshInstance3D" % w_name)
-		if wall_mesh is MeshInstance3D and wall_mesh.mesh:
-			if _wall_mat == null:
-				_wall_mat = DungeonTextures.create_cutout_wall_material(Color(0.36, 0.34, 0.4, 1.0), 0.48)
+		var wall_body: StaticBody3D = _arena.get_node_or_null(w_name) as StaticBody3D
+		if wall_body == null:
+			continue
+		var wall_mesh: MeshInstance3D = wall_body.get_node_or_null("MeshInstance3D") as MeshInstance3D
+		if wall_mesh and wall_mesh.mesh is BoxMesh:
+			# Ensure every wall owns a unique BoxMesh so dynamic room resizing never bleeds across walls
+			wall_mesh.mesh = (wall_mesh.mesh as BoxMesh).duplicate()
 			wall_mesh.set_surface_override_material(0, _wall_mat)
+		var wall_col: CollisionShape3D = wall_body.get_node_or_null("CollisionShape3D") as CollisionShape3D
+		if wall_col and wall_col.shape is BoxShape3D:
+			wall_col.shape = (wall_col.shape as BoxShape3D).duplicate()
+
+	# Header wall block filling the space above the 3.2-tall North Gate up to the room ceiling
+	_wall_north_header = StaticBody3D.new()
+	_wall_north_header.name = "WallNorthHeader"
+	_wall_north_header.collision_layer = 1
+	_wall_north_header.collision_mask = 0
+	var header_mesh: MeshInstance3D = MeshInstance3D.new()
+	header_mesh.name = "MeshInstance3D"
+	var h_box: BoxMesh = BoxMesh.new()
+	h_box.size = Vector3(4.8, 2.4, 1.0)
+	header_mesh.mesh = h_box
+	header_mesh.set_surface_override_material(0, _wall_mat)
+	_wall_north_header.add_child(header_mesh)
+	var header_col: CollisionShape3D = CollisionShape3D.new()
+	header_col.name = "CollisionShape3D"
+	var h_shape: BoxShape3D = BoxShape3D.new()
+	h_shape.size = Vector3(4.8, 2.4, 1.0)
+	header_col.shape = h_shape
+	_wall_north_header.add_child(header_col)
+	_arena.add_child(_wall_north_header)
 
 
 func _build_zone_definitions() -> void:
+	# 8-room progressive journey: Cave Entrance -> Crystal Grotto -> Sunken Ruins -> Outer Fortress -> Inner Citadel Boss
+	# Room sizes intentionally vary between compact arenas, wide grottos, long fortress halls, and a grand boss keep.
 	_zones = [
 		{
-			"name": "Hall of Awakening",
-			"floor_color": Color(0.22, 0.23, 0.27, 1.0),
-			"wall_color": Color(0.30, 0.28, 0.33, 1.0),
-			"torch_color": Color(1.0, 0.66, 0.32, 1.0),
+			"name": "Cave Entrance: Whispering Mouth",
+			"theme": "cave",
+			"base_size": Vector2(20.0, 21.0),
+			"size_jitter": 1.2,
+			"wall_height": 5.4,
+			"floor_color": Color(0.24, 0.25, 0.21, 1.0),
+			"wall_color": Color(0.32, 0.29, 0.25, 1.0),
+			"torch_color": Color(1.0, 0.72, 0.38, 1.0),
 			"torch_energy": 2.6,
-			"fog_color": Color(0.10, 0.11, 0.16, 1.0),
-			"pillar_color": Color(0.32, 0.30, 0.36, 1.0),
-			"pillar_glow": Color(0.35, 0.82, 1.0, 1.0),
+			"fog_color": Color(0.10, 0.13, 0.15, 1.0),
+			"pillar_color": Color(0.30, 0.28, 0.24, 1.0),
+			"pillar_glow": Color(0.42, 0.88, 1.0, 1.0),
 			"is_boss": false,
 			"pillars": [
-				{"pos": Vector3(-6.0, 0.0, -5.0), "size": Vector3(1.8, 3.4, 1.8)},
-				{"pos": Vector3(6.0, 0.0, -5.0), "size": Vector3(1.8, 3.4, 1.8)},
-				{"pos": Vector3(-6.0, 0.0, 5.0), "size": Vector3(1.8, 3.4, 1.8)},
-				{"pos": Vector3(6.0, 0.0, 5.0), "size": Vector3(1.8, 3.4, 1.8)},
+				{"pos": Vector3(-4.6, 0.0, -3.6), "size": Vector3(1.6, 3.6, 1.6)},
+				{"pos": Vector3(4.6, 0.0, -3.6), "size": Vector3(1.6, 3.6, 1.6)},
+				{"pos": Vector3(-4.6, 0.0, 3.8), "size": Vector3(1.5, 3.2, 1.5)},
+				{"pos": Vector3(4.6, 0.0, 3.8), "size": Vector3(1.5, 3.2, 1.5)},
 			],
 			"hazards": [],
 			"enemies": [
-				{"type": "rusher", "pos": Vector3(-5.5, 0.2, -8.0)},
-				{"type": "rusher", "pos": Vector3(5.5, 0.2, -8.0)},
-				{"type": "cultist", "pos": Vector3(0.0, 0.2, -9.0)},
+				{"type": "rusher", "pos": Vector3(-4.5, 0.2, -6.2)},
+				{"type": "rusher", "pos": Vector3(4.5, 0.2, -6.2)},
+				{"type": "cultist", "pos": Vector3(0.0, 0.2, -7.2)},
 			],
 		},
 		{
-			"name": "Gallery of Bones",
-			"floor_color": Color(0.20, 0.24, 0.22, 1.0),
-			"wall_color": Color(0.26, 0.30, 0.27, 1.0),
-			"torch_color": Color(0.55, 0.95, 0.52, 1.0),
-			"torch_energy": 2.7,
-			"fog_color": Color(0.08, 0.13, 0.11, 1.0),
-			"pillar_color": Color(0.26, 0.30, 0.28, 1.0),
-			"pillar_glow": Color(0.45, 0.95, 0.62, 1.0),
+			"name": "Deep Cavern: Crystal Grotto",
+			"theme": "cave",
+			"base_size": Vector2(28.0, 22.0),
+			"size_jitter": 1.6,
+			"wall_height": 5.8,
+			"floor_color": Color(0.18, 0.24, 0.23, 1.0),
+			"wall_color": Color(0.24, 0.30, 0.29, 1.0),
+			"torch_color": Color(0.46, 0.96, 0.72, 1.0),
+			"torch_energy": 2.8,
+			"fog_color": Color(0.07, 0.14, 0.14, 1.0),
+			"pillar_color": Color(0.22, 0.30, 0.28, 1.0),
+			"pillar_glow": Color(0.38, 0.96, 0.76, 1.0),
 			"is_boss": false,
 			"pillars": [
-				{"pos": Vector3(-5.2, 0.0, -1.5), "size": Vector3(1.6, 3.4, 4.2)},
-				{"pos": Vector3(5.2, 0.0, -1.5), "size": Vector3(1.6, 3.4, 4.2)},
-				{"pos": Vector3(0.0, 0.0, -7.2), "size": Vector3(2.2, 3.8, 1.6)},
+				{"pos": Vector3(-6.4, 0.0, -1.2), "size": Vector3(1.7, 3.8, 3.8)},
+				{"pos": Vector3(6.4, 0.0, -1.2), "size": Vector3(1.7, 3.8, 3.8)},
+				{"pos": Vector3(0.0, 0.0, -6.0), "size": Vector3(2.2, 4.0, 1.6)},
 			],
 			"hazards": [],
 			"enemies": [
-				{"type": "rusher", "pos": Vector3(-8.2, 0.2, -5.5)},
-				{"type": "rusher", "pos": Vector3(8.2, 0.2, -5.5)},
-				{"type": "rusher", "pos": Vector3(0.0, 0.2, -3.5)},
-				{"type": "cultist", "pos": Vector3(-5.5, 0.2, -9.5)},
-				{"type": "cultist", "pos": Vector3(5.5, 0.2, -9.5)},
+				{"type": "rusher", "pos": Vector3(-9.2, 0.2, -4.8)},
+				{"type": "rusher", "pos": Vector3(9.2, 0.2, -4.8)},
+				{"type": "rusher", "pos": Vector3(0.0, 0.2, -2.8)},
+				{"type": "cultist", "pos": Vector3(-6.2, 0.2, -7.8)},
+				{"type": "cultist", "pos": Vector3(6.2, 0.2, -7.8)},
 			],
 		},
 		{
-			"name": "Sanctum of Embers",
-			"floor_color": Color(0.24, 0.19, 0.19, 1.0),
-			"wall_color": Color(0.32, 0.22, 0.22, 1.0),
-			"torch_color": Color(1.0, 0.44, 0.18, 1.0),
+			"name": "Sunken Ruins: Timber Causeway",
+			"theme": "ruins",
+			"base_size": Vector2(20.0, 28.0),
+			"size_jitter": 1.4,
+			"wall_height": 5.8,
+			"floor_color": Color(0.25, 0.21, 0.18, 1.0),
+			"wall_color": Color(0.33, 0.26, 0.22, 1.0),
+			"torch_color": Color(1.0, 0.54, 0.22, 1.0),
+			"torch_energy": 2.9,
+			"fog_color": Color(0.14, 0.10, 0.08, 1.0),
+			"pillar_color": Color(0.30, 0.24, 0.20, 1.0),
+			"pillar_glow": Color(1.0, 0.56, 0.20, 1.0),
+			"is_boss": false,
+			"pillars": [
+				{"pos": Vector3(-4.0, 0.0, -3.0), "size": Vector3(1.6, 3.8, 3.2)},
+				{"pos": Vector3(4.0, 0.0, -3.0), "size": Vector3(1.6, 3.8, 3.2)},
+				{"pos": Vector3(-4.4, 0.0, 4.8), "size": Vector3(1.6, 3.6, 1.8)},
+				{"pos": Vector3(4.4, 0.0, 4.8), "size": Vector3(1.6, 3.6, 1.8)},
+			],
+			"hazards": [
+				{"pos": Vector3(-4.5, 0.0, 1.5), "offset": Vector3(9.0, 0.0, 0.0), "speed": 1.65},
+			],
+			"enemies": [
+				{"type": "rusher", "pos": Vector3(-5.8, 0.2, -4.5)},
+				{"type": "rusher", "pos": Vector3(5.8, 0.2, -4.5)},
+				{"type": "cultist", "pos": Vector3(-3.8, 0.2, -10.0)},
+				{"type": "cultist", "pos": Vector3(3.8, 0.2, -10.0)},
+				{"type": "brute", "pos": Vector3(0.0, 0.2, -7.2)},
+			],
+		},
+		{
+			"name": "Sunken Ruins: Fallen Gatehouse",
+			"theme": "ruins",
+			"base_size": Vector2(28.0, 26.0),
+			"size_jitter": 1.6,
+			"wall_height": 6.2,
+			"floor_color": Color(0.25, 0.22, 0.18, 1.0),
+			"wall_color": Color(0.34, 0.28, 0.23, 1.0),
+			"torch_color": Color(1.0, 0.64, 0.22, 1.0),
 			"torch_energy": 3.0,
-			"fog_color": Color(0.16, 0.09, 0.08, 1.0),
-			"pillar_color": Color(0.30, 0.21, 0.20, 1.0),
-			"pillar_glow": Color(1.0, 0.42, 0.14, 1.0),
+			"fog_color": Color(0.15, 0.11, 0.08, 1.0),
+			"pillar_color": Color(0.32, 0.26, 0.22, 1.0),
+			"pillar_glow": Color(1.0, 0.68, 0.24, 1.0),
 			"is_boss": false,
 			"pillars": [
-				{"pos": Vector3(-4.2, 0.0, 0.0), "size": Vector3(1.6, 3.2, 3.8)},
-				{"pos": Vector3(4.2, 0.0, 0.0), "size": Vector3(1.6, 3.2, 3.8)},
-				{"pos": Vector3(-8.5, 0.0, -6.5), "size": Vector3(2.0, 3.8, 2.0)},
-				{"pos": Vector3(8.5, 0.0, -6.5), "size": Vector3(2.0, 3.8, 2.0)},
+				{"pos": Vector3(0.0, 0.0, 0.5), "size": Vector3(2.4, 4.2, 2.4)},
+				{"pos": Vector3(-7.6, 0.0, -5.5), "size": Vector3(1.8, 3.8, 1.8)},
+				{"pos": Vector3(7.6, 0.0, -5.5), "size": Vector3(1.8, 3.8, 1.8)},
+				{"pos": Vector3(-7.6, 0.0, 5.2), "size": Vector3(1.8, 3.8, 1.8)},
+				{"pos": Vector3(7.6, 0.0, 5.2), "size": Vector3(1.8, 3.8, 1.8)},
 			],
 			"hazards": [
-				{"pos": Vector3(-5.0, 0.0, 4.2), "offset": Vector3(10.0, 0.0, 0.0), "speed": 1.65},
+				{"pos": Vector3(0.0, 0.0, -4.4), "offset": Vector3(0.0, 0.0, 8.8), "speed": 1.5},
 			],
 			"enemies": [
-				{"type": "rusher", "pos": Vector3(-8.5, 0.2, -2.0)},
-				{"type": "rusher", "pos": Vector3(8.5, 0.2, -2.0)},
-				{"type": "cultist", "pos": Vector3(-4.5, 0.2, -9.2)},
-				{"type": "cultist", "pos": Vector3(4.5, 0.2, -9.2)},
-				{"type": "brute", "pos": Vector3(0.0, 0.2, -6.0)},
+				{"type": "brute", "pos": Vector3(-4.6, 0.2, -5.8)},
+				{"type": "brute", "pos": Vector3(4.6, 0.2, -5.8)},
+				{"type": "cultist", "pos": Vector3(-8.8, 0.2, -9.0)},
+				{"type": "cultist", "pos": Vector3(8.8, 0.2, -9.0)},
+				{"type": "rusher", "pos": Vector3(0.0, 0.2, -8.4)},
 			],
 		},
 		{
-			"name": "Forge of the Golems",
-			"floor_color": Color(0.26, 0.21, 0.16, 1.0),
-			"wall_color": Color(0.34, 0.26, 0.20, 1.0),
-			"torch_color": Color(1.0, 0.62, 0.16, 1.0),
-			"torch_energy": 3.1,
-			"fog_color": Color(0.16, 0.11, 0.07, 1.0),
-			"pillar_color": Color(0.32, 0.25, 0.20, 1.0),
-			"pillar_glow": Color(1.0, 0.68, 0.18, 1.0),
-			"is_boss": false,
-			"pillars": [
-				{"pos": Vector3(0.0, 0.0, 0.5), "size": Vector3(2.6, 4.0, 2.6)},
-				{"pos": Vector3(-7.5, 0.0, -5.5), "size": Vector3(1.8, 3.6, 1.8)},
-				{"pos": Vector3(7.5, 0.0, -5.5), "size": Vector3(1.8, 3.6, 1.8)},
-				{"pos": Vector3(-7.5, 0.0, 5.5), "size": Vector3(1.8, 3.6, 1.8)},
-				{"pos": Vector3(7.5, 0.0, 5.5), "size": Vector3(1.8, 3.6, 1.8)},
-			],
-			"hazards": [
-				{"pos": Vector3(0.0, 0.0, -4.2), "offset": Vector3(0.0, 0.0, 8.4), "speed": 1.5},
-			],
-			"enemies": [
-				{"type": "brute", "pos": Vector3(-4.5, 0.2, -5.8)},
-				{"type": "brute", "pos": Vector3(4.5, 0.2, -5.8)},
-				{"type": "cultist", "pos": Vector3(-8.5, 0.2, -9.0)},
-				{"type": "cultist", "pos": Vector3(8.5, 0.2, -9.0)},
-				{"type": "rusher", "pos": Vector3(0.0, 0.2, -8.5)},
-			],
-		},
-		{
-			"name": "Vault of Frost",
-			"floor_color": Color(0.16, 0.21, 0.28, 1.0),
-			"wall_color": Color(0.21, 0.27, 0.36, 1.0),
-			"torch_color": Color(0.42, 0.84, 1.0, 1.0),
+			"name": "Outer Fortress: Iron Bastion",
+			"theme": "fortress",
+			"base_size": Vector2(22.0, 22.0),
+			"size_jitter": 1.4,
+			"wall_height": 6.4,
+			"floor_color": Color(0.18, 0.21, 0.27, 1.0),
+			"wall_color": Color(0.24, 0.28, 0.35, 1.0),
+			"torch_color": Color(0.52, 0.84, 1.0, 1.0),
 			"torch_energy": 3.0,
-			"fog_color": Color(0.08, 0.13, 0.19, 1.0),
-			"pillar_color": Color(0.22, 0.28, 0.38, 1.0),
-			"pillar_glow": Color(0.45, 0.92, 1.0, 1.0),
+			"fog_color": Color(0.08, 0.12, 0.18, 1.0),
+			"pillar_color": Color(0.24, 0.28, 0.36, 1.0),
+			"pillar_glow": Color(0.45, 0.88, 1.0, 1.0),
 			"is_boss": false,
 			"pillars": [
-				{"pos": Vector3(-6.2, 0.0, -6.5), "size": Vector3(2.8, 3.6, 1.5)},
-				{"pos": Vector3(6.2, 0.0, -6.5), "size": Vector3(2.8, 3.6, 1.5)},
-				{"pos": Vector3(-3.4, 0.0, 2.2), "size": Vector3(1.7, 3.8, 1.7)},
-				{"pos": Vector3(3.4, 0.0, 2.2), "size": Vector3(1.7, 3.8, 1.7)},
-				{"pos": Vector3(0.0, 0.0, -3.2), "size": Vector3(1.8, 4.2, 1.8)},
+				{"pos": Vector3(-5.0, 0.0, -4.8), "size": Vector3(2.2, 4.0, 1.6)},
+				{"pos": Vector3(5.0, 0.0, -4.8), "size": Vector3(2.2, 4.0, 1.6)},
+				{"pos": Vector3(-3.2, 0.0, 2.4), "size": Vector3(1.6, 4.0, 1.6)},
+				{"pos": Vector3(3.2, 0.0, 2.4), "size": Vector3(1.6, 4.0, 1.6)},
 			],
 			"hazards": [],
 			"enemies": [
-				{"type": "rusher", "pos": Vector3(-9.0, 0.2, -2.0)},
-				{"type": "rusher", "pos": Vector3(9.0, 0.2, -2.0)},
-				{"type": "rusher", "pos": Vector3(0.0, 0.2, -6.5)},
-				{"type": "cultist", "pos": Vector3(-7.0, 0.2, -9.8)},
-				{"type": "cultist", "pos": Vector3(7.0, 0.2, -9.8)},
-				{"type": "cultist", "pos": Vector3(0.0, 0.2, -9.8)},
-				{"type": "brute", "pos": Vector3(0.0, 0.2, -0.5)},
+				{"type": "rusher", "pos": Vector3(-7.0, 0.2, -2.0)},
+				{"type": "rusher", "pos": Vector3(7.0, 0.2, -2.0)},
+				{"type": "rusher", "pos": Vector3(0.0, 0.2, -5.2)},
+				{"type": "cultist", "pos": Vector3(-5.8, 0.2, -7.8)},
+				{"type": "cultist", "pos": Vector3(5.8, 0.2, -7.8)},
+				{"type": "cultist", "pos": Vector3(0.0, 0.2, -8.0)},
+				{"type": "brute", "pos": Vector3(0.0, 0.2, -0.8)},
 			],
 		},
 		{
-			"name": "Corridor of Blades",
-			"floor_color": Color(0.20, 0.16, 0.26, 1.0),
-			"wall_color": Color(0.26, 0.20, 0.34, 1.0),
-			"torch_color": Color(0.76, 0.42, 1.0, 1.0),
+			"name": "Outer Fortress: Hall of Banners",
+			"theme": "fortress",
+			"base_size": Vector2(24.0, 30.0),
+			"size_jitter": 1.5,
+			"wall_height": 6.8,
+			"floor_color": Color(0.21, 0.18, 0.26, 1.0),
+			"wall_color": Color(0.28, 0.24, 0.34, 1.0),
+			"torch_color": Color(0.88, 0.56, 1.0, 1.0),
 			"torch_energy": 3.1,
-			"fog_color": Color(0.12, 0.08, 0.17, 1.0),
-			"pillar_color": Color(0.24, 0.19, 0.32, 1.0),
-			"pillar_glow": Color(0.82, 0.45, 1.0, 1.0),
+			"fog_color": Color(0.11, 0.09, 0.16, 1.0),
+			"pillar_color": Color(0.25, 0.21, 0.32, 1.0),
+			"pillar_glow": Color(0.84, 0.48, 1.0, 1.0),
 			"is_boss": false,
 			"pillars": [
-				{"pos": Vector3(-3.8, 0.0, -4.5), "size": Vector3(1.5, 3.8, 4.2)},
-				{"pos": Vector3(3.8, 0.0, -4.5), "size": Vector3(1.5, 3.8, 4.2)},
-				{"pos": Vector3(-8.5, 0.0, 2.5), "size": Vector3(1.8, 3.6, 3.0)},
-				{"pos": Vector3(8.5, 0.0, 2.5), "size": Vector3(1.8, 3.6, 3.0)},
+				{"pos": Vector3(-4.2, 0.0, -5.2), "size": Vector3(1.6, 4.2, 3.8)},
+				{"pos": Vector3(4.2, 0.0, -5.2), "size": Vector3(1.6, 4.2, 3.8)},
+				{"pos": Vector3(-7.4, 0.0, 3.2), "size": Vector3(1.8, 4.0, 2.8)},
+				{"pos": Vector3(7.4, 0.0, 3.2), "size": Vector3(1.8, 4.0, 2.8)},
 			],
 			"hazards": [
-				{"pos": Vector3(-7.5, 0.0, 0.0), "offset": Vector3(15.0, 0.0, 0.0), "speed": 1.8},
-				{"pos": Vector3(7.5, 0.0, 5.2), "offset": Vector3(-15.0, 0.0, 0.0), "speed": 1.8},
+				{"pos": Vector3(-6.8, 0.0, 0.0), "offset": Vector3(13.6, 0.0, 0.0), "speed": 1.8},
+				{"pos": Vector3(6.8, 0.0, 6.2), "offset": Vector3(-13.6, 0.0, 0.0), "speed": 1.8},
 			],
 			"enemies": [
-				{"type": "rusher", "pos": Vector3(-8.5, 0.2, -7.5)},
-				{"type": "rusher", "pos": Vector3(8.5, 0.2, -7.5)},
-				{"type": "rusher", "pos": Vector3(0.0, 0.2, -5.5)},
-				{"type": "brute", "pos": Vector3(-6.8, 0.2, -2.5)},
-				{"type": "brute", "pos": Vector3(6.8, 0.2, -2.5)},
-				{"type": "cultist", "pos": Vector3(-2.5, 0.2, -9.8)},
-				{"type": "cultist", "pos": Vector3(2.5, 0.2, -9.8)},
+				{"type": "rusher", "pos": Vector3(-7.8, 0.2, -8.5)},
+				{"type": "rusher", "pos": Vector3(7.8, 0.2, -8.5)},
+				{"type": "rusher", "pos": Vector3(0.0, 0.2, -6.2)},
+				{"type": "brute", "pos": Vector3(-6.2, 0.2, -2.5)},
+				{"type": "brute", "pos": Vector3(6.2, 0.2, -2.5)},
+				{"type": "cultist", "pos": Vector3(-2.6, 0.2, -11.4)},
+				{"type": "cultist", "pos": Vector3(2.6, 0.2, -11.4)},
 			],
 		},
 		{
-			"name": "Obsidian Antechamber",
-			"floor_color": Color(0.17, 0.16, 0.22, 1.0),
-			"wall_color": Color(0.24, 0.20, 0.28, 1.0),
-			"torch_color": Color(1.0, 0.36, 0.42, 1.0),
+			"name": "Inner Citadel: Obsidian Antechamber",
+			"theme": "citadel",
+			"base_size": Vector2(30.0, 24.0),
+			"size_jitter": 1.5,
+			"wall_height": 7.0,
+			"floor_color": Color(0.18, 0.16, 0.22, 1.0),
+			"wall_color": Color(0.24, 0.19, 0.27, 1.0),
+			"torch_color": Color(1.0, 0.42, 0.36, 1.0),
 			"torch_energy": 3.2,
-			"fog_color": Color(0.14, 0.08, 0.13, 1.0),
-			"pillar_color": Color(0.21, 0.18, 0.26, 1.0),
-			"pillar_glow": Color(1.0, 0.34, 0.45, 1.0),
+			"fog_color": Color(0.14, 0.08, 0.12, 1.0),
+			"pillar_color": Color(0.21, 0.17, 0.25, 1.0),
+			"pillar_glow": Color(1.0, 0.38, 0.42, 1.0),
 			"is_boss": false,
 			"pillars": [
-				{"pos": Vector3(-5.8, 0.0, -7.2), "size": Vector3(1.9, 4.2, 1.9)},
-				{"pos": Vector3(5.8, 0.0, -7.2), "size": Vector3(1.9, 4.2, 1.9)},
-				{"pos": Vector3(-5.8, 0.0, 0.0), "size": Vector3(1.9, 4.2, 1.9)},
-				{"pos": Vector3(5.8, 0.0, 0.0), "size": Vector3(1.9, 4.2, 1.9)},
-				{"pos": Vector3(-5.8, 0.0, 6.2), "size": Vector3(1.9, 4.2, 1.9)},
-				{"pos": Vector3(5.8, 0.0, 6.2), "size": Vector3(1.9, 4.2, 1.9)},
+				{"pos": Vector3(-6.6, 0.0, -6.2), "size": Vector3(1.9, 4.6, 1.9)},
+				{"pos": Vector3(6.6, 0.0, -6.2), "size": Vector3(1.9, 4.6, 1.9)},
+				{"pos": Vector3(-6.6, 0.0, 0.0), "size": Vector3(1.9, 4.6, 1.9)},
+				{"pos": Vector3(6.6, 0.0, 0.0), "size": Vector3(1.9, 4.6, 1.9)},
+				{"pos": Vector3(-6.6, 0.0, 5.6), "size": Vector3(1.9, 4.6, 1.9)},
+				{"pos": Vector3(6.6, 0.0, 5.6), "size": Vector3(1.9, 4.6, 1.9)},
 			],
 			"hazards": [],
 			"enemies": [
-				{"type": "brute", "pos": Vector3(-3.0, 0.2, -4.5)},
-				{"type": "brute", "pos": Vector3(3.0, 0.2, -4.5)},
-				{"type": "rusher", "pos": Vector3(-9.2, 0.2, -3.5)},
-				{"type": "rusher", "pos": Vector3(9.2, 0.2, -3.5)},
-				{"type": "cultist", "pos": Vector3(-8.8, 0.2, -9.5)},
-				{"type": "cultist", "pos": Vector3(8.8, 0.2, -9.5)},
-				{"type": "cultist", "pos": Vector3(0.0, 0.2, -9.8)},
+				{"type": "brute", "pos": Vector3(-3.2, 0.2, -4.2)},
+				{"type": "brute", "pos": Vector3(3.2, 0.2, -4.2)},
+				{"type": "rusher", "pos": Vector3(-10.2, 0.2, -3.2)},
+				{"type": "rusher", "pos": Vector3(10.2, 0.2, -3.2)},
+				{"type": "cultist", "pos": Vector3(-9.6, 0.2, -8.6)},
+				{"type": "cultist", "pos": Vector3(9.6, 0.2, -8.6)},
+				{"type": "cultist", "pos": Vector3(0.0, 0.2, -8.8)},
 			],
 		},
 		{
-			"name": "The Shifting Sanctum",
+			"name": "Inner Citadel: The Warden's Keep",
+			"theme": "citadel",
+			"base_size": Vector2(32.0, 30.0),
+			"size_jitter": 0.0,
+			"wall_height": 7.8,
 			"floor_color": Color(0.16, 0.13, 0.17, 1.0),
 			"wall_color": Color(0.22, 0.16, 0.22, 1.0),
-			"torch_color": Color(1.0, 0.30, 0.16, 1.0),
+			"torch_color": Color(1.0, 0.34, 0.18, 1.0),
 			"torch_energy": 3.5,
-			"fog_color": Color(0.16, 0.07, 0.08, 1.0),
+			"fog_color": Color(0.15, 0.07, 0.08, 1.0),
 			"pillar_color": Color(0.18, 0.15, 0.22, 1.0),
-			"pillar_glow": Color(1.0, 0.36, 0.14, 1.0),
+			"pillar_glow": Color(1.0, 0.38, 0.16, 1.0),
 			"is_boss": true,
 			# Phase 1 boss arena: wide outer ring of 6 tall obsidian pillars
 			"pillars": [
-				{"pos": Vector3(-8.2, 0.0, -4.5), "size": Vector3(1.9, 4.4, 1.9)},
-				{"pos": Vector3(8.2, 0.0, -4.5), "size": Vector3(1.9, 4.4, 1.9)},
-				{"pos": Vector3(-8.2, 0.0, 4.5), "size": Vector3(1.9, 4.4, 1.9)},
-				{"pos": Vector3(8.2, 0.0, 4.5), "size": Vector3(1.9, 4.4, 1.9)},
-				{"pos": Vector3(-3.8, 0.0, -8.5), "size": Vector3(1.9, 4.8, 1.9)},
-				{"pos": Vector3(3.8, 0.0, -8.5), "size": Vector3(1.9, 4.8, 1.9)},
+				{"pos": Vector3(-9.2, 0.0, -5.2), "size": Vector3(2.0, 5.0, 2.0)},
+				{"pos": Vector3(9.2, 0.0, -5.2), "size": Vector3(2.0, 5.0, 2.0)},
+				{"pos": Vector3(-9.2, 0.0, 5.2), "size": Vector3(2.0, 5.0, 2.0)},
+				{"pos": Vector3(9.2, 0.0, 5.2), "size": Vector3(2.0, 5.0, 2.0)},
+				{"pos": Vector3(-4.4, 0.0, -9.8), "size": Vector3(2.0, 5.4, 2.0)},
+				{"pos": Vector3(4.4, 0.0, -9.8), "size": Vector3(2.0, 5.4, 2.0)},
 			],
 			# Phase 2 mid-fight terrain shift: inner cross of molten obelisks for nova cover
 			"phase2_pillars": [
-				{"pos": Vector3(-4.6, 0.0, -3.2), "size": Vector3(1.8, 4.6, 1.8)},
-				{"pos": Vector3(4.6, 0.0, -3.2), "size": Vector3(1.8, 4.6, 1.8)},
-				{"pos": Vector3(-4.6, 0.0, 3.8), "size": Vector3(1.8, 4.6, 1.8)},
-				{"pos": Vector3(4.6, 0.0, 3.8), "size": Vector3(1.8, 4.6, 1.8)},
-				{"pos": Vector3(0.0, 0.0, -7.8), "size": Vector3(2.4, 5.0, 1.6)},
+				{"pos": Vector3(-5.0, 0.0, -3.6), "size": Vector3(1.9, 5.2, 1.9)},
+				{"pos": Vector3(5.0, 0.0, -3.6), "size": Vector3(1.9, 5.2, 1.9)},
+				{"pos": Vector3(-5.0, 0.0, 4.2), "size": Vector3(1.9, 5.2, 1.9)},
+				{"pos": Vector3(5.0, 0.0, 4.2), "size": Vector3(1.9, 5.2, 1.9)},
+				{"pos": Vector3(0.0, 0.0, -8.8), "size": Vector3(2.6, 5.6, 1.8)},
 			],
 			"hazards": [],
 			"enemies": [
-				{"type": "boss_warden", "pos": Vector3(0.0, 0.2, -5.8)},
+				{"type": "boss_warden", "pos": Vector3(0.0, 0.2, -6.5)},
 			],
 		},
 	]
@@ -332,18 +403,48 @@ func _start_zone(zone_idx: int, instant_terrain: bool = false) -> void:
 	_active_enemies.clear()
 	_total_zone_enemies = (zone["enemies"] as Array).size()
 
+	# Compute randomized room size variation (non-boss rooms subtly shift dimensions each run)
+	var base_size: Vector2 = zone.get("base_size", Vector2(24.0, 24.0))
+	var jitter: float = float(zone.get("size_jitter", 0.0))
+	var room_w: float = base_size.x + (randf_range(-jitter, jitter) if jitter > 0.0 else 0.0)
+	var room_d: float = base_size.y + (randf_range(-jitter, jitter) if jitter > 0.0 else 0.0)
+	_current_room_size = Vector2(clampf(room_w, 18.0, 34.0), clampf(room_d, 19.0, 32.0))
+	_current_wall_height = float(zone.get("wall_height", 5.8))
+	_current_theme_id = str(zone.get("theme", "fortress"))
+
+	GameState.current_room_half_size = _current_room_size * 0.5
+	GameState.current_room_height = _current_wall_height
+
+	_resize_arena_geometry(_current_room_size, _current_wall_height, _current_theme_id)
 	_apply_zone_palette(zone)
 	_reposition_players_to_entrance()
 
+	var clamped_pillars: Array = _clamp_pillar_specs(zone["pillars"])
+	var avoid_pts: Array = _gather_avoid_points(zone, clamped_pillars)
+	if _atmosphere:
+		_atmosphere.rebuild_for_room(
+			_current_room_size,
+			_current_wall_height,
+			_current_theme_id,
+			zone["wall_color"],
+			zone["torch_color"],
+			float(zone["torch_energy"]),
+			zone["pillar_glow"],
+			avoid_pts,
+			bool(zone["is_boss"]),
+			zone_idx == 0
+		)
+
 	if _zone_door:
 		var seal_text: String = "SEALED — Defeat The Pillar Warden" if bool(zone["is_boss"]) else "SEALED — Defeat all enemies"
+		_zone_door.set_theme(_current_theme_id, zone["wall_color"])
 		_zone_door.lock_door(seal_text)
 
 	GameState.report_boss_health("", 0, 1, 1, false)
 	GameState.report_zone_changed(zone_idx + 1, _zones.size(), zone_label, _total_zone_enemies)
 
 	_shift_pillars(
-		zone["pillars"],
+		clamped_pillars,
 		zone["pillar_color"],
 		zone["pillar_glow"],
 		instant_terrain
@@ -356,18 +457,71 @@ func _start_zone(zone_idx: int, instant_terrain: bool = false) -> void:
 		_pending_zone_data = zone
 		_pending_spawn_timer = 0.65
 		if bool(zone["is_boss"]):
-			GameState.log_event("FINAL ROOM (8/8): %s — Pillars rise from the earth!" % zone_label)
+			GameState.log_event("FINAL ROOM (8/8): %s — Pillars rise from the keep floor!" % zone_label)
 		else:
 			GameState.log_event("Entered Room %d/8: %s — The chamber shifts!" % [zone_idx + 1, zone_label])
 
 
-func _apply_zone_palette(zone: Dictionary) -> void:
+func _resize_arena_geometry(room_size: Vector2, wall_height: float, theme_id: String) -> void:
+	if _arena == null:
+		return
+	var half_w: float = room_size.x * 0.5
+	var half_d: float = room_size.y * 0.5
+	var door_half: float = 2.2
+	var wall_thick: float = 1.0
+	var door_h: float = 3.2
+
+	# Floor slab
+	_set_box_body(_arena.get_node_or_null("Floor") as StaticBody3D, Vector3(0.0, -0.25, 0.0), Vector3(room_size.x + 1.2, 0.5, room_size.y + 1.2))
+
+	# West, East, South walls
+	_set_box_body(_arena.get_node_or_null("WallWest") as StaticBody3D, Vector3(-half_w, wall_height * 0.5, 0.0), Vector3(wall_thick, wall_height, room_size.y + 1.0))
+	_set_box_body(_arena.get_node_or_null("WallEast") as StaticBody3D, Vector3(half_w, wall_height * 0.5, 0.0), Vector3(wall_thick, wall_height, room_size.y + 1.0))
+	_set_box_body(_arena.get_node_or_null("WallSouth") as StaticBody3D, Vector3(0.0, wall_height * 0.5, half_d), Vector3(room_size.x + 1.6, wall_height, wall_thick))
+
+	# North wall left & right segments flanking the 4.4-wide ZoneDoor opening
+	var north_seg_w: float = maxf(1.2, half_w - door_half + 0.5)
+	var north_seg_x: float = door_half + north_seg_w * 0.5
+	_set_box_body(_arena.get_node_or_null("WallNorthLeft") as StaticBody3D, Vector3(-north_seg_x, wall_height * 0.5, -half_d), Vector3(north_seg_w, wall_height, wall_thick))
+	_set_box_body(_arena.get_node_or_null("WallNorthRight") as StaticBody3D, Vector3(north_seg_x, wall_height * 0.5, -half_d), Vector3(north_seg_w, wall_height, wall_thick))
+
+	# North wall header above the doorway up to the ceiling
+	var header_h: float = maxf(0.4, wall_height - door_h)
+	_set_box_body(_wall_north_header, Vector3(0.0, door_h + header_h * 0.5, -half_d), Vector3(door_half * 2.0 + 0.4, header_h, wall_thick))
+
+	# Reposition North Gate flush with the resized north wall
+	if _zone_door:
+		_zone_door.position = Vector3(0.0, 0.0, -half_d)
+
+	# Swap procedural floor & wall textures to match the current progression theme
 	if _floor_mat:
-		_floor_mat.albedo_color = (zone["floor_color"] as Color).lightened(0.18)
+		DungeonTextures.apply_floor_texture(_floor_mat, theme_id)
+
+
+func _set_box_body(body: StaticBody3D, pos: Vector3, size: Vector3) -> void:
+	if body == null:
+		return
+	body.position = pos
+	var m: MeshInstance3D = body.get_node_or_null("MeshInstance3D") as MeshInstance3D
+	if m and m.mesh is BoxMesh:
+		(m.mesh as BoxMesh).size = size
+	var c: CollisionShape3D = body.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if c and c.shape is BoxShape3D:
+		(c.shape as BoxShape3D).size = size
+
+
+func _apply_zone_palette(zone: Dictionary) -> void:
+	var theme_id: String = str(zone.get("theme", "fortress"))
+	if _floor_mat:
+		_floor_mat.albedo_color = (zone["floor_color"] as Color).lightened(0.20)
 	if _wall_mat:
-		DungeonTextures.set_material_tint(_wall_mat, (zone["wall_color"] as Color).lightened(0.18))
-	if _atmosphere:
-		_atmosphere.set_theme(zone["torch_color"], float(zone["torch_energy"]), zone["pillar_glow"])
+		DungeonTextures.apply_cutout_wall_theme(
+			_wall_mat,
+			(zone["wall_color"] as Color).lightened(0.20),
+			theme_id,
+			0.44 if theme_id == "cave" else 0.48,
+			0.08 if theme_id == "citadel" else 0.0
+		)
 	if _world_env and _world_env.environment:
 		var fog_col: Color = zone.get("fog_color", Color(0.1, 0.1, 0.16, 1.0))
 		_world_env.environment.fog_light_color = fog_col
@@ -375,6 +529,8 @@ func _apply_zone_palette(zone: Dictionary) -> void:
 
 
 func _reposition_players_to_entrance() -> void:
+	var half_d: float = _current_room_size.y * 0.5
+	var spawn_z: float = maxf(2.0, half_d - 2.6)
 	var players: Array = GameState.get_all_players()
 	var count: int = players.size()
 	for i in range(count):
@@ -382,8 +538,43 @@ func _reposition_players_to_entrance() -> void:
 		if not is_instance_valid(player) or not (player is CharacterBody3D):
 			continue
 		var x_offset: float = (float(i) - float(count - 1) * 0.5) * 1.8
-		player.global_position = Vector3(x_offset, 0.2, 9.2)
+		player.global_position = Vector3(x_offset, 0.2, spawn_z)
 		player.velocity = Vector3.ZERO
+
+
+func _clamp_pos_inside_room(raw_pos: Vector3, margin_x: float = 2.4, margin_z: float = 2.6) -> Vector3:
+	var max_x: float = maxf(2.0, _current_room_size.x * 0.5 - margin_x)
+	var max_z: float = maxf(2.0, _current_room_size.y * 0.5 - margin_z)
+	return Vector3(
+		clampf(raw_pos.x, -max_x, max_x),
+		raw_pos.y,
+		clampf(raw_pos.z, -max_z, max_z)
+	)
+
+
+func _clamp_pillar_specs(raw_pillars: Array) -> Array:
+	var out: Array = []
+	for spec in raw_pillars:
+		var sz: Vector3 = spec["size"]
+		var p: Vector3 = _clamp_pos_inside_room(spec["pos"], sz.x * 0.5 + 2.2, sz.z * 0.5 + 2.8)
+		out.append({"pos": p, "size": sz})
+	return out
+
+
+func _gather_avoid_points(zone: Dictionary, clamped_pillars: Array) -> Array:
+	var half_d: float = _current_room_size.y * 0.5
+	var pts: Array = [
+		Vector3(0.0, 0.0, half_d - 2.6), # Player entrance spawn
+		Vector3(0.0, 0.0, -half_d + 2.2), # North Gate area
+		Vector3(0.0, 0.0, -2.5), # Boss chest / center focus
+	]
+	for spec in clamped_pillars:
+		pts.append(spec["pos"])
+	for e_spec in zone["enemies"]:
+		pts.append(_clamp_pos_inside_room(e_spec["pos"], 2.2, 2.5))
+	for h_spec in zone["hazards"]:
+		pts.append(_clamp_pos_inside_room(h_spec["pos"], 2.2, 2.5))
+	return pts
 
 
 func _shift_pillars(layout: Array, stone_color: Color, glow_color: Color, instant: bool = false, warning_delay: float = 0.35) -> void:
@@ -405,7 +596,7 @@ func _shift_pillars(layout: Array, stone_color: Color, glow_color: Color, instan
 		var pillar: ShiftingPillar = ShiftingPillar.new()
 		_terrain_container.add_child(pillar)
 		pillar.global_position = spec["pos"]
-		pillar.configure(spec["size"], stone_color, glow_color)
+		pillar.configure(spec["size"], stone_color, glow_color, _current_theme_id)
 		if instant:
 			pillar.snap_raised()
 		else:
@@ -427,9 +618,12 @@ func _spawn_zone_encounters(zone: Dictionary) -> void:
 	for h_spec in zone["hazards"]:
 		var orb = HAZARD_ORB_SCENE.instantiate()
 		_enemy_container.add_child(orb)
-		orb.global_position = h_spec["pos"]
+		var start_p: Vector3 = _clamp_pos_inside_room(h_spec["pos"], 2.4, 2.8)
+		var raw_end: Vector3 = start_p + (h_spec["offset"] as Vector3)
+		var clamped_end: Vector3 = _clamp_pos_inside_room(raw_end, 2.4, 2.8)
+		orb.global_position = start_p
 		if orb is HazardOrb:
-			orb.patrol_offset = h_spec["offset"]
+			orb.patrol_offset = clamped_end - start_p
 			orb.patrol_speed = float(h_spec["speed"]) * spd_mult
 		_active_hazards.append(orb)
 
@@ -439,7 +633,7 @@ func _spawn_zone_encounters(zone: Dictionary) -> void:
 			continue
 		var enemy = scene.instantiate()
 		_enemy_container.add_child(enemy)
-		enemy.global_position = e_spec["pos"]
+		enemy.global_position = _clamp_pos_inside_room(e_spec["pos"], 2.2, 2.5)
 		if enemy is EnemyBase:
 			if not is_equal_approx(hp_mult, 1.0) or not is_equal_approx(dmg_mult, 1.0) or not is_equal_approx(spd_mult, 1.0):
 				enemy.apply_difficulty_scale(hp_mult, dmg_mult, spd_mult)
@@ -488,23 +682,24 @@ func _spawn_enemy_loot(enemy: EnemyBase) -> void:
 	var tier: int = int(diff["tier"])
 	var pos: Vector3 = enemy.global_position + Vector3(0.0, 0.55, 0.0)
 
-	var gold_min: int = 8
-	var gold_max: int = 16
+	# Rebalanced gold drops so full shop completion takes several runs
+	var gold_min: int = 5
+	var gold_max: int = 10
 	var potion_chance: float = 0.34
 	var gear_chance: float = 0.25 + gear_bonus
 	var gear_pool: Array = ["crypt_brigandine", "tempered_blade", "ember_signet", "fury_elixir"]
 
 	if enemy is BruteEnemy:
-		gold_min = 24
-		gold_max = 38
+		gold_min = 16
+		gold_max = 26
 		potion_chance = 0.65
 		gear_chance = minf(0.85, 0.55 + gear_bonus)
 		gear_pool = ["knight_plate", "ember_cuirass", "crimson_fang", "guardian_charm", "fury_elixir"]
 		if tier >= 3:
 			gear_pool.append("obsidian_reaver")
 	elif enemy is CultistEnemy:
-		gold_min = 12
-		gold_max = 22
+		gold_min = 8
+		gold_max = 15
 		potion_chance = 0.40
 		gear_chance = minf(0.75, 0.32 + gear_bonus)
 		gear_pool = ["crypt_brigandine", "knight_plate", "ember_signet", "guardian_charm", "fury_elixir"]
@@ -551,7 +746,7 @@ func _on_boss_phase_changed(new_phase: int) -> void:
 	if not zone.has("phase2_pillars"):
 		return
 	_shift_pillars(
-		zone["phase2_pillars"],
+		_clamp_pillar_specs(zone["phase2_pillars"]),
 		Color(0.24, 0.12, 0.14, 1.0),
 		Color(1.0, 0.25, 0.08, 1.0),
 		false,

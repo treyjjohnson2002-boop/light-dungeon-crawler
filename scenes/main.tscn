@@ -74,9 +74,9 @@ shadow_enabled = true
 shadow_blur = 1.6
 
 [node name="FollowCamera" type="Camera3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 0.642788, 0.766044, 0, -0.766044, 0.642788, 0, 9.8, 17.0)
+transform = Transform3D(1, 0, 0, 0, 0.809017, 0.587785, 0, -0.587785, 0.809017, 0, 6.6, 17.4)
 current = true
-fov = 50.0
+fov = 54.0
 script = ExtResource("2_cam")
 
 [node name="Arena" type="Node3D" parent="."]

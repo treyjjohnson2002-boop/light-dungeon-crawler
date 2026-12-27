@@ -27,7 +27,7 @@ signal camera_mode_changed(is_first_person: bool)
 const PROGRESS_PATH: String = "user://dungeon_progress.json"
 const BASE_INVENTORY_SLOTS: int = 12
 const BACKPACK_SLOTS_PER_LEVEL: int = 6
-const BACKPACK_UPGRADE_COSTS: Array = [100, 200]
+const BACKPACK_UPGRADE_COSTS: Array = [350, 750]
 
 const DIFFICULTY_TIERS: Array = [
 	{
@@ -82,7 +82,7 @@ const STARTER_SHOP: Array = [
 		"name": "Alchemist's Satchel",
 		"item_id": "health_potion",
 		"qty": 2,
-		"cost": 80,
+		"cost": 250,
 		"description": "Start every run with +2 extra Health Potions",
 	},
 	{
@@ -90,7 +90,7 @@ const STARTER_SHOP: Array = [
 		"name": "Fury Flask",
 		"item_id": "fury_elixir",
 		"qty": 1,
-		"cost": 110,
+		"cost": 340,
 		"description": "Start every run with 1 Fury Elixir (+45% DMG)",
 	},
 	{
@@ -98,7 +98,7 @@ const STARTER_SHOP: Array = [
 		"name": "Tempered Blade",
 		"item_id": "tempered_blade",
 		"qty": 1,
-		"cost": 140,
+		"cost": 480,
 		"description": "Start every run with Tempered Blade (+6 Sword DMG)",
 	},
 	{
@@ -106,7 +106,7 @@ const STARTER_SHOP: Array = [
 		"name": "Crypt Brigandine",
 		"item_id": "crypt_brigandine",
 		"qty": 1,
-		"cost": 180,
+		"cost": 620,
 		"description": "Start every run wearing Crypt Brigandine (+3 DEF, +15 HP)",
 	},
 	{
@@ -114,7 +114,7 @@ const STARTER_SHOP: Array = [
 		"name": "Ember Signet",
 		"item_id": "ember_signet",
 		"qty": 1,
-		"cost": 240,
+		"cost": 850,
 		"description": "Start every run with Ember Signet (+10 Spell DMG)",
 	},
 ]
@@ -132,7 +132,7 @@ const CAPE_COSMETICS: Array = [
 	{
 		"id": "sapphire_guard",
 		"name": "Sapphire Vanguard",
-		"cost": 75,
+		"cost": 280,
 		"cape_color": Color(0.14, 0.36, 0.78, 1.0),
 		"crest_color": Color(0.32, 0.82, 1.0, 1.0),
 		"tunic_color": Color(0.16, 0.26, 0.52, 1.0),
@@ -141,7 +141,7 @@ const CAPE_COSMETICS: Array = [
 	{
 		"id": "emerald_warden",
 		"name": "Emerald Warden",
-		"cost": 100,
+		"cost": 420,
 		"cape_color": Color(0.12, 0.52, 0.30, 1.0),
 		"crest_color": Color(0.35, 0.92, 0.58, 1.0),
 		"tunic_color": Color(0.16, 0.34, 0.26, 1.0),
@@ -150,7 +150,7 @@ const CAPE_COSMETICS: Array = [
 	{
 		"id": "shadow_phantom",
 		"name": "Shadow Phantom",
-		"cost": 150,
+		"cost": 650,
 		"cape_color": Color(0.26, 0.12, 0.42, 1.0),
 		"crest_color": Color(0.78, 0.36, 1.0, 1.0),
 		"tunic_color": Color(0.14, 0.12, 0.22, 1.0),
@@ -159,7 +159,7 @@ const CAPE_COSMETICS: Array = [
 	{
 		"id": "solar_paladin",
 		"name": "Solar Paladin",
-		"cost": 220,
+		"cost": 950,
 		"cape_color": Color(0.92, 0.72, 0.20, 1.0),
 		"crest_color": Color(1.0, 0.88, 0.35, 1.0),
 		"tunic_color": Color(0.84, 0.84, 0.90, 1.0),
@@ -180,7 +180,7 @@ const AURA_COSMETICS: Array = [
 	{
 		"id": "frost_aura",
 		"name": "Frostfire Aura",
-		"cost": 120,
+		"cost": 450,
 		"light_color": Color(0.42, 0.92, 1.0, 1.0),
 		"light_energy": 1.75,
 		"visor_color": Color(0.55, 0.96, 1.0, 1.0),
@@ -189,7 +189,7 @@ const AURA_COSMETICS: Array = [
 	{
 		"id": "ember_aura",
 		"name": "Inferno Aura",
-		"cost": 160,
+		"cost": 680,
 		"light_color": Color(1.0, 0.45, 0.16, 1.0),
 		"light_energy": 1.85,
 		"visor_color": Color(1.0, 0.58, 0.18, 1.0),
@@ -198,7 +198,7 @@ const AURA_COSMETICS: Array = [
 	{
 		"id": "astral_aura",
 		"name": "Astral Sovereign",
-		"cost": 250,
+		"cost": 1100,
 		"light_color": Color(0.86, 0.52, 1.0, 1.0),
 		"light_energy": 2.0,
 		"visor_color": Color(1.0, 0.86, 0.32, 1.0),
@@ -209,6 +209,8 @@ const AURA_COSMETICS: Array = [
 var players: Dictionary = {}
 var current_level_index: int = 1
 var current_zone_name: String = ""
+var current_room_half_size: Vector2 = Vector2(13.0, 13.0)
+var current_room_height: float = 5.6
 var current_difficulty_tier: int = 1
 var highest_unlocked_difficulty: int = 1
 var runs_completed: int = 0
