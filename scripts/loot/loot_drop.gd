@@ -178,7 +178,17 @@ func _process(delta: float) -> void:
 
 	if not _landed:
 		_velocity.y -= 16.0 * delta
-		global_position += _velocity * delta
+		var next_pos: Vector3 = global_position + _velocity * delta
+		for w in GameState.current_wall_rects:
+			var wp: Vector3 = w["pos"]
+			var ws: Vector3 = w["size"]
+			if absf(next_pos.x - wp.x) < (ws.x * 0.5 + 0.45) and absf(next_pos.z - wp.z) < (ws.z * 0.5 + 0.45):
+				next_pos.x = global_position.x
+				next_pos.z = global_position.z
+				_velocity.x = 0.0
+				_velocity.z = 0.0
+				break
+		global_position = next_pos
 		var clamp_x: float = maxf(4.0, GameState.current_room_half_size.x - 1.35)
 		var clamp_z: float = maxf(4.0, GameState.current_room_half_size.y - 1.35)
 		global_position.x = clampf(global_position.x, -clamp_x, clamp_x)

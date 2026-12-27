@@ -212,13 +212,26 @@ func _hatch_spider() -> void:
 	_total_spawned += 1
 	var is_extra_respawn: bool = _total_spawned > max_rewarded_spawns
 
-	# Pick a safe spawn offset around the nest, clamped inside the current room
-	var ang: float = randf() * TAU
-	var spawn_pos: Vector3 = global_position + Vector3(cos(ang) * spawn_radius, 0.2, sin(ang) * spawn_radius)
+	# Pick a safe spawn offset around the nest, clear of outer & interior walls
 	var clamp_x: float = maxf(2.0, GameState.current_room_half_size.x - 1.8)
 	var clamp_z: float = maxf(2.0, GameState.current_room_half_size.y - 2.0)
-	spawn_pos.x = clampf(spawn_pos.x, -clamp_x, clamp_x)
-	spawn_pos.z = clampf(spawn_pos.z, -clamp_z, clamp_z)
+	var spawn_pos: Vector3 = Vector3(global_position.x, 0.2, global_position.z)
+	var base_ang: float = randf() * TAU
+	for attempt in range(8):
+		var ang: float = base_ang + (TAU / 8.0) * float(attempt)
+		var cand: Vector3 = global_position + Vector3(cos(ang) * spawn_radius, 0.2, sin(ang) * spawn_radius)
+		cand.x = clampf(cand.x, -clamp_x, clamp_x)
+		cand.z = clampf(cand.z, -clamp_z, clamp_z)
+		var blocked: bool = false
+		for w in GameState.current_wall_rects:
+			var wp: Vector3 = w["pos"]
+			var ws: Vector3 = w["size"]
+			if absf(cand.x - wp.x) < (ws.x * 0.5 + 0.65) and absf(cand.z - wp.z) < (ws.z * 0.5 + 0.65):
+				blocked = true
+				break
+		if not blocked:
+			spawn_pos = cand
+			break
 
 	parent_node.add_child(spider)
 	spider.global_position = spawn_pos

@@ -822,7 +822,10 @@ func _on_zone_changed(zone_index: int, total_zones: int, zone_name: String, enem
 	var diff_name: String = str(diff_info["name"]).to_upper()
 	zone_label.text = "ROOM %d / %d — %s  [%s]" % [zone_index, total_zones, zone_name.to_upper(), diff_name]
 	zone_label.add_theme_color_override("font_color", (diff_info["color"] as Color).lerp(Color.WHITE, 0.35))
-	objective_label.text = "Enemies Remaining: %d" % enemies_remaining
+	if GameState.sealed_rooms_remaining > 0:
+		objective_label.text = "Sealed Rooms: %d (Open doors with E)" % GameState.sealed_rooms_remaining
+	else:
+		objective_label.text = "Enemies Remaining: %d" % enemies_remaining
 	objective_label.add_theme_color_override("font_color", Color(0.95, 0.85, 0.65, 1.0))
 	_last_boss_phase = 1
 	var banner_col: Color = Color(1.0, 0.45, 0.25, 1.0) if zone_index == total_zones else Color(0.65, 0.92, 1.0, 1.0)
@@ -830,7 +833,15 @@ func _on_zone_changed(zone_index: int, total_zones: int, zone_name: String, enem
 
 
 func _on_enemies_remaining_changed(remaining: int, total: int) -> void:
-	if remaining > 0:
+	var sealed: int = GameState.sealed_rooms_remaining
+	if sealed > 0:
+		if remaining > 0:
+			objective_label.text = "Active Threats: %d  |  Sealed Rooms: %d (Press E on doors)" % [remaining, sealed]
+			objective_label.add_theme_color_override("font_color", Color(0.95, 0.85, 0.65, 1.0))
+		else:
+			objective_label.text = "Hall Clear! Open %d Sealed Room Door%s (E)" % [sealed, "s" if sealed != 1 else ""]
+			objective_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.42, 1.0))
+	elif remaining > 0:
 		objective_label.text = "Enemies Remaining: %d / %d" % [remaining, total]
 		objective_label.add_theme_color_override("font_color", Color(0.95, 0.85, 0.65, 1.0))
 

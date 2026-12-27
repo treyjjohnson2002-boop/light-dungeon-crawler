@@ -38,6 +38,10 @@ var _active_pillars: Array = []
 var _active_hazards: Array = []
 var _active_enemies: Array = []
 var _active_nests: Array = []
+var _active_layout: Dictionary = {}
+var _active_structure_nodes: Array = []
+var _active_wall_rects: Array = []
+var _sealed_rooms: Dictionary = {}
 var _active_chest: RewardChest = null
 var _active_merchant: DungeonMerchant = null
 var _total_zone_enemies: int = 0
@@ -405,18 +409,21 @@ func _start_zone(zone_idx: int, instant_terrain: bool = false) -> void:
 	_clear_projectiles()
 	_clear_hazards()
 	_clear_loot()
+	_clear_structure()
 	_active_enemies.clear()
 	_active_nests.clear()
-	_total_zone_enemies = (zone["enemies"] as Array).size()
+	_sealed_rooms.clear()
 
-	# Compute randomized room size variation (non-boss rooms subtly shift dimensions each run)
-	var base_size: Vector2 = zone.get("base_size", Vector2(24.0, 24.0))
-	var jitter: float = float(zone.get("size_jitter", 0.0))
-	var room_w: float = base_size.x + (randf_range(-jitter, jitter) if jitter > 0.0 else 0.0)
-	var room_d: float = base_size.y + (randf_range(-jitter, jitter) if jitter > 0.0 else 0.0)
-	_current_room_size = Vector2(clampf(room_w, 18.0, 34.0), clampf(room_d, 19.0, 32.0))
-	_current_wall_height = float(zone.get("wall_height", 5.8))
+	# Generate a randomized theme-authentic room shape (branching caves, gated ruins, multi-room fortresses)
+	_active_layout = DungeonLayoutBuilder.generate_layout(zone, zone_idx)
+	_current_room_size = _active_layout["room_size"]
+	_current_wall_height = float(_active_layout["wall_height"])
 	_current_theme_id = str(zone.get("theme", "fortress"))
+	_sealed_rooms = (_active_layout.get("sub_rooms", {}) as Dictionary).duplicate(true)
+	GameState.sealed_rooms_remaining = _sealed_rooms.size()
+
+	var hall_enemies: Array = _active_layout.get("hall_enemies", [])
+	_total_zone_enemies = hall_enemies.size() + _count_sealed_enemies()
 
 	GameState.current_room_half_size = _current_room_size * 0.5
 	GameState.current_room_height = _current_wall_height
@@ -424,9 +431,13 @@ func _start_zone(zone_idx: int, instant_terrain: bool = false) -> void:
 	_resize_arena_geometry(_current_room_size, _current_wall_height, _current_theme_id)
 	_apply_zone_palette(zone)
 	_reposition_players_to_entrance()
+	_build_layout_structure(_active_layout, zone)
 
-	var clamped_pillars: Array = _clamp_pillar_specs(zone["pillars"])
+	var raw_pillars: Array = _active_layout.get("pillars", [])
+	var clamped_pillars: Array = _clamp_pillar_specs(raw_pillars)
 	var avoid_pts: Array = _gather_avoid_points(zone, clamped_pillars)
+	for pt in _active_layout.get("avoid_points", []):
+		avoid_pts.append(pt)
 	if _atmosphere:
 		_atmosphere.rebuild_for_room(
 			_current_room_size,
@@ -438,11 +449,14 @@ func _start_zone(zone_idx: int, instant_terrain: bool = false) -> void:
 			zone["pillar_glow"],
 			avoid_pts,
 			bool(zone["is_boss"]),
-			zone_idx == 0
+			zone_idx == 0,
+			not _active_wall_rects.is_empty()
 		)
 
 	if _zone_door:
-		var seal_text: String = "SEALED — Defeat The Pillar Warden" if bool(zone["is_boss"]) else "SEALED — Defeat all enemies"
+		var seal_text: String = "SEALED — Defeat The Pillar Warden" if bool(zone["is_boss"]) else (
+			"SEALED — Clear all rooms & doors" if not _sealed_rooms.is_empty() else "SEALED — Defeat all enemies"
+		)
 		_zone_door.set_theme(_current_theme_id, zone["wall_color"])
 		_zone_door.lock_door(seal_text)
 
@@ -456,16 +470,18 @@ func _start_zone(zone_idx: int, instant_terrain: bool = false) -> void:
 		instant_terrain
 	)
 
+	var layout_tag: String = str(_active_layout.get("layout_name", ""))
+	var door_tip: String = " Open side doors (E) to clear sealed rooms!" if not _sealed_rooms.is_empty() else " Explore branches and defeat all enemies!"
 	if instant_terrain:
 		_spawn_zone_encounters(zone)
-		GameState.log_event("Entered Room 1/8 [%s]: %s — Defeat all enemies to unlock the North Gate!" % [str(diff_info["name"]), zone_label])
+		GameState.log_event("Entered Room 1/8 [%s]: %s — %s.%s" % [str(diff_info["name"]), zone_label, layout_tag, door_tip])
 	else:
 		_pending_zone_data = zone
 		_pending_spawn_timer = 0.65
 		if bool(zone["is_boss"]):
 			GameState.log_event("FINAL ROOM (8/8): %s — Pillars rise from the keep floor!" % zone_label)
 		else:
-			GameState.log_event("Entered Room %d/8: %s — The chamber shifts!" % [zone_idx + 1, zone_label])
+			GameState.log_event("Entered Room %d/8: %s — %s.%s" % [zone_idx + 1, zone_label, layout_tag, door_tip])
 
 
 func _resize_arena_geometry(room_size: Vector2, wall_height: float, theme_id: String) -> void:
@@ -610,18 +626,144 @@ func _shift_pillars(layout: Array, stone_color: Color, glow_color: Color, instan
 		_active_pillars.append(pillar)
 
 
+func _build_layout_structure(layout: Dictionary, zone: Dictionary) -> void:
+	var parent_node: Node = _terrain_container if _terrain_container else _arena
+	if parent_node == null:
+		return
+
+	_active_wall_rects.clear()
+	var theme_id: String = str(zone.get("theme", "fortress"))
+	var wall_col: Color = zone.get("wall_color", Color(0.32, 0.28, 0.34, 1.0))
+	var accent_col: Color = zone.get("pillar_glow", Color(0.55, 0.88, 1.0, 1.0))
+
+	var rock_crystal_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+		accent_col.lightened(0.15), 0.15, 0.28, accent_col, 1.8
+	)
+
+	# 1. Build solid interior partition walls and sculpted cave rock formations (using cutout wall material!)
+	for w_spec in layout.get("wall_rects", []):
+		var w_pos: Vector3 = w_spec["pos"]
+		var w_size: Vector3 = w_spec["size"]
+		var w_style: String = str(w_spec.get("style", "wall"))
+
+		var body: StaticBody3D = StaticBody3D.new()
+		body.collision_layer = 1
+		body.collision_mask = 0
+		body.position = w_pos
+		parent_node.add_child(body)
+		_active_structure_nodes.append(body)
+
+		var box: BoxMesh = BoxMesh.new()
+		box.size = w_size
+		var mi: MeshInstance3D = MeshInstance3D.new()
+		mi.mesh = box
+		if _wall_mat:
+			mi.set_surface_override_material(0, _wall_mat)
+		body.add_child(mi)
+
+		if bool(w_spec.get("has_collision", true)):
+			var col: CollisionShape3D = CollisionShape3D.new()
+			var shape: BoxShape3D = BoxShape3D.new()
+			shape.size = w_size
+			col.shape = shape
+			body.add_child(col)
+			if w_style != "header":
+				_active_wall_rects.append({"pos": w_pos, "size": w_size})
+
+		# Sculpted craggy rock outcrops & mineral crystals along cave tunnel edges
+		if w_style == "cave_rock":
+			var inner_sign: float = 1.0 if w_pos.x < 0.0 else -1.0
+			var edge_x: float = inner_sign * (w_size.x * 0.5)
+			var outcrop_count: int = maxi(1, int(round(w_size.z / 3.4)))
+			for oi in range(outcrop_count):
+				var t: float = (float(oi) + 0.5) / float(outcrop_count)
+				var oz: float = lerpf(-w_size.z * 0.38, w_size.z * 0.38, t)
+				var rock_h: float = randf_range(1.4, minf(3.2, w_size.y * 0.65))
+				var rock_mesh: ArrayMesh = LowPolyMeshes.beveled_block(
+					"cave_outcrop",
+					Vector3(0.85, 2.2, 1.55),
+					0.16,
+					Vector2(0.72, 0.78),
+					Vector2(1.08, 1.08)
+				)
+				var rock_mi: MeshInstance3D = MeshInstance3D.new()
+				rock_mi.mesh = rock_mesh
+				if _wall_mat:
+					rock_mi.set_surface_override_material(0, _wall_mat)
+				rock_mi.scale.y = rock_h / 2.2
+				rock_mi.position = Vector3(edge_x + inner_sign * 0.14, -w_size.y * 0.5 + rock_h * 0.5, oz)
+				rock_mi.rotation.y = randf_range(-0.22, 0.22)
+				body.add_child(rock_mi)
+
+			# Occasional glowing cave mineral crystal embedded in the rock face
+			if randf() < 0.65:
+				LowPolyMeshes.add_detail(
+					body, "CaveCrystal",
+					LowPolyMeshes.crystal("cave_wall_crys", 0.22, 0.78, 5),
+					rock_crystal_mat,
+					Vector3(edge_x + inner_sign * 0.22, -w_size.y * 0.5 + 1.35, randf_range(-w_size.z * 0.25, w_size.z * 0.25)),
+					Vector3(randf_range(-16.0, 16.0), 0.0, -inner_sign * 32.0)
+				)
+		elif w_style == "wall":
+			# Subtle stone plinth skirting at the base of fortress/ruins partition walls
+			var plinth_box: BoxMesh = BoxMesh.new()
+			plinth_box.size = Vector3(w_size.x + 0.16, 0.26, w_size.z + 0.16)
+			var plinth_mi: MeshInstance3D = MeshInstance3D.new()
+			plinth_mi.mesh = plinth_box
+			if _wall_mat:
+				plinth_mi.set_surface_override_material(0, _wall_mat)
+			plinth_mi.position = Vector3(0.0, -w_size.y * 0.5 + 0.13, 0.0)
+			body.add_child(plinth_mi)
+
+	# 2. Place interactive ChamberDoors sealing fortress/ruins sub-rooms
+	for d_spec in layout.get("doors", []):
+		var door: ChamberDoor = ChamberDoor.new()
+		parent_node.add_child(door)
+		door.position = d_spec["pos"]
+		door.rotation.y = float(d_spec["rot_y"])
+		door.setup(
+			str(d_spec["room_id"]),
+			str(d_spec["title"]),
+			theme_id,
+			wall_col,
+			accent_col,
+			float(d_spec.get("width", 3.2)),
+			float(d_spec.get("height", 3.0)),
+			float(d_spec.get("swing_sign", 1.0))
+		)
+		door.door_opened.connect(_on_chamber_door_opened)
+		_active_structure_nodes.append(door)
+
+	# 3. Add atmospheric torch/crystal lights inside cave branches and fortress sub-rooms
+	for l_spec in layout.get("extra_lights", []):
+		var light: OmniLight3D = OmniLight3D.new()
+		light.position = l_spec["pos"]
+		light.light_color = l_spec["color"]
+		light.light_energy = float(l_spec.get("energy", 2.3))
+		light.omni_range = 9.5
+		parent_node.add_child(light)
+		_active_structure_nodes.append(light)
+
+	GameState.current_wall_rects = _active_wall_rects
+
+
+func _count_sealed_enemies() -> int:
+	var total: int = 0
+	for rid in _sealed_rooms.keys():
+		var r_data: Dictionary = _sealed_rooms[rid]
+		total += (r_data.get("enemies", []) as Array).size()
+	return total
+
+
 func _spawn_zone_encounters(zone: Dictionary) -> void:
 	if _enemy_container == null:
 		return
 
 	var diff: Dictionary = GameState.get_difficulty_info()
-	var loop_hp: float = 1.0 + float(_floor_loop - 1) * 0.25
-	var loop_dmg: float = 1.0 + float(_floor_loop - 1) * 0.18
-	var hp_mult: float = float(diff["hp_mult"]) * loop_hp
-	var dmg_mult: float = float(diff["damage_mult"]) * loop_dmg
 	var spd_mult: float = float(diff["speed_mult"])
 
-	for h_spec in zone["hazards"]:
+	var hazards_list: Array = _active_layout.get("hazards", zone.get("hazards", []))
+	for h_spec in hazards_list:
 		var orb = HAZARD_ORB_SCENE.instantiate()
 		_enemy_container.add_child(orb)
 		var start_p: Vector3 = _clamp_pos_inside_room(h_spec["pos"], 2.4, 2.8)
@@ -633,14 +775,31 @@ func _spawn_zone_encounters(zone: Dictionary) -> void:
 			orb.patrol_speed = float(h_spec["speed"]) * spd_mult
 		_active_hazards.append(orb)
 
-	for e_spec in zone["enemies"]:
+	# Only spawn the open hall / cave encounters initially; enemies inside sealed rooms
+	# wait until their ChamberDoor is opened!
+	var initial_enemies: Array = _active_layout.get("hall_enemies", zone.get("enemies", []))
+	_spawn_enemy_specs(initial_enemies)
+	_report_remaining_threats()
+
+
+func _spawn_enemy_specs(specs: Array) -> void:
+	if _enemy_container == null:
+		return
+	var diff: Dictionary = GameState.get_difficulty_info()
+	var loop_hp: float = 1.0 + float(_floor_loop - 1) * 0.25
+	var loop_dmg: float = 1.0 + float(_floor_loop - 1) * 0.18
+	var hp_mult: float = float(diff["hp_mult"]) * loop_hp
+	var dmg_mult: float = float(diff["damage_mult"]) * loop_dmg
+	var spd_mult: float = float(diff["speed_mult"])
+
+	for e_spec in specs:
 		var e_type: String = str(e_spec["type"])
 		var scene: PackedScene = _scene_for_enemy_type(e_type)
 		if scene == null:
 			continue
 		var enemy = scene.instantiate()
 		_enemy_container.add_child(enemy)
-		enemy.global_position = _clamp_pos_inside_room(e_spec["pos"], 2.2, 2.5)
+		enemy.global_position = _clamp_pos_inside_room(e_spec["pos"], 1.8, 2.0)
 		if enemy is SpiderNest:
 			enemy.global_position.y = 0.0
 			if not is_equal_approx(hp_mult, 1.0) or not is_equal_approx(dmg_mult, 1.0) or not is_equal_approx(spd_mult, 1.0):
@@ -656,7 +815,22 @@ func _spawn_zone_encounters(zone: Dictionary) -> void:
 		if enemy is BossWarden:
 			enemy.phase_changed.connect(_on_boss_phase_changed)
 
+
+func _on_chamber_door_opened(room_id: String, _door: ChamberDoor) -> void:
+	if not _sealed_rooms.has(room_id):
+		return
+	var room_data: Dictionary = _sealed_rooms[room_id]
+	_sealed_rooms.erase(room_id)
+	GameState.sealed_rooms_remaining = _sealed_rooms.size()
+
+	var room_title: String = str(room_data.get("title", "Side Chamber"))
+	var room_enemies: Array = room_data.get("enemies", [])
+	_spawn_enemy_specs(room_enemies)
 	_report_remaining_threats()
+
+	GameState.log_event("Opened %s! %d enemy threat(s) awakened inside!" % [room_title, room_enemies.size()])
+	if _get_remaining_threats() <= 0 and _sealed_rooms.is_empty():
+		_on_room_cleared()
 
 
 func _scene_for_enemy_type(enemy_type: String) -> PackedScene:
@@ -682,9 +856,11 @@ func _get_remaining_threats() -> int:
 
 
 func _report_remaining_threats() -> void:
-	var rem: int = _get_remaining_threats()
-	_total_zone_enemies = maxi(_total_zone_enemies, rem)
-	GameState.report_enemies_remaining(rem, _total_zone_enemies)
+	var active_rem: int = _get_remaining_threats()
+	var total_rem: int = active_rem + _count_sealed_enemies()
+	_total_zone_enemies = maxi(_total_zone_enemies, total_rem)
+	GameState.sealed_rooms_remaining = _sealed_rooms.size()
+	GameState.report_enemies_remaining(active_rem, _total_zone_enemies)
 
 
 func _on_nest_spider_spawned(spider: SpiderEnemy) -> void:
@@ -699,19 +875,23 @@ func _on_nest_spider_spawned(spider: SpiderEnemy) -> void:
 func _on_nest_destroyed(nest: SpiderNest) -> void:
 	_spawn_nest_loot(nest)
 	_active_nests.erase(nest)
-	_report_remaining_threats()
-	if _get_remaining_threats() <= 0:
-		_on_room_cleared()
+	_check_post_defeat()
 
 
 func _on_enemy_died(enemy: EnemyBase) -> void:
 	if enemy != null and enemy.drops_loot:
 		_spawn_enemy_loot(enemy)
 	_active_enemies.erase(enemy)
-	_report_remaining_threats()
+	_check_post_defeat()
 
+
+func _check_post_defeat() -> void:
+	_report_remaining_threats()
 	if _get_remaining_threats() <= 0:
-		_on_room_cleared()
+		if _sealed_rooms.is_empty():
+			_on_room_cleared()
+		else:
+			GameState.log_event("Area clear! Open the remaining %d sealed room door(s) with E!" % _sealed_rooms.size())
 
 
 func _spawn_enemy_loot(enemy: EnemyBase) -> void:
@@ -824,6 +1004,20 @@ func _spawn_boss_reward_chest() -> void:
 	_active_chest.setup(_floor_loop, parent_node)
 
 
+func _is_point_clear_of_obstacles(pt: Vector3, margin: float = 1.65) -> bool:
+	for p in _active_pillars:
+		if is_instance_valid(p) and p is Node3D:
+			var p_pos: Vector3 = (p as Node3D).global_position
+			if Vector2(pt.x - p_pos.x, pt.z - p_pos.z).length() < 2.6:
+				return false
+	for w in _active_wall_rects:
+		var wp: Vector3 = w["pos"]
+		var ws: Vector3 = w["size"]
+		if absf(pt.x - wp.x) < (ws.x * 0.5 + margin) and absf(pt.z - wp.z) < (ws.z * 0.5 + margin):
+			return false
+	return true
+
+
 func _spawn_wandering_merchant() -> void:
 	if _active_merchant and is_instance_valid(_active_merchant):
 		return
@@ -834,21 +1028,15 @@ func _spawn_wandering_merchant() -> void:
 	var half_w: float = _current_room_size.x * 0.5
 	var half_d: float = _current_room_size.y * 0.5
 	var candidates: Array = [
-		Vector3(-minf(4.8, half_w - 2.6), 0.0, -half_d + 3.4),
-		Vector3(minf(4.8, half_w - 2.6), 0.0, -half_d + 3.4),
-		Vector3(-minf(4.2, half_w - 2.6), 0.0, -half_d + 5.6),
-		Vector3(minf(4.2, half_w - 2.6), 0.0, -half_d + 5.6),
+		Vector3(-2.8, 0.0, -half_d + 3.4),
+		Vector3(2.8, 0.0, -half_d + 3.4),
+		Vector3(-minf(4.4, half_w - 2.6), 0.0, -half_d + 3.6),
+		Vector3(minf(4.4, half_w - 2.6), 0.0, -half_d + 3.6),
+		Vector3(0.0, 0.0, -half_d + 4.8),
 	]
-	var chosen: Vector3 = candidates[0]
+	var chosen: Vector3 = Vector3(0.0, 0.0, -half_d + 4.5)
 	for cand in candidates:
-		var clear: bool = true
-		for p in _active_pillars:
-			if is_instance_valid(p) and p is Node3D:
-				var p_pos: Vector3 = (p as Node3D).global_position
-				if Vector2(cand.x - p_pos.x, cand.z - p_pos.z).length() < 2.8:
-					clear = false
-					break
-		if clear:
+		if _is_point_clear_of_obstacles(cand, 1.55):
 			chosen = cand
 			break
 
@@ -930,6 +1118,15 @@ func _on_next_difficulty_chosen(_tier: int, keep_gear: bool) -> void:
 	_last_newly_unlocked_tier = 0
 	GameState.heal_all_players(999)
 	_start_zone(0, false)
+
+
+func _clear_structure() -> void:
+	for node in _active_structure_nodes:
+		if is_instance_valid(node):
+			node.queue_free()
+	_active_structure_nodes.clear()
+	_active_wall_rects.clear()
+	GameState.current_wall_rects = []
 
 
 func _clear_hazards() -> void:

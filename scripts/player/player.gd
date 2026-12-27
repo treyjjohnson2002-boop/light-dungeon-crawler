@@ -129,7 +129,7 @@ func _ready() -> void:
 	GameState.report_player_xp(peer_id, progression.current_xp, progression.xp_to_next, progression.level)
 	GameState.report_player_inventory(peer_id, inventory.get_snapshot())
 	_apply_cosmetics()
-	_sync_equipment_stats()
+	_sync_equipment_stats(true)
 	_sync_active_spell_visuals()
 	_sync_camera_visibility(GameState.first_person_camera)
 
@@ -741,20 +741,19 @@ func _on_element_changed(_element_id: String, _spell_info: Dictionary) -> void:
 	_sync_active_spell_visuals()
 
 
-func _sync_equipment_stats() -> void:
+func _sync_equipment_stats(fill_initial_hp: bool = false) -> void:
 	if health == null or inventory == null:
 		return
 	var bonuses: Dictionary = inventory.get_stat_bonuses()
 	health.damage_reduction = int(bonuses["defense_bonus"])
 
 	var new_max_hp: int = _base_max_health + int(bonuses["max_hp_bonus"])
-	if new_max_hp != health.max_health:
-		var delta_hp: int = new_max_hp - health.max_health
+	if new_max_hp != health.max_health or fill_initial_hp:
 		health.max_health = new_max_hp
-		if delta_hp > 0:
-			health.current_health = mini(health.max_health, health.current_health + delta_hp)
+		if fill_initial_hp:
+			health.current_health = health.max_health
 		else:
-			health.current_health = mini(health.max_health, health.current_health)
+			health.current_health = mini(health.current_health, health.max_health)
 		GameState.report_player_health(peer_id, health.current_health, health.max_health)
 
 	if armor_visual:

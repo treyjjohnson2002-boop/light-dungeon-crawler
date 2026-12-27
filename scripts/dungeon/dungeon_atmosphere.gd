@@ -29,7 +29,8 @@ func rebuild_for_room(
 	accent_color: Color,
 	avoid_points: Array,
 	is_boss: bool = false,
-	is_entrance_room: bool = false
+	is_entrance_room: bool = false,
+	skip_random_terrain: bool = false
 ) -> void:
 	if _dynamic_root and is_instance_valid(_dynamic_root):
 		_dynamic_root.queue_free()
@@ -51,7 +52,7 @@ func rebuild_for_room(
 	_build_south_entrance_arch(half_d, theme_id, wall_color, is_entrance_room)
 	_build_wall_depth_relief(half_w, half_d, wall_height, theme_id, wall_color, accent_color)
 	_build_floor_relief_and_runes(half_w, half_d, theme_id, wall_color, accent_color, is_boss)
-	if not is_boss:
+	if not is_boss and not skip_random_terrain:
 		_build_randomized_terrain_features(half_w, half_d, theme_id, wall_color, accent_color, avoid_points)
 	_build_braziers(half_w, half_d, theme_id, torch_color, torch_energy)
 
