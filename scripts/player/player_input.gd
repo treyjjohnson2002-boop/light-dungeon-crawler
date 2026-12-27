@@ -9,6 +9,7 @@ var melee_pressed: bool = false
 var ranged_pressed: bool = false
 var dash_pressed: bool = false
 var cycle_spell_pressed: bool = false
+var use_potion_pressed: bool = false
 
 
 func poll_local_input(camera: Camera3D, origin: Vector3) -> void:
@@ -17,6 +18,7 @@ func poll_local_input(camera: Camera3D, origin: Vector3) -> void:
 	ranged_pressed = Input.is_action_pressed("attack_ranged")
 	dash_pressed = Input.is_action_just_pressed("dash")
 	cycle_spell_pressed = Input.is_action_just_pressed("cycle_spell")
+	use_potion_pressed = Input.is_action_just_pressed("use_potion")
 
 	var updated_aim: Vector3 = _sample_mouse_aim(camera, origin)
 	if updated_aim.length_squared() > 0.001:

@@ -1,0 +1,122 @@
+class_name RusherEnemy
+extends EnemyBase
+## Agile melee chaser that closes in and performs a telegraphed lunge slash.
+
+enum State { CHASE, WINDUP, LUNGE, RECOVER }
+
+@export var attack_range: float = 2.6
+@export var attack_damage: int = 14
+@export var attack_knockback: float = 10.5
+@export var windup_duration: float = 0.42
+@export var lunge_duration: float = 0.22
+@export var lunge_speed: float = 11.5
+@export var recover_duration: float = 0.58
+
+@onready var attack_hitbox: HitboxComponent = $Visual/AttackHitbox
+@onready var weapon_pivot: Node3D = $Visual/WeaponPivot
+@onready var slash_mesh: MeshInstance3D = $Visual/SlashMesh
+
+var _state: State = State.CHASE
+var _state_timer: float = 0.0
+var _lunge_dir: Vector3 = Vector3.FORWARD
+var _slash_mat: StandardMaterial3D
+
+
+func _on_enemy_ready() -> void:
+	attack_hitbox.damage = attack_damage
+	attack_hitbox.knockback_force = attack_knockback
+	attack_hitbox.team = "enemy"
+	attack_hitbox.owner_id = 0
+	slash_mesh.visible = false
+	_slash_mat = _duplicate_mesh_material(slash_mesh)
+
+
+func _on_difficulty_scaled(damage_mult: float) -> void:
+	attack_damage = maxi(1, int(round(attack_damage * damage_mult)))
+	if attack_hitbox:
+		attack_hitbox.damage = attack_damage
+
+
+func _tick_ai(delta: float, target: Node3D) -> void:
+	var spd_mult: float = get_speed_multiplier()
+
+	if target == null:
+		velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 20.0 * delta)
+		weapon_pivot.rotation = weapon_pivot.rotation.lerp(Vector3.ZERO, 8.0 * delta)
+		return
+
+	var to_target: Vector3 = target.global_position - global_position
+	to_target.y = 0.0
+	var dist: float = to_target.length()
+	var dir: Vector3 = to_target.normalized() if dist > 0.001 else _facing_dir
+
+	match _state:
+		State.CHASE:
+			_face_direction(dir, delta)
+			weapon_pivot.rotation = weapon_pivot.rotation.lerp(Vector3.ZERO, 10.0 * delta)
+			if dist <= attack_range:
+				_start_windup(dir)
+			else:
+				velocity.x = dir.x * move_speed * spd_mult
+				velocity.z = dir.z * move_speed * spd_mult
+
+		State.WINDUP:
+			velocity.x = move_toward(velocity.x, 0.0, 28.0 * delta)
+			velocity.z = move_toward(velocity.z, 0.0, 28.0 * delta)
+			_face_direction(dir, delta * 0.7)
+			_lunge_dir = _facing_dir
+			_state_timer -= delta * spd_mult
+			var t: float = 1.0 - clampf(_state_timer / maxf(0.01, windup_duration), 0.0, 1.0)
+			weapon_pivot.rotation = Vector3(lerpf(0.0, 1.05, t), lerpf(0.0, -0.95, t), 0.0)
+			if _body_material and _hit_flash_timer <= 0.0:
+				_body_material.emission_enabled = true
+				_body_material.emission = Color(1.0, 0.22, 0.16)
+				_body_material.emission_energy_multiplier = 0.6 + t * 1.6
+			if _state_timer <= 0.0:
+				_start_lunge()
+
+		State.LUNGE:
+			_state_timer -= delta
+			velocity.x = _lunge_dir.x * lunge_speed * spd_mult
+			velocity.z = _lunge_dir.z * lunge_speed * spd_mult
+			var t: float = 1.0 - clampf(_state_timer / maxf(0.01, lunge_duration), 0.0, 1.0)
+			weapon_pivot.rotation = Vector3(lerpf(1.05, -0.45, t), lerpf(-0.95, 1.3, t), 0.0)
+			if _state_timer <= 0.0:
+				_start_recover()
+
+		State.RECOVER:
+			velocity.x = move_toward(velocity.x, 0.0, 22.0 * delta)
+			velocity.z = move_toward(velocity.z, 0.0, 22.0 * delta)
+			weapon_pivot.rotation = weapon_pivot.rotation.lerp(Vector3.ZERO, 8.0 * delta)
+			_state_timer -= delta * spd_mult
+			if _state_timer <= 0.0:
+				_state = State.CHASE
+
+
+func _start_windup(dir: Vector3) -> void:
+	_state = State.WINDUP
+	_state_timer = windup_duration
+	_lunge_dir = dir
+
+
+func _start_lunge() -> void:
+	_state = State.LUNGE
+	_state_timer = lunge_duration
+	slash_mesh.visible = true
+	attack_hitbox.activate()
+	_refresh_status_visual()
+
+
+func _start_recover() -> void:
+	_state = State.RECOVER
+	_state_timer = recover_duration
+	slash_mesh.visible = false
+	attack_hitbox.deactivate()
+
+
+func _deactivate_attack_nodes() -> void:
+	if attack_hitbox:
+		attack_hitbox.deactivate()
+	if slash_mesh:
+		slash_mesh.visible = false

@@ -1,5 +1,5 @@
 extends Node3D
-## Week 1 combat arena controller (handles quick reset and future level-loader hook).
+## Main dungeon run scene controller (handles quick reset and scene boot).
 
 
 func _ready() -> void:

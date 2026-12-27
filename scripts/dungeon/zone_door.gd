@@ -1,0 +1,202 @@
+class_name ZoneDoor
+extends Node3D
+## Walk-through dungeon gate mounted in the north wall.
+## Seals shut during combat and slides into the floor once the room is cleared,
+## revealing a glowing doorway that advances players to the next zone.
+
+signal player_entered_door
+
+@export var door_width: float = 4.4
+@export var door_height: float = 3.2
+
+var _gate_body: StaticBody3D
+var _gate_collision: CollisionShape3D
+var _portal_mesh: MeshInstance3D
+var _portal_mat: StandardMaterial3D
+var _beacon_light: OmniLight3D
+var _status_label: Label3D
+var _trigger_area: Area3D
+
+var _is_unlocked: bool = false
+var _transition_consumed: bool = false
+var _gate_target_y: float = 1.6
+var _pulse_phase: float = 0.0
+
+
+func _ready() -> void:
+	_build_doorway()
+	lock_door("SEALED — Defeat all enemies")
+
+
+func _build_doorway() -> void:
+	var frame_mat: StandardMaterial3D = StandardMaterial3D.new()
+	frame_mat.albedo_color = Color(0.24, 0.22, 0.28, 1.0)
+	frame_mat.roughness = 0.85
+
+	# Left & right stone archway columns + top lintel
+	var col_mesh: BoxMesh = BoxMesh.new()
+	col_mesh.size = Vector3(0.7, door_height + 0.6, 1.35)
+	col_mesh.material = frame_mat
+
+	var left_jamb: MeshInstance3D = MeshInstance3D.new()
+	left_jamb.mesh = col_mesh
+	left_jamb.position = Vector3(-door_width * 0.5 - 0.35, (door_height + 0.6) * 0.5, 0.0)
+	add_child(left_jamb)
+
+	var right_jamb: MeshInstance3D = MeshInstance3D.new()
+	right_jamb.mesh = col_mesh
+	right_jamb.position = Vector3(door_width * 0.5 + 0.35, (door_height + 0.6) * 0.5, 0.0)
+	add_child(right_jamb)
+
+	var lintel_mesh: BoxMesh = BoxMesh.new()
+	lintel_mesh.size = Vector3(door_width + 1.6, 0.65, 1.45)
+	lintel_mesh.material = frame_mat
+
+	var lintel: MeshInstance3D = MeshInstance3D.new()
+	lintel.mesh = lintel_mesh
+	lintel.position = Vector3(0.0, door_height + 0.35, 0.0)
+	add_child(lintel)
+
+	# Sliding solid gate slab (blocks exit while locked)
+	_gate_body = StaticBody3D.new()
+	_gate_body.collision_layer = 1
+	_gate_body.collision_mask = 0
+	_gate_body.position = Vector3(0.0, door_height * 0.5, 0.0)
+	add_child(_gate_body)
+
+	var gate_mesh_res: BoxMesh = BoxMesh.new()
+	gate_mesh_res.size = Vector3(door_width, door_height, 0.75)
+	var gate_mat: StandardMaterial3D = StandardMaterial3D.new()
+	gate_mat.albedo_color = Color(0.2, 0.17, 0.22, 1.0)
+	gate_mat.metallic = 0.45
+	gate_mat.roughness = 0.6
+	gate_mesh_res.material = gate_mat
+
+	var gate_visual: MeshInstance3D = MeshInstance3D.new()
+	gate_visual.mesh = gate_mesh_res
+	_gate_body.add_child(gate_visual)
+
+	var gate_shape: BoxShape3D = BoxShape3D.new()
+	gate_shape.size = Vector3(door_width, door_height, 0.9)
+	_gate_collision = CollisionShape3D.new()
+	_gate_collision.shape = gate_shape
+	_gate_body.add_child(_gate_collision)
+
+	# Glowing portal energy curtain visible when unlocked
+	var portal_box: BoxMesh = BoxMesh.new()
+	portal_box.size = Vector3(door_width - 0.15, door_height - 0.1, 0.18)
+	_portal_mat = StandardMaterial3D.new()
+	_portal_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_portal_mat.albedo_color = Color(0.25, 0.85, 1.0, 0.42)
+	_portal_mat.emission_enabled = true
+	_portal_mat.emission = Color(0.25, 0.85, 1.0, 1.0)
+	_portal_mat.emission_energy_multiplier = 2.4
+	portal_box.material = _portal_mat
+
+	_portal_mesh = MeshInstance3D.new()
+	_portal_mesh.mesh = portal_box
+	_portal_mesh.position = Vector3(0.0, door_height * 0.5, -0.35)
+	_portal_mesh.visible = false
+	add_child(_portal_mesh)
+
+	# Overhead beacon light
+	_beacon_light = OmniLight3D.new()
+	_beacon_light.position = Vector3(0.0, 2.4, 1.1)
+	_beacon_light.light_color = Color(0.85, 0.22, 0.2, 1.0)
+	_beacon_light.light_energy = 1.6
+	_beacon_light.omni_range = 8.5
+	add_child(_beacon_light)
+
+	# Floating 3D status label above the doorway
+	_status_label = Label3D.new()
+	_status_label.position = Vector3(0.0, door_height + 1.15, 0.4)
+	_status_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_status_label.font_size = 38
+	_status_label.text = "SEALED"
+	add_child(_status_label)
+
+	# Invisible backstop behind portal so fast dashing players never clip off the floor
+	var backstop: StaticBody3D = StaticBody3D.new()
+	backstop.collision_layer = 1
+	backstop.collision_mask = 0
+	backstop.position = Vector3(0.0, door_height * 0.5, -0.95)
+	add_child(backstop)
+	var backstop_shape: BoxShape3D = BoxShape3D.new()
+	backstop_shape.size = Vector3(door_width + 1.0, door_height, 0.5)
+	var backstop_col: CollisionShape3D = CollisionShape3D.new()
+	backstop_col.shape = backstop_shape
+	backstop.add_child(backstop_col)
+
+	# Walk-through trigger Area3D (detects player layer 2)
+	_trigger_area = Area3D.new()
+	_trigger_area.collision_layer = 16
+	_trigger_area.collision_mask = 2
+	_trigger_area.monitoring = false
+	_trigger_area.monitorable = false
+	_trigger_area.position = Vector3(0.0, 1.2, 0.25)
+	add_child(_trigger_area)
+
+	var trig_shape: BoxShape3D = BoxShape3D.new()
+	trig_shape.size = Vector3(door_width - 0.2, 2.4, 1.9)
+	var trig_col: CollisionShape3D = CollisionShape3D.new()
+	trig_col.shape = trig_shape
+	_trigger_area.add_child(trig_col)
+
+	_trigger_area.body_entered.connect(_on_trigger_body_entered)
+
+
+func lock_door(reason_text: String = "SEALED — Defeat all enemies") -> void:
+	_is_unlocked = false
+	_transition_consumed = false
+	_gate_target_y = door_height * 0.5
+	_gate_collision.set_deferred("disabled", false)
+	_trigger_area.set_deferred("monitoring", false)
+	_portal_mesh.visible = false
+	_beacon_light.light_color = Color(0.85, 0.22, 0.2, 1.0)
+	_beacon_light.light_energy = 1.4
+	_status_label.text = reason_text
+	_status_label.modulate = Color(1.0, 0.65, 0.55, 1.0)
+
+
+func unlock_door(next_zone_label: String, is_boss_next: bool = false, is_victory_portal: bool = false) -> void:
+	_is_unlocked = true
+	_transition_consumed = false
+	_gate_target_y = -door_height * 0.5 - 0.2
+	_gate_collision.set_deferred("disabled", true)
+	_trigger_area.set_deferred("monitoring", true)
+	_portal_mesh.visible = true
+
+	var col: Color = Color(0.28, 0.92, 1.0, 1.0)
+	if is_boss_next:
+		col = Color(1.0, 0.38, 0.14, 1.0)
+	elif is_victory_portal:
+		col = Color(1.0, 0.85, 0.28, 1.0)
+
+	_portal_mat.albedo_color = Color(col.r, col.g, col.b, 0.45)
+	_portal_mat.emission = col
+	_beacon_light.light_color = col
+	_beacon_light.light_energy = 3.2
+	_status_label.text = "ENTER: %s" % next_zone_label
+	_status_label.modulate = col.lerp(Color.WHITE, 0.3)
+	GameState.request_camera_shake(0.22, 0.35)
+
+
+func _process(delta: float) -> void:
+	_gate_body.position.y = move_toward(_gate_body.position.y, _gate_target_y, 5.2 * delta)
+	if _is_unlocked:
+		_pulse_phase += delta * 3.2
+		var pulse: float = 0.5 + 0.5 * sin(_pulse_phase)
+		_portal_mat.emission_energy_multiplier = 2.0 + pulse * 1.4
+		_beacon_light.light_energy = 2.6 + pulse * 1.2
+
+
+func _on_trigger_body_entered(body: Node3D) -> void:
+	if not _is_unlocked or _transition_consumed:
+		return
+	if not (body is Player):
+		return
+	var hp = body.get_node_or_null("HealthComponent")
+	if hp is HealthComponent and hp.is_dead:
+		return
+	_transition_consumed = true
+	player_entered_door.emit()

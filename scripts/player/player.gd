@@ -24,6 +24,7 @@ extends CharacterBody3D
 @onready var player_input: PlayerInput = $PlayerInput
 @onready var health: HealthComponent = $HealthComponent
 @onready var progression: ProgressionComponent = $ProgressionComponent
+@onready var inventory: InventoryComponent = $InventoryComponent
 @onready var melee_hitbox: HitboxComponent = $Visual/MeleeHitbox
 @onready var visual: Node3D = $Visual
 @onready var body_mesh: MeshInstance3D = $Visual/BodyMesh
@@ -55,6 +56,11 @@ var _cast_anim_timer: float = 0.0
 var _sword_glow_timer: float = 0.0
 var _cast_arm_rest_pos: Vector3 = Vector3.ZERO
 
+# Equipment & elixir buff state
+var _base_max_health: int = 100
+var _fury_buff_timer: float = 0.0
+var _fury_damage_mult: float = 1.0
+
 var _knockback_velocity: Vector3 = Vector3.ZERO
 var _hit_flash_timer: float = 0.0
 var _base_body_material: StandardMaterial3D
@@ -64,6 +70,7 @@ var _orb_material: StandardMaterial3D
 
 
 func _ready() -> void:
+	_base_max_health = health.max_health
 	melee_hitbox.damage = melee_damage
 	melee_hitbox.owner_id = peer_id
 	melee_hitbox.team = "player"
@@ -83,9 +90,12 @@ func _ready() -> void:
 	progression.leveled_up.connect(_on_leveled_up)
 	progression.element_changed.connect(_on_element_changed)
 
+	inventory.inventory_changed.connect(_on_inventory_changed)
+
 	GameState.register_player(peer_id, self)
 	GameState.report_player_health(peer_id, health.current_health, health.max_health)
 	GameState.report_player_xp(peer_id, progression.current_xp, progression.xp_to_next, progression.level)
+	GameState.report_player_inventory(peer_id, inventory.get_snapshot())
 	_sync_active_spell_visuals()
 
 
@@ -109,6 +119,9 @@ func _physics_process(delta: float) -> void:
 	if player_input.cycle_spell_pressed:
 		var info: Dictionary = progression.cycle_element()
 		GameState.log_event("Active Spell: %s (Lv %d)" % [info["label"], int(info["spell_level"])])
+
+	if player_input.use_potion_pressed:
+		use_quick_potion()
 
 	if player_input.dash_pressed and _dash_cooldown_timer <= 0.0 and _dash_timer <= 0.0:
 		_start_dash()
@@ -134,6 +147,111 @@ func gain_xp(amount: int) -> void:
 	progression.add_xp(amount)
 
 
+func collect_loot(loot_data: Dictionary) -> bool:
+	if health.is_dead or inventory == null:
+		return false
+	var kind: String = str(loot_data.get("kind", "gold"))
+	if kind == "gold":
+		var amount: int = int(loot_data.get("amount", 10))
+		inventory.add_gold(amount)
+		GameState.log_event("Picked up +%d Gold (Total: %dg)" % [amount, inventory.gold])
+		return true
+
+	var item_id: String = str(loot_data.get("item_id", ""))
+	var qty: int = int(loot_data.get("qty", 1))
+	var res: Dictionary = inventory.add_item(item_id, qty, true)
+	if not bool(res.get("added", false)):
+		if bool(res.get("bag_full", false)):
+			GameState.log_event("Inventory full! Press I to use or swap items.")
+		return false
+
+	var def: Dictionary = res.get("def", {})
+	var item_name: String = str(def.get("name", item_id))
+	if bool(res.get("auto_equipped", false)):
+		GameState.log_event("Equipped %s! (%s)" % [item_name, str(def.get("description", ""))])
+	else:
+		GameState.log_event("Looted %s (Press I for Inventory)" % item_name)
+	return true
+
+
+func use_quick_potion() -> bool:
+	if health.is_dead or inventory == null:
+		return false
+	if health.current_health >= health.max_health:
+		GameState.log_event("Health is already full!")
+		return false
+	var def: Dictionary = inventory.consume_by_id("health_potion")
+	if def.is_empty():
+		GameState.log_event("No Health Potions left!")
+		return false
+	_apply_consumable(def)
+	return true
+
+
+func use_or_equip_bag_item(bag_index: int) -> void:
+	if health.is_dead or inventory == null:
+		return
+	if bag_index < 0 or bag_index >= inventory.bag.size():
+		return
+	var entry: Dictionary = inventory.bag[bag_index]
+	var item_type: String = str(entry.get("type", ""))
+	if item_type == "consumable":
+		if str(entry.get("id", "")) == "health_potion" and health.current_health >= health.max_health:
+			GameState.log_event("Health is already full!")
+			return
+		var def: Dictionary = inventory.consume_from_bag(bag_index)
+		if not def.is_empty():
+			_apply_consumable(def)
+	else:
+		var equipped: Dictionary = inventory.equip_from_bag(bag_index)
+		if not equipped.is_empty():
+			GameState.log_event("Equipped %s! (%s)" % [str(equipped["name"]), str(equipped["description"])])
+
+
+func _apply_consumable(def: Dictionary) -> void:
+	var heal_amt: int = int(def.get("heal", 0))
+	if heal_amt > 0:
+		health.heal(heal_amt)
+		_hit_flash_timer = 0.22
+		if _base_body_material:
+			_base_body_material.emission_enabled = true
+			_base_body_material.emission = Color(0.25, 0.95, 0.45)
+			_base_body_material.emission_energy_multiplier = 1.8
+		GameState.log_event("Drank %s (+%d HP)!" % [str(def["name"]), heal_amt])
+
+	var buff_dur: float = float(def.get("buff_duration", 0.0))
+	if buff_dur > 0.0:
+		_fury_damage_mult = float(def.get("buff_mult", 1.45))
+		_fury_buff_timer = maxf(_fury_buff_timer, buff_dur)
+		_hit_flash_timer = 0.3
+		if _base_body_material:
+			_base_body_material.emission_enabled = true
+			_base_body_material.emission = Color(1.0, 0.55, 0.15)
+			_base_body_material.emission_energy_multiplier = 2.2
+		GameState.log_event("Drank %s — Damage boosted for %.0fs!" % [str(def["name"]), _fury_buff_timer])
+
+
+func get_effective_melee_damage() -> int:
+	var bonus: int = int(inventory.get_stat_bonuses()["melee_bonus"]) if inventory else 0
+	var mult: float = _fury_damage_mult if _fury_buff_timer > 0.0 else 1.0
+	return maxi(1, int(round((melee_damage + bonus) * mult)))
+
+
+func get_effective_ranged_damage() -> int:
+	var bonus: int = int(inventory.get_stat_bonuses()["spell_bonus"]) if inventory else 0
+	var mult: float = _fury_damage_mult if _fury_buff_timer > 0.0 else 1.0
+	return maxi(1, int(round((ranged_damage + bonus) * mult)))
+
+
+func get_effective_move_speed() -> float:
+	var bonus: float = float(inventory.get_stat_bonuses()["speed_bonus"]) if inventory else 0.0
+	return move_speed + bonus
+
+
+func get_fury_time_left() -> float:
+	return _fury_buff_timer
+
+
 func apply_upgrade(choice: Dictionary) -> void:
 	var upgrade_id: String = str(choice.get("id", ""))
 	if upgrade_id == "damage":
@@ -141,7 +259,8 @@ func apply_upgrade(choice: Dictionary) -> void:
 		ranged_damage += 4
 		GameState.log_event("Level Up: +8 Sword Damage, +4 Spell Damage!")
 	elif upgrade_id == "health":
-		health.max_health += 25
+		_base_max_health += 25
+		_sync_equipment_stats()
 		health.heal(40)
 		GameState.report_player_health(peer_id, health.current_health, health.max_health)
 		GameState.log_event("Level Up: +25 Max HP & healed 40 HP!")
@@ -175,6 +294,8 @@ func _tick_timers(delta: float) -> void:
 		_melee_cooldown_timer = maxf(0.0, _melee_cooldown_timer - delta)
 	if _ranged_cooldown_timer > 0.0:
 		_ranged_cooldown_timer = maxf(0.0, _ranged_cooldown_timer - delta)
+	if _fury_buff_timer > 0.0:
+		_fury_buff_timer = maxf(0.0, _fury_buff_timer - delta)
 
 	if _melee_timer > 0.0:
 		_update_melee_animation(delta)
@@ -209,10 +330,11 @@ func _handle_movement(delta: float) -> void:
 	var input_vec: Vector2 = player_input.move_vector
 	var move_dir: Vector3 = Vector3(input_vec.x, 0.0, input_vec.y)
 	var speed_mult: float = 0.65 if _melee_timer > 0.0 else 1.0
+	var active_speed: float = get_effective_move_speed()
 	if move_dir.length_squared() > 0.001:
 		move_dir = move_dir.normalized()
-		velocity.x = move_toward(velocity.x, move_dir.x * move_speed * speed_mult, acceleration * delta)
-		velocity.z = move_toward(velocity.z, move_dir.z * move_speed * speed_mult, acceleration * delta)
+		velocity.x = move_toward(velocity.x, move_dir.x * active_speed * speed_mult, acceleration * delta)
+		velocity.z = move_toward(velocity.z, move_dir.z * active_speed * speed_mult, acceleration * delta)
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, friction * delta)
 		velocity.z = move_toward(velocity.z, 0.0, friction * delta)
@@ -244,7 +366,8 @@ func _perform_melee() -> void:
 	_combo_window_timer = combo_reset_window
 	_melee_hitbox_active = false
 
-	var step_damage: int = melee_damage
+	var base_dmg: int = get_effective_melee_damage()
+	var step_damage: int = base_dmg
 	var step_knockback: float = 9.5
 	var slash_color: Color = Color(1.0, 0.9, 0.45, 0.55)
 	var slash_scale: Vector3 = Vector3(1.0, 1.0, 1.0)
@@ -254,7 +377,7 @@ func _perform_melee() -> void:
 		_melee_hitbox_start = 0.06
 		_melee_hitbox_end = 0.23
 		_melee_cooldown_timer = 0.40
-		step_damage = melee_damage
+		step_damage = base_dmg
 		step_knockback = 9.5
 		slash_color = Color(1.0, 0.92, 0.5, 0.55)
 	elif _combo_step == 2:
@@ -262,7 +385,7 @@ func _perform_melee() -> void:
 		_melee_hitbox_start = 0.06
 		_melee_hitbox_end = 0.25
 		_melee_cooldown_timer = 0.42
-		step_damage = int(round(melee_damage * 1.2))
+		step_damage = int(round(base_dmg * 1.2))
 		step_knockback = 11.0
 		slash_color = Color(1.0, 0.72, 0.32, 0.62)
 		slash_scale = Vector3(1.12, 1.0, 1.1)
@@ -272,7 +395,7 @@ func _perform_melee() -> void:
 		_melee_hitbox_start = 0.14
 		_melee_hitbox_end = 0.38
 		_melee_cooldown_timer = 0.62
-		step_damage = int(round(melee_damage * 1.75))
+		step_damage = int(round(base_dmg * 1.75))
 		step_knockback = 16.0
 		slash_color = Color(1.0, 0.48, 0.2, 0.72)
 		slash_scale = Vector3(1.45, 1.3, 1.3)
@@ -353,7 +476,7 @@ func _perform_ranged() -> void:
 
 	var spell: Dictionary = progression.get_active_spell_info()
 	var spell_color: Color = spell["color"]
-	var total_damage: int = ranged_damage + int(spell["bonus_damage"])
+	var total_damage: int = get_effective_ranged_damage() + int(spell["bonus_damage"])
 
 	# Tint & glow the sword blade with the cast element's color
 	_sword_glow_timer = 0.5
@@ -457,3 +580,23 @@ func _on_leveled_up(new_level: int) -> void:
 
 func _on_element_changed(_element_id: String, _spell_info: Dictionary) -> void:
 	_sync_active_spell_visuals()
+
+
+func _sync_equipment_stats() -> void:
+	if health == null or inventory == null:
+		return
+	var bonuses: Dictionary = inventory.get_stat_bonuses()
+	var new_max_hp: int = _base_max_health + int(bonuses["max_hp_bonus"])
+	if new_max_hp != health.max_health:
+		var delta_hp: int = new_max_hp - health.max_health
+		health.max_health = new_max_hp
+		if delta_hp > 0:
+			health.current_health = mini(health.max_health, health.current_health + delta_hp)
+		else:
+			health.current_health = mini(health.max_health, health.current_health)
+		GameState.report_player_health(peer_id, health.current_health, health.max_health)
+
+
+func _on_inventory_changed(snapshot: Dictionary) -> void:
+	_sync_equipment_stats()
+	GameState.report_player_inventory(peer_id, snapshot)

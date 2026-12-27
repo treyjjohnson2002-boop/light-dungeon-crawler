@@ -1,0 +1,268 @@
+class_name InventoryComponent
+extends Node
+## Per-player gold, consumable bag, and Weapon/Relic equipment slots.
+## Keeps item catalog and stat bonuses centralized and co-op friendly.
+
+signal inventory_changed(snapshot: Dictionary)
+
+const MAX_BAG_SLOTS: int = 12
+
+const RARITY_COLORS: Dictionary = {
+	"common": Color(0.86, 0.88, 0.92, 1.0),
+	"rare": Color(0.32, 0.72, 1.0, 1.0),
+	"epic": Color(0.78, 0.42, 1.0, 1.0),
+	"legendary": Color(1.0, 0.78, 0.22, 1.0),
+}
+
+const ITEM_DB: Dictionary = {
+	"health_potion": {
+		"id": "health_potion",
+		"name": "Health Potion",
+		"type": "consumable",
+		"rarity": "common",
+		"color": Color(0.95, 0.22, 0.3, 1.0),
+		"description": "Restore 45 HP",
+		"heal": 45,
+	},
+	"fury_elixir": {
+		"id": "fury_elixir",
+		"name": "Fury Elixir",
+		"type": "consumable",
+		"rarity": "rare",
+		"color": Color(1.0, 0.56, 0.14, 1.0),
+		"description": "+45% Sword & Spell damage for 15s",
+		"buff_mult": 1.45,
+		"buff_duration": 15.0,
+	},
+	"tempered_blade": {
+		"id": "tempered_blade",
+		"name": "Tempered Blade",
+		"type": "weapon",
+		"rarity": "common",
+		"color": Color(0.82, 0.88, 0.95, 1.0),
+		"description": "+6 Sword Damage",
+		"melee_bonus": 6,
+	},
+	"crimson_fang": {
+		"id": "crimson_fang",
+		"name": "Crimson Fang",
+		"type": "weapon",
+		"rarity": "rare",
+		"color": Color(0.95, 0.28, 0.38, 1.0),
+		"description": "+12 Sword Dmg, +4 Spell Dmg",
+		"melee_bonus": 12,
+		"spell_bonus": 4,
+	},
+	"obsidian_reaver": {
+		"id": "obsidian_reaver",
+		"name": "Obsidian Reaver",
+		"type": "weapon",
+		"rarity": "epic",
+		"color": Color(0.82, 0.36, 1.0, 1.0),
+		"description": "+22 Sword Dmg, +8 Spell Dmg",
+		"melee_bonus": 22,
+		"spell_bonus": 8,
+	},
+	"ember_signet": {
+		"id": "ember_signet",
+		"name": "Ember Signet",
+		"type": "relic",
+		"rarity": "rare",
+		"color": Color(1.0, 0.45, 0.18, 1.0),
+		"description": "+10 Spell Damage",
+		"spell_bonus": 10,
+	},
+	"guardian_charm": {
+		"id": "guardian_charm",
+		"name": "Guardian Charm",
+		"type": "relic",
+		"rarity": "rare",
+		"color": Color(0.32, 0.88, 0.65, 1.0),
+		"description": "+35 Max HP",
+		"max_hp_bonus": 35,
+	},
+	"warden_crown": {
+		"id": "warden_crown",
+		"name": "Warden's Crown",
+		"type": "relic",
+		"rarity": "legendary",
+		"color": Color(1.0, 0.82, 0.22, 1.0),
+		"description": "+16 Spell Dmg, +45 Max HP, +1.0 Speed",
+		"spell_bonus": 16,
+		"max_hp_bonus": 45,
+		"speed_bonus": 1.0,
+	},
+}
+
+var gold: int = 0
+var bag: Array = []
+var equipped_weapon: Dictionary = {}
+var equipped_relic: Dictionary = {}
+
+
+func _ready() -> void:
+	# Give the player 1 starting Health Potion
+	add_item("health_potion", 1, false)
+
+
+static func get_item_def(item_id: String) -> Dictionary:
+	return ITEM_DB.get(item_id, {})
+
+
+static func get_rarity_color(rarity: String) -> Color:
+	return RARITY_COLORS.get(rarity, Color.WHITE)
+
+
+func add_gold(amount: int) -> void:
+	if amount <= 0:
+		return
+	gold += amount
+	_emit_snapshot()
+
+
+func add_item(item_id: String, qty: int = 1, allow_auto_equip: bool = true) -> Dictionary:
+	var def: Dictionary = get_item_def(item_id)
+	if def.is_empty() or qty <= 0:
+		return {"added": false, "auto_equipped": false}
+
+	var item_type: String = str(def.get("type", "consumable"))
+
+	# Auto-equip into an empty weapon or relic slot on pickup
+	if allow_auto_equip and item_type == "weapon" and equipped_weapon.is_empty():
+		equipped_weapon = _make_entry(def, 1)
+		_emit_snapshot()
+		return {"added": true, "auto_equipped": true, "def": def}
+	if allow_auto_equip and item_type == "relic" and equipped_relic.is_empty():
+		equipped_relic = _make_entry(def, 1)
+		_emit_snapshot()
+		return {"added": true, "auto_equipped": true, "def": def}
+
+	# Stack consumables by item_id
+	if item_type == "consumable":
+		for entry in bag:
+			if str(entry["id"]) == item_id:
+				entry["qty"] = int(entry["qty"]) + qty
+				_emit_snapshot()
+				return {"added": true, "auto_equipped": false, "def": def}
+
+	if bag.size() >= MAX_BAG_SLOTS:
+		return {"added": false, "auto_equipped": false, "bag_full": true, "def": def}
+
+	bag.append(_make_entry(def, qty))
+	_emit_snapshot()
+	return {"added": true, "auto_equipped": false, "def": def}
+
+
+func equip_from_bag(bag_index: int) -> Dictionary:
+	if bag_index < 0 or bag_index >= bag.size():
+		return {}
+	var entry: Dictionary = bag[bag_index]
+	var item_type: String = str(entry.get("type", ""))
+	if item_type == "weapon":
+		var previous: Dictionary = equipped_weapon
+		equipped_weapon = entry
+		bag.remove_at(bag_index)
+		if not previous.is_empty():
+			bag.insert(bag_index, previous)
+		_emit_snapshot()
+		return equipped_weapon
+	elif item_type == "relic":
+		var previous: Dictionary = equipped_relic
+		equipped_relic = entry
+		bag.remove_at(bag_index)
+		if not previous.is_empty():
+			bag.insert(bag_index, previous)
+		_emit_snapshot()
+		return equipped_relic
+	return {}
+
+
+func consume_from_bag(bag_index: int) -> Dictionary:
+	if bag_index < 0 or bag_index >= bag.size():
+		return {}
+	var entry: Dictionary = bag[bag_index]
+	if str(entry.get("type", "")) != "consumable":
+		return {}
+	var def: Dictionary = get_item_def(str(entry["id"]))
+	entry["qty"] = int(entry["qty"]) - 1
+	if int(entry["qty"]) <= 0:
+		bag.remove_at(bag_index)
+	_emit_snapshot()
+	return def
+
+
+func consume_by_id(item_id: String) -> Dictionary:
+	for i in range(bag.size()):
+		if str(bag[i]["id"]) == item_id:
+			return consume_from_bag(i)
+	return {}
+
+
+func get_item_count(item_id: String) -> int:
+	var total: int = 0
+	for entry in bag:
+		if str(entry["id"]) == item_id:
+			total += int(entry["qty"])
+	return total
+
+
+func has_item_anywhere(item_id: String) -> bool:
+	if str(equipped_weapon.get("id", "")) == item_id:
+		return true
+	if str(equipped_relic.get("id", "")) == item_id:
+		return true
+	for entry in bag:
+		if str(entry["id"]) == item_id:
+			return true
+	return false
+
+
+func get_stat_bonuses() -> Dictionary:
+	var melee_b: int = 0
+	var spell_b: int = 0
+	var hp_b: int = 0
+	var spd_b: float = 0.0
+
+	for slot in [equipped_weapon, equipped_relic]:
+		if slot.is_empty():
+			continue
+		var def: Dictionary = get_item_def(str(slot["id"]))
+		melee_b += int(def.get("melee_bonus", 0))
+		spell_b += int(def.get("spell_bonus", 0))
+		hp_b += int(def.get("max_hp_bonus", 0))
+		spd_b += float(def.get("speed_bonus", 0.0))
+
+	return {
+		"melee_bonus": melee_b,
+		"spell_bonus": spell_b,
+		"max_hp_bonus": hp_b,
+		"speed_bonus": spd_b,
+	}
+
+
+func get_snapshot() -> Dictionary:
+	return {
+		"gold": gold,
+		"potions": get_item_count("health_potion"),
+		"bag_count": bag.size(),
+		"max_slots": MAX_BAG_SLOTS,
+		"bag": bag.duplicate(true),
+		"weapon": equipped_weapon.duplicate(true),
+		"relic": equipped_relic.duplicate(true),
+		"bonuses": get_stat_bonuses(),
+	}
+
+
+func _make_entry(def: Dictionary, qty: int) -> Dictionary:
+	return {
+		"id": str(def["id"]),
+		"name": str(def["name"]),
+		"type": str(def["type"]),
+		"rarity": str(def["rarity"]),
+		"description": str(def["description"]),
+		"qty": qty,
+	}
+
+
+func _emit_snapshot() -> void:
+	inventory_changed.emit(get_snapshot())

@@ -16,8 +16,11 @@ A lightweight, modular 3D dungeon crawler designed for solo play first and clean
 | Cast Elemental Spell | `Right Click` or `K` |
 | Cycle Unlocked Spells | `Q` |
 | Dash (brief invulnerability) | `Space` or `Shift` |
+| Drink Health Potion | `H` |
+| Toggle Inventory & Gear | `I` or `Tab` |
+| Open Boss Reward Chest | `E` (or walk up to chest) |
 | Pick Level-Up Upgrade | Click or `1` / `2` / `3` |
-| Reset Arena | `R` |
+| Restart Run | `R` |
 
 ## Folder Layout
 ```text

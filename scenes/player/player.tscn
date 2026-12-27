@@ -1,4 +1,4 @@
-[gd_scene load_steps=22 format=3]
+[gd_scene load_steps=23 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/player.gd" id="1_player"]
 [ext_resource type="Script" path="res://scripts/player/player_input.gd" id="2_input"]
@@ -6,6 +6,7 @@
 [ext_resource type="Script" path="res://scripts/components/hurtbox_component.gd" id="4_hurtbox"]
 [ext_resource type="Script" path="res://scripts/components/hitbox_component.gd" id="5_hitbox"]
 [ext_resource type="Script" path="res://scripts/components/progression_component.gd" id="6_prog"]
+[ext_resource type="Script" path="res://scripts/components/inventory_component.gd" id="7_inv"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.4
@@ -144,6 +145,9 @@ invuln_duration = 0.45
 
 [node name="ProgressionComponent" type="Node" parent="."]
 script = ExtResource("6_prog")
+
+[node name="InventoryComponent" type="Node" parent="."]
+script = ExtResource("7_inv")
 
 [node name="HurtboxComponent" type="Area3D" parent="." node_paths=PackedStringArray("health_component")]
 collision_layer = 2

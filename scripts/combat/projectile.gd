@@ -39,11 +39,15 @@ func setup(spawn_dir: Vector3, proj_team: String, proj_owner_id: int, proj_damag
 	if not spell_info.is_empty():
 		element_id = str(spell_info.get("id", "arcane"))
 		speed = float(spell_info.get("speed", speed))
+		lifetime = float(spell_info.get("lifetime", lifetime))
+		knockback_force = float(spell_info.get("knockback", knockback_force))
 		splash_radius = float(spell_info.get("splash_radius", 0.0))
 		slow_duration = float(spell_info.get("slow_duration", 0.0))
 		chain_radius = float(spell_info.get("chain_radius", 0.0))
 		var col: Color = spell_info.get("color", Color(0.35, 0.85, 1.0, 1.0))
 		_apply_element_color(col)
+		if spell_info.has("scale_mult"):
+			scale = Vector3.ONE * float(spell_info["scale_mult"])
 
 	# Layer 1 (world = 1) + opposing actor layer (players = 2, enemies = 4)
 	if team == "player":
@@ -93,8 +97,12 @@ func _on_area_entered(area: Area3D) -> void:
 	queue_free()
 
 
-func _on_body_entered(_body: Node3D) -> void:
+func _on_body_entered(body: Node3D) -> void:
 	if _consumed:
+		return
+	# Only world geometry (layer 1) stops projectiles on body collision;
+	# actor hits are handled cleanly by _on_area_entered against HurtboxComponent.
+	if body is CollisionObject3D and not (body as CollisionObject3D).get_collision_layer_value(1):
 		return
 	_consumed = true
 	if splash_radius > 0.0 and team == "player":

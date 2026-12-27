@@ -7,8 +7,8 @@ process_mode = 3
 script = ExtResource("1_hud")
 
 [node name="MarginContainer" type="MarginContainer" parent="."]
-offset_right = 290.0
-offset_bottom = 205.0
+offset_right = 310.0
+offset_bottom = 260.0
 theme_override_constants/margin_left = 16
 theme_override_constants/margin_top = 16
 
@@ -27,7 +27,7 @@ layout_mode = 2
 text = "HP: 100 / 100"
 
 [node name="HpBar" type="ProgressBar" parent="MarginContainer/VBoxContainer/StatsPanel/StatsVBox"]
-custom_minimum_size = Vector2(240, 18)
+custom_minimum_size = Vector2(260, 18)
 layout_mode = 2
 value = 100.0
 show_percentage = false
@@ -37,7 +37,7 @@ layout_mode = 2
 text = "Lv 1  |  XP: 0 / 100"
 
 [node name="XpBar" type="ProgressBar" parent="MarginContainer/VBoxContainer/StatsPanel/StatsVBox"]
-custom_minimum_size = Vector2(240, 12)
+custom_minimum_size = Vector2(260, 12)
 layout_mode = 2
 value = 0.0
 show_percentage = false
@@ -47,7 +47,7 @@ layout_mode = 2
 text = "Dash (Space)"
 
 [node name="DashBar" type="ProgressBar" parent="MarginContainer/VBoxContainer/StatsPanel/StatsVBox"]
-custom_minimum_size = Vector2(240, 10)
+custom_minimum_size = Vector2(260, 10)
 layout_mode = 2
 value = 100.0
 show_percentage = false
@@ -57,17 +57,77 @@ layout_mode = 2
 text = "Spell: Arcane Bolt (RMB / Q swap)"
 
 [node name="RangedBar" type="ProgressBar" parent="MarginContainer/VBoxContainer/StatsPanel/StatsVBox"]
-custom_minimum_size = Vector2(240, 10)
+custom_minimum_size = Vector2(260, 10)
 layout_mode = 2
 value = 100.0
+show_percentage = false
+
+[node name="LootSummaryLabel" type="Label" parent="MarginContainer/VBoxContainer/StatsPanel/StatsVBox"]
+layout_mode = 2
+text = "Gold: 0g  |  Potions (H): 1  |  Bag (I): 1/12"
+
+[node name="BuffLabel" type="Label" parent="MarginContainer/VBoxContainer/StatsPanel/StatsVBox"]
+visible = false
+layout_mode = 2
+text = "Fury Elixir Active: 15s (+45% DMG)"
+
+[node name="TopCenterContainer" type="MarginContainer" parent="."]
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -220.0
+offset_right = 220.0
+offset_bottom = 140.0
+grow_horizontal = 2
+theme_override_constants/margin_top = 14
+
+[node name="TopVBox" type="VBoxContainer" parent="TopCenterContainer"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ZonePanel" type="PanelContainer" parent="TopCenterContainer/TopVBox"]
+layout_mode = 2
+
+[node name="ZoneVBox" type="VBoxContainer" parent="TopCenterContainer/TopVBox/ZonePanel"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="ZoneLabel" type="Label" parent="TopCenterContainer/TopVBox/ZonePanel/ZoneVBox"]
+layout_mode = 2
+text = "ZONE 1 / 4 — HALL OF AWAKENING"
+horizontal_alignment = 1
+
+[node name="ObjectiveLabel" type="Label" parent="TopCenterContainer/TopVBox/ZonePanel/ZoneVBox"]
+layout_mode = 2
+text = "Enemies Remaining: 3"
+horizontal_alignment = 1
+
+[node name="BossPanel" type="PanelContainer" parent="TopCenterContainer/TopVBox"]
+visible = false
+layout_mode = 2
+
+[node name="BossVBox" type="VBoxContainer" parent="TopCenterContainer/TopVBox/BossPanel"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="BossNameLabel" type="Label" parent="TopCenterContainer/TopVBox/BossPanel/BossVBox"]
+layout_mode = 2
+text = "THE PILLAR WARDEN — PHASE 1"
+horizontal_alignment = 1
+
+[node name="BossHpBar" type="ProgressBar" parent="TopCenterContainer/TopVBox/BossPanel/BossVBox"]
+custom_minimum_size = Vector2(380, 18)
+layout_mode = 2
+max_value = 420.0
+value = 420.0
 show_percentage = false
 
 [node name="ControlsMargin" type="MarginContainer" parent="."]
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -280.0
-offset_bottom = 190.0
+offset_left = -290.0
+offset_bottom = 240.0
 grow_horizontal = 0
 theme_override_constants/margin_top = 16
 theme_override_constants/margin_right = 16
@@ -84,21 +144,42 @@ LMB / J — 3-Hit Sword Combo
 RMB / K — Cast Elemental Spell
 Q — Cycle Unlocked Spells
 Space / Shift — Dash (i-frames)
-R — Reset Arena"
+H — Drink Health Potion
+I / Tab — Inventory & Gear
+E — Open Reward Chest
+R — Restart Run"
 
 [node name="EventMargin" type="MarginContainer" parent="."]
 anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_top = -50.0
-offset_right = 620.0
+offset_right = 820.0
 grow_vertical = 0
 theme_override_constants/margin_left = 16
 theme_override_constants/margin_bottom = 16
 
 [node name="EventLabel" type="Label" parent="EventMargin"]
 layout_mode = 2
-text = "Defeat dummies to earn XP & unlock Fire, Frost, and Lightning spells!"
+text = "Clear each chamber to open the North Gate and reach the Shifting Sanctum!"
+
+[node name="BannerContainer" type="CenterContainer" parent="."]
+visible = false
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 165.0
+offset_bottom = 220.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="BannerPanel" type="PanelContainer" parent="BannerContainer"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="BannerLabel" type="Label" parent="BannerContainer/BannerPanel"]
+layout_mode = 2
+text = "ROOM CLEARED!"
+horizontal_alignment = 1
 
 [node name="LevelUpOverlay" type="CenterContainer" parent="."]
 visible = false
@@ -140,3 +221,87 @@ text = "[2] Dungeon Vitality"
 custom_minimum_size = Vector2(0, 42)
 layout_mode = 2
 text = "[3] Unlock Fireball"
+
+[node name="InventoryOverlay" type="CenterContainer" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="InventoryPanel" type="PanelContainer" parent="InventoryOverlay"]
+custom_minimum_size = Vector2(540, 420)
+layout_mode = 2
+
+[node name="InventoryVBox" type="VBoxContainer" parent="InventoryOverlay/InventoryPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="InvTitleLabel" type="Label" parent="InventoryOverlay/InventoryPanel/InventoryVBox"]
+layout_mode = 2
+text = "INVENTORY & EQUIPMENT (Press I or Tab to Close)"
+horizontal_alignment = 1
+
+[node name="InvStatsLabel" type="Label" parent="InventoryOverlay/InventoryPanel/InventoryVBox"]
+layout_mode = 2
+text = "Gold: 0g  |  Sword: 25  |  Spell: 18  |  Speed: 7.2"
+horizontal_alignment = 1
+
+[node name="EquippedWeaponLabel" type="Label" parent="InventoryOverlay/InventoryPanel/InventoryVBox"]
+layout_mode = 2
+text = "Weapon Slot: None"
+
+[node name="EquippedRelicLabel" type="Label" parent="InventoryOverlay/InventoryPanel/InventoryVBox"]
+layout_mode = 2
+text = "Relic Slot: None"
+
+[node name="BagHeaderLabel" type="Label" parent="InventoryOverlay/InventoryPanel/InventoryVBox"]
+layout_mode = 2
+text = "Bag (Click an item to Use or Equip):"
+
+[node name="BagScroll" type="ScrollContainer" parent="InventoryOverlay/InventoryPanel/InventoryVBox"]
+custom_minimum_size = Vector2(500, 210)
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="BagList" type="VBoxContainer" parent="InventoryOverlay/InventoryPanel/InventoryVBox/BagScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="CloseInvButton" type="Button" parent="InventoryOverlay/InventoryPanel/InventoryVBox"]
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 2
+text = "Close Inventory (I / Tab)"
+
+[node name="GameOverOverlay" type="CenterContainer" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="GameOverPanel" type="PanelContainer" parent="GameOverOverlay"]
+custom_minimum_size = Vector2(380, 150)
+layout_mode = 2
+
+[node name="GameOverVBox" type="VBoxContainer" parent="GameOverOverlay/GameOverPanel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="GameOverTitle" type="Label" parent="GameOverOverlay/GameOverPanel/GameOverVBox"]
+layout_mode = 2
+text = "DEFEATED IN THE DUNGEON"
+horizontal_alignment = 1
+
+[node name="GameOverSubtitle" type="Label" parent="GameOverOverlay/GameOverPanel/GameOverVBox"]
+layout_mode = 2
+text = "Press R or click below to try again."
+horizontal_alignment = 1
+
+[node name="RestartButton" type="Button" parent="GameOverOverlay/GameOverPanel/GameOverVBox"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Restart Run (R)"

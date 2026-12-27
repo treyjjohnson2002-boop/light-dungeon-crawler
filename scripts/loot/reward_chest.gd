@@ -1,0 +1,199 @@
+class_name RewardChest
+extends Node3D
+## Boss victory reward chest that rises from the arena floor, opens on E or proximity,
+## and launches a fountain of gold, potions, and guaranteed Epic/Legendary boss gear.
+
+signal chest_opened
+
+var _floor_loop: int = 1
+var _loot_parent: Node3D
+
+var _body_root: Node3D
+var _lid_pivot: Node3D
+var _glow_light: OmniLight3D
+var _prompt_label: Label3D
+
+var _rising: bool = true
+var _rise_timer: float = 0.0
+var _rise_duration: float = 0.75
+var _opened: bool = false
+var _lid_angle: float = 0.0
+var _pulse_phase: float = 0.0
+
+
+func setup(floor_loop: int, loot_parent: Node3D) -> void:
+	_floor_loop = maxi(1, floor_loop)
+	_loot_parent = loot_parent
+	_build_chest()
+
+
+func _build_chest() -> void:
+	if _body_root != null:
+		return
+
+	_body_root = Node3D.new()
+	_body_root.position = Vector3(0.0, -1.6, 0.0)
+	add_child(_body_root)
+
+	# Stone pedestal
+	var plinth_mesh: BoxMesh = BoxMesh.new()
+	plinth_mesh.size = Vector3(2.2, 0.28, 1.65)
+	var plinth_mat: StandardMaterial3D = StandardMaterial3D.new()
+	plinth_mat.albedo_color = Color(0.28, 0.25, 0.32, 1.0)
+	plinth_mat.roughness = 0.85
+	plinth_mesh.material = plinth_mat
+	var plinth: MeshInstance3D = MeshInstance3D.new()
+	plinth.mesh = plinth_mesh
+	plinth.position = Vector3(0.0, 0.14, 0.0)
+	_body_root.add_child(plinth)
+
+	# Chest wooden/obsidian base
+	var base_mesh: BoxMesh = BoxMesh.new()
+	base_mesh.size = Vector3(1.55, 0.72, 0.98)
+	var wood_mat: StandardMaterial3D = StandardMaterial3D.new()
+	wood_mat.albedo_color = Color(0.42, 0.22, 0.12, 1.0)
+	wood_mat.roughness = 0.7
+	base_mesh.material = wood_mat
+	var base_inst: MeshInstance3D = MeshInstance3D.new()
+	base_inst.mesh = base_mesh
+	base_inst.position = Vector3(0.0, 0.64, 0.0)
+	_body_root.add_child(base_inst)
+
+	# Golden trim & clasp
+	var gold_mat: StandardMaterial3D = StandardMaterial3D.new()
+	gold_mat.albedo_color = Color(1.0, 0.82, 0.24, 1.0)
+	gold_mat.metallic = 0.75
+	gold_mat.roughness = 0.25
+	gold_mat.emission_enabled = true
+	gold_mat.emission = Color(1.0, 0.72, 0.16, 1.0)
+	gold_mat.emission_energy_multiplier = 1.4
+
+	var clasp_mesh: BoxMesh = BoxMesh.new()
+	clasp_mesh.size = Vector3(0.24, 0.34, 0.12)
+	clasp_mesh.material = gold_mat
+	var clasp: MeshInstance3D = MeshInstance3D.new()
+	clasp.mesh = clasp_mesh
+	clasp.position = Vector3(0.0, 0.86, 0.5)
+	_body_root.add_child(clasp)
+
+	# Hinged lid
+	_lid_pivot = Node3D.new()
+	_lid_pivot.position = Vector3(0.0, 1.0, -0.49)
+	_body_root.add_child(_lid_pivot)
+
+	var lid_mesh: BoxMesh = BoxMesh.new()
+	lid_mesh.size = Vector3(1.62, 0.36, 1.02)
+	lid_mesh.material = gold_mat
+	var lid_inst: MeshInstance3D = MeshInstance3D.new()
+	lid_inst.mesh = lid_mesh
+	lid_inst.position = Vector3(0.0, 0.18, 0.49)
+	_lid_pivot.add_child(lid_inst)
+
+	_glow_light = OmniLight3D.new()
+	_glow_light.light_color = Color(1.0, 0.82, 0.3, 1.0)
+	_glow_light.light_energy = 3.2
+	_glow_light.omni_range = 7.5
+	_glow_light.position = Vector3(0.0, 1.65, 0.0)
+	_body_root.add_child(_glow_light)
+
+	_prompt_label = Label3D.new()
+	_prompt_label.text = "BOSS REWARD CHEST\nPress E (or walk up) to Open"
+	_prompt_label.modulate = Color(1.0, 0.92, 0.45, 1.0)
+	_prompt_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_prompt_label.font_size = 34
+	_prompt_label.position = Vector3(0.0, 2.35, 0.0)
+	_body_root.add_child(_prompt_label)
+
+
+func _process(delta: float) -> void:
+	if _body_root == null:
+		return
+
+	if _rising:
+		_rise_timer += delta
+		var t: float = clampf(_rise_timer / _rise_duration, 0.0, 1.0)
+		var ease_out: float = 1.0 - pow(1.0 - t, 3.0)
+		_body_root.position.y = lerpf(-1.6, 0.0, ease_out)
+		if t >= 1.0:
+			_rising = false
+			_body_root.position.y = 0.0
+		return
+
+	if _opened:
+		_lid_angle = move_toward(_lid_angle, deg_to_rad(-105.0), 4.8 * delta)
+		_lid_pivot.rotation.x = _lid_angle
+		_glow_light.light_energy = move_toward(_glow_light.light_energy, 1.2, 1.5 * delta)
+		return
+
+	_pulse_phase += delta * 3.4
+	_glow_light.light_energy = 2.6 + sin(_pulse_phase) * 0.9
+
+	var player: Node3D = GameState.get_nearest_player(global_position)
+	if player == null:
+		return
+	var dist: float = global_position.distance_to(player.global_position)
+	if dist <= 1.65 or (dist <= 3.4 and Input.is_action_just_pressed("interact")):
+		_open_chest(player)
+
+
+func _open_chest(opener: Node3D) -> void:
+	_opened = true
+	_prompt_label.text = "CLAIMED!"
+	_prompt_label.modulate = Color(0.65, 1.0, 0.72, 1.0)
+	_glow_light.light_energy = 5.5
+	GameState.request_camera_shake(0.32, 0.28)
+	GameState.log_event("Opened the Boss Reward Chest! Collect your treasure!")
+
+	var parent_node: Node = _loot_parent if is_instance_valid(_loot_parent) else get_tree().current_scene
+	if parent_node == null:
+		return
+
+	var rewards: Array = _build_reward_list(opener)
+	var total: int = rewards.size()
+	for i in range(total):
+		var reward: Dictionary = rewards[i]
+		var angle: float = (TAU / float(maxi(1, total))) * float(i) + randf_range(-0.18, 0.18)
+		var launch_vel: Vector3 = Vector3(cos(angle) * 3.6, randf_range(5.2, 6.4), sin(angle) * 3.6)
+		var drop: LootDrop = LootDrop.new()
+		parent_node.add_child(drop)
+		drop.global_position = global_position + Vector3(0.0, 1.15, 0.0)
+		if str(reward["kind"]) == "gold":
+			drop.configure_gold(int(reward["amount"]), launch_vel)
+		else:
+			drop.configure_item(str(reward["item_id"]), int(reward.get("qty", 1)), launch_vel)
+
+	chest_opened.emit()
+
+
+func _build_reward_list(opener: Node3D) -> Array:
+	var gold_chunk: int = 40 + (_floor_loop - 1) * 15
+	var rewards: Array = [
+		{"kind": "gold", "amount": gold_chunk},
+		{"kind": "gold", "amount": gold_chunk},
+		{"kind": "gold", "amount": gold_chunk},
+		{"kind": "item", "item_id": "health_potion", "qty": 2},
+		{"kind": "item", "item_id": "fury_elixir", "qty": 1},
+	]
+
+	# Guaranteed Epic/Legendary Boss Gear (prefer one the player doesn't own yet)
+	var inv = opener.get_node_or_null("InventoryComponent")
+	var boss_gear: String = "obsidian_reaver"
+	if inv is InventoryComponent:
+		var has_reaver: bool = inv.has_item_anywhere("obsidian_reaver")
+		var has_crown: bool = inv.has_item_anywhere("warden_crown")
+		if not has_reaver and has_crown:
+			boss_gear = "obsidian_reaver"
+		elif has_reaver and not has_crown:
+			boss_gear = "warden_crown"
+		else:
+			boss_gear = "obsidian_reaver" if (_floor_loop % 2 == 1) else "warden_crown"
+
+	rewards.append({"kind": "item", "item_id": boss_gear, "qty": 1})
+
+	# Bonus rare drop on Floor 2+
+	if _floor_loop >= 2:
+		var bonus_pool: Array = ["crimson_fang", "ember_signet", "guardian_charm"]
+		var bonus_id: String = bonus_pool[randi() % bonus_pool.size()]
+		rewards.append({"kind": "item", "item_id": bonus_id, "qty": 1})
+
+	return rewards
