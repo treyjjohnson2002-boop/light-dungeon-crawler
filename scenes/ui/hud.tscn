@@ -164,7 +164,7 @@ Q — Cycle Unlocked Spells
 Space / Shift — Dash (i-frames)
 H — Drink Health Potion
 I / Tab — Inventory & Armory
-E — Open Reward Chest
+E — Chest / Merchant
 V — Toggle 1st-Person Camera
 Esc / P — Pause Game
 R — Restart Run"
@@ -329,6 +329,78 @@ columns = 6
 custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 text = "Close Inventory (I / Tab)"
+
+[node name="MerchantOverlay" type="CenterContainer" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="MerchantPanel" type="PanelContainer" parent="MerchantOverlay"]
+custom_minimum_size = Vector2(530, 450)
+layout_mode = 2
+
+[node name="MerchMargin" type="MarginContainer" parent="MerchantOverlay/MerchantPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 14
+
+[node name="MerchantVBox" type="VBoxContainer" parent="MerchantOverlay/MerchantPanel/MerchMargin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="MerchantTitleLabel" type="Label" parent="MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.88, 0.42, 1)
+theme_override_font_sizes/font_size = 18
+text = "WANDERING MERCHANT — SELL GEAR"
+horizontal_alignment = 1
+
+[node name="MerchantStatsLabel" type="Label" parent="MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox"]
+layout_mode = 2
+text = "Run Gold: 0g  |  Treasury: 0g  |  Bag: 0/12"
+horizontal_alignment = 1
+
+[node name="MerchantHintLabel" type="Label" parent="MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.82, 0.9, 1)
+text = "Equipped gear is safe. Click any backpack item below to sell it for gold:"
+horizontal_alignment = 1
+
+[node name="MerchantBagCenter" type="CenterContainer" parent="MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="MerchantBagGrid" type="GridContainer" parent="MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox/MerchantBagCenter"]
+layout_mode = 2
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+columns = 6
+
+[node name="MerchantFeedbackLabel" type="Label" parent="MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.96, 0.65, 1)
+text = "Browse your backpack to sell extra gear for gold."
+horizontal_alignment = 1
+
+[node name="MerchantButtonsRow" type="HBoxContainer" parent="MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="SellAllGearButton" type="Button" parent="MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox/MerchantButtonsRow"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Sell All Extra Gear (+0g)"
+
+[node name="CloseMerchantButton" type="Button" parent="MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox/MerchantButtonsRow"]
+custom_minimum_size = Vector2(180, 38)
+layout_mode = 2
+text = "Leave (E / Esc)"
 
 [node name="ItemTooltipPanel" type="PanelContainer" parent="."]
 visible = false

@@ -1,0 +1,896 @@
+class_name LowPolyStylizer
+extends RefCounted
+## Upgrades hero, enemies, boss, projectiles, and hazards into cohesive
+## Runehaven-style faceted low-poly models while preserving all animation
+## pivots, node names, and first-person visibility hooks.
+
+
+static func upgrade_player(player: Node3D) -> Dictionary:
+	var visual: Node3D = player.get_node_or_null("Visual") as Node3D
+	if visual == null:
+		return {}
+
+	var gold_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.95, 0.78, 0.30, 1.0), 0.78, 0.26)
+	var steel_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.58, 0.65, 0.76, 1.0), 0.72, 0.30)
+	var dark_leather_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.20, 0.15, 0.13, 1.0), 0.08, 0.78)
+
+	# 1. Sculpted heroic torso tunic with collar & shoulder flare
+	var body_mesh: MeshInstance3D = visual.get_node_or_null("BodyMesh") as MeshInstance3D
+	if body_mesh:
+		LowPolyMeshes.swap_mesh(
+			body_mesh,
+			LowPolyMeshes.lathe(
+				"hero_torso",
+				[
+					Vector3(0.27, -0.37, 0.80),
+					Vector3(0.23, -0.18, 0.88),
+					Vector3(0.32, 0.12, 0.98),
+					Vector3(0.36, 0.31, 1.06),
+					Vector3(0.22, 0.38, 1.08),
+				],
+				8, 1.08, 0.82, true, true, 0.0, PI / 8.0
+			)
+		)
+		# Tunic collar & shoulder straps (children of BodyMesh so FP mode hides them automatically)
+		LowPolyMeshes.add_detail(
+			body_mesh, "CollarRing",
+			LowPolyMeshes.lathe("hero_collar", [
+				Vector3(0.22, -0.04, 0.90),
+				Vector3(0.24, 0.05, 1.06),
+				Vector3(0.17, 0.08, 1.04),
+			], 8, 1.02, 0.96),
+			gold_mat, Vector3(0.0, 0.36, 0.0)
+		)
+		LowPolyMeshes.add_detail(
+			body_mesh, "TunicShoulderL",
+			LowPolyMeshes.pauldron("hero_base_sh", 0.24, 0.16, 0.28, 0.04),
+			steel_mat, Vector3(-0.36, 0.26, 0.0), Vector3(0.0, 0.0, 14.0)
+		)
+		LowPolyMeshes.add_detail(
+			body_mesh, "TunicShoulderR",
+			LowPolyMeshes.pauldron("hero_base_sh", 0.24, 0.16, 0.28, 0.04),
+			steel_mat, Vector3(0.36, 0.26, 0.0), Vector3(0.0, 180.0, -14.0)
+		)
+
+	# 2. Faceted belt + hanging medieval tabard skirt flap
+	var belt_mesh: MeshInstance3D = visual.get_node_or_null("BeltMesh") as MeshInstance3D
+	if belt_mesh:
+		LowPolyMeshes.swap_mesh(
+			belt_mesh,
+			LowPolyMeshes.lathe("hero_belt", [
+				Vector3(0.28, -0.07, 0.84),
+				Vector3(0.30, 0.0, 1.0),
+				Vector3(0.28, 0.07, 1.04),
+			], 8, 1.08, 0.85, true, true, 0.0, PI / 8.0)
+		)
+		LowPolyMeshes.add_detail(
+			belt_mesh, "FrontTabard",
+			LowPolyMeshes.beveled_block("hero_tabard", Vector3(0.26, 0.32, 0.06), 0.02, Vector2(1.0, 1.0), Vector2(0.72, 0.8)),
+			LowPolyMeshes.make_mat(Color(0.58, 0.15, 0.19, 1.0), 0.05, 0.78),
+			Vector3(0.0, -0.18, -0.24), Vector3(-6.0, 0.0, 0.0)
+		)
+
+	var buckle_mesh: MeshInstance3D = visual.get_node_or_null("BuckleMesh") as MeshInstance3D
+	if buckle_mesh:
+		LowPolyMeshes.swap_mesh(
+			buckle_mesh,
+			LowPolyMeshes.beveled_block("hero_buckle", Vector3(0.18, 0.15, 0.09), 0.03, Vector2(0.95, 1.0), Vector2(0.85, 1.0))
+		)
+
+	# 3. Sculpted billowing hem-notched royal cape
+	var cape_mesh: MeshInstance3D = visual.get_node_or_null("CapePivot/CapeMesh") as MeshInstance3D
+	if cape_mesh:
+		LowPolyMeshes.swap_mesh(
+			cape_mesh,
+			LowPolyMeshes.cape("hero_cape", 0.52, 0.76, 0.94, 0.055, 0.09, 0.10)
+		)
+
+	# 4. Faceted knight greathelm with brow ridge, cheek plates & plume
+	var head_mesh: MeshInstance3D = visual.get_node_or_null("HeadMesh") as MeshInstance3D
+	if head_mesh:
+		LowPolyMeshes.swap_mesh(
+			head_mesh,
+			LowPolyMeshes.lathe("hero_helm", [
+				Vector3(0.19, -0.24, 0.78),
+				Vector3(0.25, -0.14, 0.90),
+				Vector3(0.28, 0.04, 1.00),
+				Vector3(0.26, 0.20, 1.06),
+				Vector3(0.15, 0.28, 1.10),
+				Vector3(0.0, 0.31, 1.12),
+			], 8, 0.96, 1.06, false, true, 0.0, PI / 8.0)
+		)
+		# Helm brow ridge & cheek bevels (children of HeadMesh -> auto-hidden in FP)
+		LowPolyMeshes.add_detail(
+			head_mesh, "HelmBrow",
+			LowPolyMeshes.beveled_block("hero_brow", Vector3(0.42, 0.08, 0.16), 0.025, Vector2(0.9, 0.9), Vector2(1.06, 1.05)),
+			gold_mat, Vector3(0.0, 0.08, -0.22), Vector3(10.0, 0.0, 0.0)
+		)
+		LowPolyMeshes.add_detail(
+			head_mesh, "HelmChinGuard",
+			LowPolyMeshes.beveled_block("hero_chin", Vector3(0.30, 0.15, 0.15), 0.03, Vector2(1.05, 1.0), Vector2(0.68, 0.8)),
+			steel_mat, Vector3(0.0, -0.14, -0.20), Vector3(-12.0, 0.0, 0.0)
+		)
+
+	var helm_crest: MeshInstance3D = visual.get_node_or_null("HelmCrestMesh") as MeshInstance3D
+	if helm_crest:
+		LowPolyMeshes.swap_mesh(
+			helm_crest,
+			LowPolyMeshes.beveled_block("hero_crest", Vector3(0.10, 0.24, 0.48), 0.03, Vector2(0.65, 1.08), Vector2(1.15, 0.82))
+		)
+	var visor_bg: MeshInstance3D = visual.get_node_or_null("VisorPlateMesh") as MeshInstance3D
+	if visor_bg:
+		LowPolyMeshes.swap_mesh(
+			visor_bg,
+			LowPolyMeshes.beveled_block("hero_visor_bg", Vector3(0.38, 0.13, 0.12), 0.02)
+		)
+	var visor_mesh: MeshInstance3D = visual.get_node_or_null("VisorMesh") as MeshInstance3D
+	if visor_mesh:
+		LowPolyMeshes.swap_mesh(
+			visor_mesh,
+			LowPolyMeshes.beveled_block("hero_visor_glow", Vector3(0.30, 0.065, 0.14), 0.015)
+		)
+
+	# 5. Sculpted tapered legs, knee cops, and beveled sabaton boots
+	for side in ["L", "R"]:
+		var leg_node: MeshInstance3D = visual.get_node_or_null("LegPivot%s/Leg%s" % [side, side]) as MeshInstance3D
+		if leg_node:
+			LowPolyMeshes.swap_mesh(
+				leg_node,
+				LowPolyMeshes.lathe("hero_leg", [
+					Vector3(0.095, -0.26, 0.80),
+					Vector3(0.12, -0.02, 0.96),
+					Vector3(0.135, 0.25, 1.04),
+				], 6, 1.0, 1.04)
+			)
+			LowPolyMeshes.add_detail(
+				leg_node, "KneeCop",
+				LowPolyMeshes.beveled_block("hero_knee", Vector3(0.15, 0.13, 0.12), 0.03, Vector2(0.9, 0.9), Vector2(0.8, 0.9)),
+				steel_mat, Vector3(0.0, -0.02, -0.10)
+			)
+		var boot_node: MeshInstance3D = visual.get_node_or_null("LegPivot%s/Boot%s" % [side, side]) as MeshInstance3D
+		if boot_node:
+			LowPolyMeshes.swap_mesh(
+				boot_node,
+				LowPolyMeshes.beveled_block("hero_boot", Vector3(0.21, 0.18, 0.36), 0.035, Vector2(0.86, 0.82), Vector2(1.06, 1.04))
+			)
+
+	# 6. Equippable Armor Visual set (sculpted breastplate, arched pauldrons, diamond sigil, waist fauld)
+	var armor_plate_nodes: Array = []
+	var armor_trim_nodes: Array = []
+	var armor_vis: Node3D = visual.get_node_or_null("ArmorVisual") as Node3D
+	if armor_vis:
+		var a_chest: MeshInstance3D = armor_vis.get_node_or_null("ArmorChestMesh") as MeshInstance3D
+		if a_chest:
+			LowPolyMeshes.swap_mesh(
+				a_chest,
+				LowPolyMeshes.beveled_block("hero_armor_chest", Vector3(0.76, 0.64, 0.56), 0.075, Vector2(1.08, 1.04), Vector2(0.82, 0.84))
+			)
+			# Sculpted gorget collar attached to ArmorChestMesh
+			var gorget: MeshInstance3D = LowPolyMeshes.add_detail(
+				a_chest, "ArmorGorget",
+				LowPolyMeshes.lathe("hero_gorget", [
+					Vector3(0.26, -0.04, 0.92),
+					Vector3(0.29, 0.05, 1.06),
+					Vector3(0.23, 0.09, 1.08),
+				], 8, 1.06, 0.92),
+				null, Vector3(0.0, 0.33, 0.0)
+			)
+			if gorget:
+				armor_plate_nodes.append(gorget)
+
+		var a_pl: MeshInstance3D = armor_vis.get_node_or_null("ArmorPauldronL") as MeshInstance3D
+		if a_pl:
+			LowPolyMeshes.swap_mesh(a_pl, LowPolyMeshes.pauldron("hero_armor_pauldron", 0.36, 0.30, 0.44, 0.07))
+			a_pl.rotation_degrees = Vector3(0.0, 0.0, 14.0)
+			var rim_l: MeshInstance3D = LowPolyMeshes.add_detail(
+				a_pl, "PauldronTrim",
+				LowPolyMeshes.beveled_block("hero_pauldron_trim", Vector3(0.38, 0.07, 0.46), 0.02),
+				null, Vector3(-0.02, -0.10, 0.0)
+			)
+			if rim_l:
+				armor_trim_nodes.append(rim_l)
+
+		var a_pr: MeshInstance3D = armor_vis.get_node_or_null("ArmorPauldronR") as MeshInstance3D
+		if a_pr:
+			LowPolyMeshes.swap_mesh(a_pr, LowPolyMeshes.pauldron("hero_armor_pauldron", 0.36, 0.30, 0.44, 0.07))
+			a_pr.rotation_degrees = Vector3(0.0, 180.0, -14.0)
+			var rim_r: MeshInstance3D = LowPolyMeshes.add_detail(
+				a_pr, "PauldronTrim",
+				LowPolyMeshes.beveled_block("hero_pauldron_trim", Vector3(0.38, 0.07, 0.46), 0.02),
+				null, Vector3(-0.02, -0.10, 0.0)
+			)
+			if rim_r:
+				armor_trim_nodes.append(rim_r)
+
+		var a_trim: MeshInstance3D = armor_vis.get_node_or_null("ArmorTrimMesh") as MeshInstance3D
+		if a_trim:
+			LowPolyMeshes.swap_mesh(
+				a_trim,
+				LowPolyMeshes.beveled_block("hero_armor_fauld", Vector3(0.74, 0.14, 0.54), 0.035, Vector2(0.94, 0.94), Vector2(1.06, 1.06))
+			)
+
+		var a_sigil: MeshInstance3D = armor_vis.get_node_or_null("ArmorSigilMesh") as MeshInstance3D
+		if a_sigil:
+			LowPolyMeshes.swap_mesh(
+				a_sigil,
+				LowPolyMeshes.crystal("hero_armor_sigil", 0.14, 0.28, 4)
+			)
+			a_sigil.rotation_degrees = Vector3(0.0, 0.0, 0.0)
+			a_sigil.scale = Vector3(1.0, 1.0, 0.48)
+
+	# 7. Sword arm & sculpted broadsword (diamond-section blade, winged crossguard, jewel pommel)
+	var w_pivot: Node3D = visual.get_node_or_null("WeaponPivot") as Node3D
+	if w_pivot:
+		var r_arm: MeshInstance3D = w_pivot.get_node_or_null("RightArmMesh") as MeshInstance3D
+		if r_arm:
+			LowPolyMeshes.swap_mesh(
+				r_arm,
+				LowPolyMeshes.beveled_block("hero_arm_gauntlet", Vector3(0.19, 0.19, 0.48), 0.035, Vector2(1.0, 1.0), Vector2(0.86, 0.96))
+			)
+			LowPolyMeshes.add_detail(
+				r_arm, "GauntletCuff",
+				LowPolyMeshes.beveled_block("hero_gauntlet_cuff", Vector3(0.22, 0.22, 0.11), 0.025),
+				steel_mat, Vector3(0.0, 0.0, -0.18)
+			)
+		var pommel: MeshInstance3D = w_pivot.get_node_or_null("PommelMesh") as MeshInstance3D
+		if pommel:
+			LowPolyMeshes.swap_mesh(pommel, LowPolyMeshes.crystal("hero_pommel", 0.085, 0.16, 6))
+		var grip: MeshInstance3D = w_pivot.get_node_or_null("GripMesh") as MeshInstance3D
+		if grip:
+			LowPolyMeshes.swap_mesh(
+				grip,
+				LowPolyMeshes.lathe("hero_grip", [
+					Vector3(0.048, -0.13, 0.85),
+					Vector3(0.042, 0.0, 0.98),
+					Vector3(0.052, 0.13, 1.05),
+				], 6)
+			)
+		var guard: MeshInstance3D = w_pivot.get_node_or_null("CrossguardMesh") as MeshInstance3D
+		if guard:
+			LowPolyMeshes.swap_mesh(
+				guard,
+				LowPolyMeshes.beveled_block("hero_crossguard", Vector3(0.42, 0.10, 0.12), 0.028, Vector2(1.05, 0.9), Vector2(0.88, 1.0))
+			)
+			LowPolyMeshes.add_detail(
+				guard, "GuardWingL",
+				LowPolyMeshes.curved_horn("hero_guard_wing", 0.14, 0.045, 0.015, Vector3(0.0, 0.0, -0.05), 2, 4),
+				gold_mat, Vector3(-0.18, 0.0, 0.0), Vector3(0.0, 0.0, 80.0)
+			)
+			LowPolyMeshes.add_detail(
+				guard, "GuardWingR",
+				LowPolyMeshes.curved_horn("hero_guard_wing", 0.14, 0.045, 0.015, Vector3(0.0, 0.0, -0.05), 2, 4),
+				gold_mat, Vector3(0.18, 0.0, 0.0), Vector3(0.0, 0.0, -80.0)
+			)
+		var sword: MeshInstance3D = w_pivot.get_node_or_null("SwordMesh") as MeshInstance3D
+		if sword:
+			LowPolyMeshes.swap_mesh(
+				sword,
+				LowPolyMeshes.sword_blade("hero_broadsword", 1.24, 0.16, 0.065, 0.24, 0.0, 1.18)
+			)
+
+	# 8. Casting arm & faceted spinning crystal spell focus
+	var c_pivot: Node3D = visual.get_node_or_null("CastArmPivot") as Node3D
+	if c_pivot:
+		var l_arm: MeshInstance3D = c_pivot.get_node_or_null("LeftArmMesh") as MeshInstance3D
+		if l_arm:
+			LowPolyMeshes.swap_mesh(
+				l_arm,
+				LowPolyMeshes.beveled_block("hero_arm_gauntlet", Vector3(0.19, 0.19, 0.48), 0.035, Vector2(1.0, 1.0), Vector2(0.86, 0.96))
+			)
+		var cuff: MeshInstance3D = c_pivot.get_node_or_null("CastCuffMesh") as MeshInstance3D
+		if cuff:
+			LowPolyMeshes.swap_mesh(
+				cuff,
+				LowPolyMeshes.lathe("hero_cast_cuff", [
+					Vector3(0.115, -0.055, 0.88),
+					Vector3(0.135, 0.0, 1.06),
+					Vector3(0.115, 0.055, 0.95),
+				], 8)
+			)
+		var orb: MeshInstance3D = c_pivot.get_node_or_null("CastOrbMesh") as MeshInstance3D
+		if orb:
+			LowPolyMeshes.swap_mesh(orb, LowPolyMeshes.crystal("hero_spell_crystal", 0.16, 0.34, 6))
+
+	# 9. Faceted slash arc
+	var slash_arc: MeshInstance3D = visual.get_node_or_null("SlashArcMesh") as MeshInstance3D
+	if slash_arc:
+		LowPolyMeshes.swap_mesh(
+			slash_arc,
+			LowPolyMeshes.beveled_block("hero_slash_arc", Vector3(1.9, 0.08, 1.25), 0.03, Vector2(0.85, 0.72), Vector2(1.0, 1.0))
+		)
+
+	return {
+		"armor_plate_nodes": armor_plate_nodes,
+		"armor_trim_nodes": armor_trim_nodes,
+	}
+
+
+static func upgrade_rusher(rusher: Node3D) -> void:
+	var visual: Node3D = rusher.get_node_or_null("Visual") as Node3D
+	if visual == null:
+		return
+
+	var bone_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.84, 0.80, 0.71, 1.0), 0.0, 0.72)
+	var iron_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.26, 0.24, 0.28, 1.0), 0.62, 0.46)
+	var rust_trim: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.45, 0.24, 0.18, 1.0), 0.45, 0.58)
+	var socket_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.06, 0.04, 0.06, 1.0), 0.0, 0.95)
+
+	# Ribcage torso
+	var body_mesh: MeshInstance3D = visual.get_node_or_null("BodyMesh") as MeshInstance3D
+	if body_mesh:
+		LowPolyMeshes.swap_mesh(
+			body_mesh,
+			LowPolyMeshes.lathe("skel_torso", [
+				Vector3(0.11, -0.30, 0.76),
+				Vector3(0.14, -0.10, 0.88),
+				Vector3(0.26, 0.12, 1.00),
+				Vector3(0.28, 0.26, 1.06),
+				Vector3(0.14, 0.32, 1.02),
+			], 6, 1.08, 0.78)
+		)
+
+	for rib_name in ["Rib1", "Rib2"]:
+		var rib: MeshInstance3D = visual.get_node_or_null(rib_name) as MeshInstance3D
+		if rib:
+			LowPolyMeshes.swap_mesh(
+				rib,
+				LowPolyMeshes.beveled_block("skel_rib", Vector3(0.48, 0.07, 0.36), 0.022, Vector2(0.96, 0.94), Vector2(1.04, 1.02))
+			)
+
+	var waist: MeshInstance3D = visual.get_node_or_null("WaistMesh") as MeshInstance3D
+	if waist:
+		LowPolyMeshes.swap_mesh(
+			waist,
+			LowPolyMeshes.beveled_block("skel_waist", Vector3(0.42, 0.20, 0.30), 0.04, Vector2(0.88, 0.9), Vector2(1.12, 1.04))
+		)
+
+	# Spiked iron pauldrons
+	for side in ["L", "R"]:
+		var sh: MeshInstance3D = visual.get_node_or_null("Shoulder%s" % side) as MeshInstance3D
+		if sh:
+			LowPolyMeshes.swap_mesh(sh, LowPolyMeshes.pauldron("skel_pauldron", 0.30, 0.24, 0.34, 0.05))
+			sh.rotation_degrees = Vector3(0.0, 0.0 if side == "L" else 180.0, 18.0 if side == "L" else -18.0)
+			LowPolyMeshes.add_detail(
+				sh, "Spike",
+				LowPolyMeshes.curved_horn("skel_spike", 0.18, 0.045, 0.01, Vector3(-0.04, 0.0, 0.0), 2, 4),
+				iron_mat, Vector3(-0.06, 0.10, 0.0), Vector3(0.0, 0.0, 22.0)
+			)
+
+		var leg: MeshInstance3D = visual.get_node_or_null("LegPivot%s/Leg%s" % [side, side]) as MeshInstance3D
+		if leg:
+			LowPolyMeshes.swap_mesh(
+				leg,
+				LowPolyMeshes.lathe("skel_leg", [
+					Vector3(0.08, -0.24, 0.84),
+					Vector3(0.058, -0.02, 0.94),
+					Vector3(0.088, 0.24, 1.04),
+				], 5)
+			)
+		var foot: MeshInstance3D = visual.get_node_or_null("LegPivot%s/Foot%s" % [side, side]) as MeshInstance3D
+		if foot:
+			LowPolyMeshes.swap_mesh(
+				foot,
+				LowPolyMeshes.beveled_block("skel_boot", Vector3(0.18, 0.13, 0.30), 0.028, Vector2(0.82, 0.85), Vector2(1.06, 1.05))
+			)
+
+	# Angular low-poly skull with brow & hollow eye sockets
+	var skull: MeshInstance3D = visual.get_node_or_null("SkullMesh") as MeshInstance3D
+	if skull:
+		LowPolyMeshes.swap_mesh(
+			skull,
+			LowPolyMeshes.lathe("skel_skull", [
+				Vector3(0.13, -0.17, 0.78),
+				Vector3(0.22, -0.05, 0.94),
+				Vector3(0.24, 0.08, 1.04),
+				Vector3(0.19, 0.20, 1.08),
+				Vector3(0.0, 0.24, 1.10),
+			], 7, 0.92, 1.05, false, true)
+		)
+		LowPolyMeshes.add_detail(
+			skull, "SocketL",
+			LowPolyMeshes.beveled_block("skel_socket", Vector3(0.095, 0.085, 0.06), 0.015),
+			socket_mat, Vector3(-0.08, 0.0, -0.20)
+		)
+		LowPolyMeshes.add_detail(
+			skull, "SocketR",
+			LowPolyMeshes.beveled_block("skel_socket", Vector3(0.095, 0.085, 0.06), 0.015),
+			socket_mat, Vector3(0.08, 0.0, -0.20)
+		)
+		LowPolyMeshes.add_detail(
+			skull, "SkullCrownBand",
+			LowPolyMeshes.beveled_block("skel_band", Vector3(0.36, 0.06, 0.34), 0.02),
+			iron_mat, Vector3(0.0, 0.14, 0.0)
+		)
+
+	var jaw: MeshInstance3D = visual.get_node_or_null("JawMesh") as MeshInstance3D
+	if jaw:
+		LowPolyMeshes.swap_mesh(
+			jaw,
+			LowPolyMeshes.beveled_block("skel_jaw", Vector3(0.20, 0.13, 0.20), 0.025, Vector2(1.06, 1.0), Vector2(0.72, 0.78))
+		)
+
+	for eye_name in ["EyeL", "EyeR"]:
+		var eye: MeshInstance3D = visual.get_node_or_null(eye_name) as MeshInstance3D
+		if eye:
+			LowPolyMeshes.swap_mesh(eye, LowPolyMeshes.crystal("skel_eye", 0.048, 0.09, 4))
+
+	# Left arm with battered iron buckler shield
+	var l_arm: MeshInstance3D = visual.get_node_or_null("LeftArmMesh") as MeshInstance3D
+	if l_arm:
+		LowPolyMeshes.swap_mesh(
+			l_arm,
+			LowPolyMeshes.lathe("skel_arm", [
+				Vector3(0.068, -0.24, 0.84),
+				Vector3(0.052, 0.0, 0.96),
+				Vector3(0.072, 0.24, 1.04),
+			], 5)
+		)
+		LowPolyMeshes.add_detail(
+			l_arm, "BucklerShield",
+			LowPolyMeshes.shield("skel_buckler", 0.44, 0.56, 0.075),
+			iron_mat, Vector3(-0.08, -0.14, -0.08), Vector3(-42.0, -28.0, 12.0)
+		)
+		LowPolyMeshes.add_detail(
+			l_arm, "BucklerBoss",
+			LowPolyMeshes.crystal("skel_boss", 0.075, 0.10, 4),
+			rust_trim, Vector3(-0.11, -0.14, -0.13), Vector3(45.0, -28.0, 0.0)
+		)
+
+	# Weapon pivot: curved jagged falchion blade
+	var w_pivot: Node3D = visual.get_node_or_null("WeaponPivot") as Node3D
+	if w_pivot:
+		var r_arm: MeshInstance3D = w_pivot.get_node_or_null("RightArmMesh") as MeshInstance3D
+		if r_arm:
+			LowPolyMeshes.swap_mesh(
+				r_arm,
+				LowPolyMeshes.lathe("skel_arm", [
+					Vector3(0.068, -0.24, 0.84),
+					Vector3(0.052, 0.0, 0.96),
+					Vector3(0.072, 0.24, 1.04),
+				], 5)
+			)
+		var guard: MeshInstance3D = w_pivot.get_node_or_null("GuardMesh") as MeshInstance3D
+		if guard:
+			LowPolyMeshes.swap_mesh(
+				guard,
+				LowPolyMeshes.beveled_block("skel_guard", Vector3(0.30, 0.08, 0.09), 0.02, Vector2(1.08, 0.9), Vector2(0.85, 1.0))
+			)
+		var blade: MeshInstance3D = w_pivot.get_node_or_null("BladeMesh") as MeshInstance3D
+		if blade:
+			LowPolyMeshes.swap_mesh(
+				blade,
+				LowPolyMeshes.sword_blade("skel_falchion", 1.12, 0.17, 0.06, 0.30, -0.11, 1.05)
+			)
+			# Keep bone_mat referenced cleanly
+			if bone_mat == null:
+				pass
+
+
+static func upgrade_brute(brute: Node3D) -> void:
+	var visual: Node3D = brute.get_node_or_null("Visual") as Node3D
+	if visual == null:
+		return
+
+	var magma_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+		Color(1.0, 0.55, 0.14, 1.0), 0.15, 0.35, Color(1.0, 0.42, 0.08, 1.0), 2.8
+	)
+	var dark_rock: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.24, 0.22, 0.22, 1.0), 0.08, 0.90)
+
+	# Massive trapezoidal beveled monolith torso
+	var body_mesh: MeshInstance3D = visual.get_node_or_null("BodyMesh") as MeshInstance3D
+	if body_mesh:
+		LowPolyMeshes.swap_mesh(
+			body_mesh,
+			LowPolyMeshes.beveled_block("brute_torso", Vector3(1.30, 1.24, 0.94), 0.14, Vector2(1.14, 1.06), Vector2(0.76, 0.82))
+		)
+		# Glowing dorsal magma crystals emerging from back
+		LowPolyMeshes.add_detail(
+			body_mesh, "BackCrystalC",
+			LowPolyMeshes.crystal("brute_back_crys", 0.18, 0.52, 5),
+			magma_mat, Vector3(0.0, 0.52, 0.32), Vector3(-28.0, 0.0, 0.0)
+		)
+		LowPolyMeshes.add_detail(
+			body_mesh, "BackCrystalL",
+			LowPolyMeshes.crystal("brute_back_crys_s", 0.13, 0.38, 5),
+			magma_mat, Vector3(-0.32, 0.46, 0.28), Vector3(-24.0, 0.0, 18.0)
+		)
+		LowPolyMeshes.add_detail(
+			body_mesh, "BackCrystalR",
+			LowPolyMeshes.crystal("brute_back_crys_s", 0.13, 0.38, 5),
+			magma_mat, Vector3(0.32, 0.46, 0.28), Vector3(-24.0, 0.0, -18.0)
+		)
+
+	# Jagged boulder shoulders with crystal shards
+	for side in ["L", "R"]:
+		var sh: MeshInstance3D = visual.get_node_or_null("Shoulder%s" % side) as MeshInstance3D
+		if sh:
+			LowPolyMeshes.swap_mesh(
+				sh,
+				LowPolyMeshes.beveled_block("brute_shoulder", Vector3(0.64, 0.58, 0.68), 0.11, Vector2(0.86, 0.88), Vector2(1.06, 1.02))
+			)
+			LowPolyMeshes.add_detail(
+				sh, "MagmaShard",
+				LowPolyMeshes.crystal("brute_sh_crys", 0.11, 0.34, 5),
+				magma_mat, Vector3(-0.10 if side == "L" else 0.10, 0.30, 0.0), Vector3(0.0, 0.0, 22.0 if side == "L" else -22.0)
+			)
+
+		var leg: MeshInstance3D = visual.get_node_or_null("LegPivot%s/Leg%s" % [side, side]) as MeshInstance3D
+		if leg:
+			LowPolyMeshes.swap_mesh(
+				leg,
+				LowPolyMeshes.beveled_block("brute_leg", Vector3(0.42, 0.64, 0.46), 0.065, Vector2(1.06, 1.04), Vector2(0.88, 0.90))
+			)
+		var foot: MeshInstance3D = visual.get_node_or_null("LegPivot%s/Foot%s" % [side, side]) as MeshInstance3D
+		if foot:
+			LowPolyMeshes.swap_mesh(
+				foot,
+				LowPolyMeshes.beveled_block("brute_foot", Vector3(0.50, 0.20, 0.62), 0.05, Vector2(0.86, 0.86), Vector2(1.08, 1.06))
+			)
+
+	# Horned monolith head
+	var head: MeshInstance3D = visual.get_node_or_null("HeadMesh") as MeshInstance3D
+	if head:
+		LowPolyMeshes.swap_mesh(
+			head,
+			LowPolyMeshes.beveled_block("brute_head", Vector3(0.60, 0.48, 0.54), 0.08, Vector2(0.92, 0.90), Vector2(1.04, 1.02))
+		)
+		LowPolyMeshes.add_detail(
+			head, "HornL",
+			LowPolyMeshes.curved_horn("brute_horn_l", 0.28, 0.08, 0.02, Vector3(-0.08, 0.0, -0.06), 3, 5),
+			dark_rock, Vector3(-0.22, 0.18, -0.04), Vector3(12.0, 0.0, 28.0)
+		)
+		LowPolyMeshes.add_detail(
+			head, "HornR",
+			LowPolyMeshes.curved_horn("brute_horn_r", 0.28, 0.08, 0.02, Vector3(0.08, 0.0, -0.06), 3, 5),
+			dark_rock, Vector3(0.22, 0.18, -0.04), Vector3(12.0, 0.0, -28.0)
+		)
+
+	var eye: MeshInstance3D = visual.get_node_or_null("EyeVisor") as MeshInstance3D
+	if eye:
+		LowPolyMeshes.swap_mesh(eye, LowPolyMeshes.beveled_block("brute_eye", Vector3(0.38, 0.09, 0.12), 0.02))
+
+	var core: MeshInstance3D = visual.get_node_or_null("CoreMesh") as MeshInstance3D
+	if core:
+		LowPolyMeshes.swap_mesh(core, LowPolyMeshes.crystal("brute_core", 0.26, 0.50, 6))
+		core.rotation_degrees = Vector3.ZERO
+		core.scale = Vector3(1.0, 1.0, 0.65)
+
+	# Monolith arms & runic fists
+	var arms: Node3D = visual.get_node_or_null("ArmsPivot") as Node3D
+	if arms:
+		for prefix in ["Left", "Right"]:
+			var arm: MeshInstance3D = arms.get_node_or_null("%sArmMesh" % prefix) as MeshInstance3D
+			if arm:
+				LowPolyMeshes.swap_mesh(
+					arm,
+					LowPolyMeshes.beveled_block("brute_arm", Vector3(0.38, 0.86, 0.40), 0.065, Vector2(0.92, 0.92), Vector2(1.08, 1.08))
+				)
+			var fist: MeshInstance3D = arms.get_node_or_null("%sFistMesh" % prefix) as MeshInstance3D
+			if fist:
+				LowPolyMeshes.swap_mesh(
+					fist,
+					LowPolyMeshes.beveled_block("brute_fist", Vector3(0.56, 0.56, 0.58), 0.095, Vector2(0.92, 0.92), Vector2(1.08, 1.06))
+				)
+			var knuckle: MeshInstance3D = arms.get_node_or_null("%sKnuckleMesh" % prefix) as MeshInstance3D
+			if knuckle:
+				LowPolyMeshes.swap_mesh(
+					knuckle,
+					LowPolyMeshes.beveled_block("brute_knuckle", Vector3(0.46, 0.14, 0.16), 0.03)
+				)
+
+
+static func upgrade_cultist(cultist: Node3D) -> void:
+	var visual: Node3D = cultist.get_node_or_null("Visual") as Node3D
+	if visual == null:
+		return
+
+	var gold_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.92, 0.74, 0.28, 1.0), 0.75, 0.28)
+	var crimson_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.56, 0.12, 0.24, 1.0), 0.05, 0.76)
+
+	# Draped fluted warlock robe
+	var body_mesh: MeshInstance3D = visual.get_node_or_null("BodyMesh") as MeshInstance3D
+	if body_mesh:
+		LowPolyMeshes.swap_mesh(
+			body_mesh,
+			LowPolyMeshes.lathe("cultist_robe", [
+				Vector3(0.56, -0.70, 0.72),
+				Vector3(0.46, -0.30, 0.86),
+				Vector3(0.32, 0.14, 0.96),
+				Vector3(0.34, 0.50, 1.04),
+				Vector3(0.24, 0.68, 1.06),
+			], 9, 1.04, 0.96, true, true, 0.06)
+		)
+
+	# High-collared scalloped ritual mantle
+	var mantle: MeshInstance3D = visual.get_node_or_null("MantleMesh") as MeshInstance3D
+	if mantle:
+		LowPolyMeshes.swap_mesh(
+			mantle,
+			LowPolyMeshes.lathe("cultist_mantle", [
+				Vector3(0.50, -0.18, 0.84),
+				Vector3(0.44, 0.04, 0.98),
+				Vector3(0.34, 0.18, 1.06),
+				Vector3(0.22, 0.22, 1.08),
+			], 8, 1.12, 0.95)
+		)
+		LowPolyMeshes.add_detail(
+			mantle, "MantleClasp",
+			LowPolyMeshes.crystal("cultist_clasp", 0.09, 0.16, 4),
+			gold_mat, Vector3(0.0, 0.04, -0.40), Vector3(0.0, 0.0, 0.0), Vector3(1.0, 1.0, 0.5)
+		)
+
+	var sash: MeshInstance3D = visual.get_node_or_null("SashMesh") as MeshInstance3D
+	if sash:
+		LowPolyMeshes.swap_mesh(
+			sash,
+			LowPolyMeshes.beveled_block("cultist_sash", Vector3(0.18, 1.16, 0.08), 0.022, Vector2(0.84, 1.0), Vector2(1.18, 1.0))
+		)
+
+	# Pointed low-poly cowl hood
+	var hood: MeshInstance3D = visual.get_node_or_null("HoodMesh") as MeshInstance3D
+	if hood:
+		LowPolyMeshes.swap_mesh(
+			hood,
+			LowPolyMeshes.lathe("cultist_hood", [
+				Vector3(0.28, -0.24, 0.76),
+				Vector3(0.32, -0.02, 0.94),
+				Vector3(0.27, 0.18, 1.04),
+				Vector3(0.14, 0.30, 1.08),
+				Vector3(0.0, 0.35, 1.10),
+			], 7, 1.0, 1.12, false, true)
+		)
+		LowPolyMeshes.add_detail(
+			hood, "HoodTrim",
+			LowPolyMeshes.beveled_block("cultist_hood_trim", Vector3(0.42, 0.07, 0.10), 0.02),
+			gold_mat, Vector3(0.0, 0.16, -0.24), Vector3(14.0, 0.0, 0.0)
+		)
+
+	var cowl_tip: MeshInstance3D = visual.get_node_or_null("CowlTipMesh") as MeshInstance3D
+	if cowl_tip:
+		LowPolyMeshes.swap_mesh(
+			cowl_tip,
+			LowPolyMeshes.curved_horn("cultist_cowl_tip", 0.46, 0.20, 0.025, Vector3(0.0, 0.0, 0.16), 3, 6)
+		)
+
+	var face_shadow: MeshInstance3D = visual.get_node_or_null("FaceShadowMesh") as MeshInstance3D
+	if face_shadow:
+		LowPolyMeshes.swap_mesh(
+			face_shadow,
+			LowPolyMeshes.lathe("cultist_shadow", [
+				Vector3(0.14, -0.17, 0.7),
+				Vector3(0.21, 0.0, 0.8),
+				Vector3(0.15, 0.17, 0.85),
+			], 6)
+		)
+
+	for eye_name in ["EyeL", "EyeR"]:
+		var eye: MeshInstance3D = visual.get_node_or_null(eye_name) as MeshInstance3D
+		if eye:
+			LowPolyMeshes.swap_mesh(eye, LowPolyMeshes.crystal("cultist_eye", 0.048, 0.09, 4))
+
+	# Gnarled twisted warlock staff + curved crescent prongs + floating crystal
+	var staff_pivot: Node3D = visual.get_node_or_null("StaffPivot") as Node3D
+	if staff_pivot:
+		var staff: MeshInstance3D = staff_pivot.get_node_or_null("StaffMesh") as MeshInstance3D
+		if staff:
+			LowPolyMeshes.swap_mesh(
+				staff,
+				LowPolyMeshes.lathe("cultist_staff", [
+					Vector3(0.062, -0.82, 0.78),
+					Vector3(0.046, -0.25, 0.90),
+					Vector3(0.055, 0.25, 0.98),
+					Vector3(0.044, 0.68, 1.04),
+					Vector3(0.088, 0.84, 1.08),
+				], 6, 1.0, 1.0, true, true, 0.28)
+			)
+			# Cloth ribbon wrapped below staff crown
+			LowPolyMeshes.add_detail(
+				staff, "StaffRibbon",
+				LowPolyMeshes.beveled_block("cultist_ribbon", Vector3(0.13, 0.16, 0.13), 0.025),
+				crimson_mat, Vector3(0.0, 0.64, 0.0)
+			)
+		var fork_l: MeshInstance3D = staff_pivot.get_node_or_null("StaffForkL") as MeshInstance3D
+		if fork_l:
+			LowPolyMeshes.swap_mesh(
+				fork_l,
+				LowPolyMeshes.curved_horn("cultist_prong_l", 0.36, 0.045, 0.015, Vector3(0.11, 0.0, 0.0), 3, 5)
+			)
+			fork_l.position = Vector3(-0.10, 0.78, -0.25)
+			fork_l.rotation_degrees = Vector3(0.0, 0.0, 24.0)
+		var fork_r: MeshInstance3D = staff_pivot.get_node_or_null("StaffForkR") as MeshInstance3D
+		if fork_r:
+			LowPolyMeshes.swap_mesh(
+				fork_r,
+				LowPolyMeshes.curved_horn("cultist_prong_r", 0.36, 0.045, 0.015, Vector3(-0.11, 0.0, 0.0), 3, 5)
+			)
+			fork_r.position = Vector3(0.10, 0.78, -0.25)
+			fork_r.rotation_degrees = Vector3(0.0, 0.0, -24.0)
+		var orb: MeshInstance3D = staff_pivot.get_node_or_null("StaffOrbMesh") as MeshInstance3D
+		if orb:
+			LowPolyMeshes.swap_mesh(orb, LowPolyMeshes.crystal("cultist_orb", 0.20, 0.44, 6))
+
+
+static func upgrade_boss_warden(boss: Node3D) -> void:
+	var visual: Node3D = boss.get_node_or_null("Visual") as Node3D
+	if visual == null:
+		return
+
+	var crown_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+		Color(0.98, 0.72, 0.22, 1.0), 0.80, 0.24, Color(0.95, 0.46, 0.12, 1.0), 1.6
+	)
+	var obs_dark: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.11, 0.10, 0.16, 1.0), 0.55, 0.42)
+
+	# Towering beveled obsidian chestplate + horned gorget
+	var body_mesh: MeshInstance3D = visual.get_node_or_null("BodyMesh") as MeshInstance3D
+	if body_mesh:
+		LowPolyMeshes.swap_mesh(
+			body_mesh,
+			LowPolyMeshes.beveled_block("boss_torso", Vector3(1.56, 1.48, 1.04), 0.14, Vector2(1.12, 1.06), Vector2(0.80, 0.84))
+		)
+		LowPolyMeshes.add_detail(
+			body_mesh, "Gorget",
+			LowPolyMeshes.lathe("boss_gorget", [
+				Vector3(0.50, -0.08, 0.88),
+				Vector3(0.58, 0.10, 1.04),
+				Vector3(0.44, 0.18, 1.08),
+			], 8, 1.12, 0.94),
+			crown_mat, Vector3(0.0, 0.76, 0.0)
+		)
+
+	var tasset: MeshInstance3D = visual.get_node_or_null("TassetMesh") as MeshInstance3D
+	if tasset:
+		LowPolyMeshes.swap_mesh(
+			tasset,
+			LowPolyMeshes.beveled_block("boss_tasset", Vector3(1.54, 0.24, 1.06), 0.06, Vector2(0.92, 0.92), Vector2(1.08, 1.06))
+		)
+
+	# Huge spiked arched obsidian pauldrons
+	for side in ["L", "R"]:
+		var p: MeshInstance3D = visual.get_node_or_null("Pauldron%s" % side) as MeshInstance3D
+		if p:
+			LowPolyMeshes.swap_mesh(p, LowPolyMeshes.pauldron("boss_pauldron", 0.78, 0.64, 0.86, 0.12))
+			p.rotation_degrees = Vector3(0.0, 0.0 if side == "L" else 180.0, 18.0 if side == "L" else -18.0)
+			LowPolyMeshes.add_detail(
+				p, "PauldronSpike1",
+				LowPolyMeshes.curved_horn("boss_sh_spike", 0.42, 0.09, 0.018, Vector3(-0.10, 0.0, 0.0), 3, 5),
+				crown_mat, Vector3(-0.14, 0.26, 0.0), Vector3(0.0, 0.0, 26.0)
+			)
+			LowPolyMeshes.add_detail(
+				p, "PauldronSpike2",
+				LowPolyMeshes.curved_horn("boss_sh_spike_s", 0.28, 0.065, 0.015, Vector3(-0.08, 0.0, 0.0), 2, 4),
+				crown_mat, Vector3(0.08, 0.28, -0.18), Vector3(-14.0, 0.0, 12.0)
+			)
+
+		var leg: MeshInstance3D = visual.get_node_or_null("LegPivot%s/Leg%s" % [side, side]) as MeshInstance3D
+		if leg:
+			LowPolyMeshes.swap_mesh(
+				leg,
+				LowPolyMeshes.beveled_block("boss_leg", Vector3(0.46, 0.86, 0.50), 0.07, Vector2(1.06, 1.04), Vector2(0.84, 0.88))
+			)
+			LowPolyMeshes.add_detail(
+				leg, "KneePlate",
+				LowPolyMeshes.crystal("boss_knee", 0.14, 0.24, 4),
+				crown_mat, Vector3(0.0, 0.04, -0.24), Vector3(0.0, 0.0, 0.0), Vector3(1.0, 1.0, 0.5)
+			)
+		var boot: MeshInstance3D = visual.get_node_or_null("LegPivot%s/Boot%s" % [side, side]) as MeshInstance3D
+		if boot:
+			LowPolyMeshes.swap_mesh(
+				boot,
+				LowPolyMeshes.beveled_block("boss_boot", Vector3(0.54, 0.24, 0.68), 0.055, Vector2(0.84, 0.82), Vector2(1.08, 1.06))
+			)
+
+	# Sweeping tattered royal war-cape
+	var cape_mesh: MeshInstance3D = visual.get_node_or_null("CapePivot/CapeMesh") as MeshInstance3D
+	if cape_mesh:
+		LowPolyMeshes.swap_mesh(
+			cape_mesh,
+			LowPolyMeshes.cape("boss_cape", 1.18, 1.62, 1.92, 0.08, 0.14, 0.20)
+		)
+
+	# Horned obsidian warhelm & jagged 5-spire crown
+	var helm: MeshInstance3D = visual.get_node_or_null("HelmMesh") as MeshInstance3D
+	if helm:
+		LowPolyMeshes.swap_mesh(
+			helm,
+			LowPolyMeshes.lathe("boss_helm", [
+				Vector3(0.30, -0.32, 0.78),
+				Vector3(0.38, -0.10, 0.94),
+				Vector3(0.40, 0.14, 1.04),
+				Vector3(0.32, 0.30, 1.08),
+				Vector3(0.0, 0.36, 1.10),
+			], 8, 0.96, 1.02, false, true, 0.0, PI / 8.0)
+		)
+		LowPolyMeshes.add_detail(
+			helm, "HelmHornL",
+			LowPolyMeshes.curved_horn("boss_helm_horn_l", 0.44, 0.08, 0.015, Vector3(-0.14, 0.0, -0.10), 3, 5),
+			obs_dark, Vector3(-0.30, 0.14, 0.0), Vector3(14.0, 0.0, 36.0)
+		)
+		LowPolyMeshes.add_detail(
+			helm, "HelmHornR",
+			LowPolyMeshes.curved_horn("boss_helm_horn_r", 0.44, 0.08, 0.015, Vector3(0.14, 0.0, -0.10), 3, 5),
+			obs_dark, Vector3(0.30, 0.14, 0.0), Vector3(14.0, 0.0, -36.0)
+		)
+
+	var eye: MeshInstance3D = visual.get_node_or_null("EyeVisor") as MeshInstance3D
+	if eye:
+		LowPolyMeshes.swap_mesh(eye, LowPolyMeshes.beveled_block("boss_visor", Vector3(0.48, 0.11, 0.14), 0.025))
+
+	var crown_base: MeshInstance3D = visual.get_node_or_null("CrownBase") as MeshInstance3D
+	if crown_base:
+		LowPolyMeshes.swap_mesh(
+			crown_base,
+			LowPolyMeshes.lathe("boss_crown_base", [
+				Vector3(0.39, -0.09, 0.88),
+				Vector3(0.45, 0.09, 1.08),
+			], 8, 1.02, 0.96, true, true, 0.0, PI / 8.0)
+		)
+	for sp_name in ["CrownSpireL", "CrownSpireC", "CrownSpireR"]:
+		var sp: MeshInstance3D = visual.get_node_or_null(sp_name) as MeshInstance3D
+		if sp:
+			LowPolyMeshes.swap_mesh(sp, LowPolyMeshes.crystal("boss_spire", 0.09, 0.50, 4))
+
+	# Molten heart crystal
+	var core: MeshInstance3D = visual.get_node_or_null("CoreMesh") as MeshInstance3D
+	if core:
+		LowPolyMeshes.swap_mesh(core, LowPolyMeshes.crystal("boss_core", 0.34, 0.68, 6))
+
+	# Colossal runic greatsword
+	var w_pivot: Node3D = visual.get_node_or_null("WeaponPivot") as Node3D
+	if w_pivot:
+		var r_arm: MeshInstance3D = w_pivot.get_node_or_null("RightArmMesh") as MeshInstance3D
+		if r_arm:
+			LowPolyMeshes.swap_mesh(
+				r_arm,
+				LowPolyMeshes.beveled_block("boss_arm", Vector3(0.38, 0.38, 0.88), 0.06, Vector2(1.0, 1.0), Vector2(0.86, 0.95))
+			)
+		var guard: MeshInstance3D = w_pivot.get_node_or_null("CrossguardMesh") as MeshInstance3D
+		if guard:
+			LowPolyMeshes.swap_mesh(
+				guard,
+				LowPolyMeshes.beveled_block("boss_guard", Vector3(0.96, 0.20, 0.24), 0.05, Vector2(1.06, 0.9), Vector2(0.86, 1.0))
+			)
+			LowPolyMeshes.add_detail(
+				guard, "GuardSpireL",
+				LowPolyMeshes.curved_horn("boss_guard_wing", 0.32, 0.075, 0.02, Vector3(0.0, 0.0, -0.10), 2, 4),
+				crown_mat, Vector3(-0.42, 0.0, 0.0), Vector3(0.0, 0.0, 78.0)
+			)
+			LowPolyMeshes.add_detail(
+				guard, "GuardSpireR",
+				LowPolyMeshes.curved_horn("boss_guard_wing", 0.32, 0.075, 0.02, Vector3(0.0, 0.0, -0.10), 2, 4),
+				crown_mat, Vector3(0.42, 0.0, 0.0), Vector3(0.0, 0.0, -78.0)
+			)
+		var blade: MeshInstance3D = w_pivot.get_node_or_null("BladeMesh") as MeshInstance3D
+		if blade:
+			LowPolyMeshes.swap_mesh(
+				blade,
+				LowPolyMeshes.sword_blade("boss_greatsword", 2.48, 0.34, 0.13, 0.24, 0.0, 1.16)
+			)
+
+
+static func upgrade_projectile(proj: Node3D) -> void:
+	var vis: MeshInstance3D = proj.get_node_or_null("Visual") as MeshInstance3D
+	if vis == null:
+		return
+	LowPolyMeshes.swap_mesh(vis, LowPolyMeshes.crystal("proj_crystal", 0.20, 0.56, 5))
+	vis.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+
+
+static func upgrade_hazard_orb(orb: Node3D) -> void:
+	var vis: MeshInstance3D = orb.get_node_or_null("Visual") as MeshInstance3D
+	if vis == null:
+		return
+	var mat: StandardMaterial3D = LowPolyMeshes.swap_mesh(vis, LowPolyMeshes.crystal("hazard_crystal", 0.56, 1.16, 6))
+	var ring_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+		Color(0.24, 0.16, 0.22, 1.0), 0.72, 0.32, Color(0.95, 0.18, 0.20, 1.0), 0.55
+	)
+	LowPolyMeshes.add_detail(
+		vis, "OrbitBand",
+		LowPolyMeshes.lathe("hazard_band", [
+			Vector3(0.66, -0.07, 0.85),
+			Vector3(0.72, 0.0, 1.06),
+			Vector3(0.66, 0.07, 0.90),
+		], 8),
+		ring_mat, Vector3.ZERO, Vector3(24.0, 0.0, 18.0)
+	)
+	if mat == null:
+		pass

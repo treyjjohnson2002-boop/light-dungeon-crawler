@@ -23,6 +23,7 @@ signal difficulty_select_requested(newly_unlocked_tier: int, can_continue_gear: 
 signal run_next_difficulty_chosen(tier: int, keep_gear: bool)
 signal meta_progress_changed
 signal camera_mode_changed(is_first_person: bool)
+signal merchant_open_requested(merchant_name: String)
 
 const PROGRESS_PATH: String = "user://dungeon_progress.json"
 const BASE_INVENTORY_SLOTS: int = 12
@@ -420,6 +421,10 @@ func request_difficulty_select(newly_unlocked_tier: int = 0, can_continue_gear: 
 func choose_next_difficulty(tier: int, keep_gear: bool = true) -> void:
 	set_difficulty(tier)
 	run_next_difficulty_chosen.emit(current_difficulty_tier, keep_gear)
+
+
+func request_merchant_open(merchant_name: String = "Bram the Peddler") -> void:
+	merchant_open_requested.emit(merchant_name)
 
 
 func register_player(peer_id: int, player: Node3D) -> void:

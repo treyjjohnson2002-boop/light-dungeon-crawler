@@ -93,6 +93,8 @@ func _ready() -> void:
 	slash_arc.visible = false
 	_cast_arm_rest_pos = cast_arm_pivot.position
 
+	var style_info: Dictionary = LowPolyStylizer.upgrade_player(self)
+
 	_base_body_material = _duplicate_mesh_material(body_mesh)
 	_sword_material = _duplicate_mesh_material(sword_mesh)
 	_slash_material = _duplicate_mesh_material(slash_arc)
@@ -101,9 +103,15 @@ func _ready() -> void:
 	if _armor_plate_material:
 		armor_pauldron_l.set_surface_override_material(0, _armor_plate_material)
 		armor_pauldron_r.set_surface_override_material(0, _armor_plate_material)
+		for extra_plate in style_info.get("armor_plate_nodes", []):
+			if extra_plate is MeshInstance3D:
+				(extra_plate as MeshInstance3D).set_surface_override_material(0, _armor_plate_material)
 	_armor_trim_material = _duplicate_mesh_material(armor_trim_mesh)
 	if _armor_trim_material:
 		armor_sigil_mesh.set_surface_override_material(0, _armor_trim_material)
+		for extra_trim in style_info.get("armor_trim_nodes", []):
+			if extra_trim is MeshInstance3D:
+				(extra_trim as MeshInstance3D).set_surface_override_material(0, _armor_trim_material)
 
 	health.health_changed.connect(_on_health_changed)
 	health.damaged.connect(_on_damaged)
@@ -255,6 +263,24 @@ func unequip_gear_slot(slot_type: String) -> void:
 		GameState.log_event("Bag is full! Remove an item before unequipping.")
 
 
+func sell_bag_item(bag_index: int) -> Dictionary:
+	if inventory == null:
+		return {"ok": false}
+	var res: Dictionary = inventory.sell_from_bag(bag_index)
+	if bool(res.get("ok", false)):
+		GameState.log_event("Sold %s for +%dg! (Treasury: %dg)" % [str(res["name"]), int(res["gold"]), GameState.banked_gold])
+	return res
+
+
+func sell_all_extra_gear() -> Dictionary:
+	if inventory == null:
+		return {"ok": false, "count": 0, "gold": 0}
+	var res: Dictionary = inventory.sell_all_extra_gear()
+	if bool(res.get("ok", false)):
+		GameState.log_event("Sold %d spare gear item(s) for +%dg! (Treasury: %dg)" % [int(res["count"]), int(res["gold"]), GameState.banked_gold])
+	return res
+
+
 func _apply_cosmetics() -> void:
 	var cape_cfg: Dictionary = GameState.get_cape_cosmetic()
 	var aura_cfg: Dictionary = GameState.get_aura_cosmetic()
@@ -393,6 +419,8 @@ func _tick_timers(delta: float) -> void:
 		cast_arm_pivot.position = cast_arm_pivot.position.lerp(_cast_arm_rest_pos, 10.0 * delta)
 		cast_arm_pivot.rotation = cast_arm_pivot.rotation.lerp(Vector3.ZERO, 10.0 * delta)
 		cast_orb_mesh.scale = cast_orb_mesh.scale.lerp(Vector3.ONE, 10.0 * delta)
+	if cast_orb_mesh:
+		cast_orb_mesh.rotation.y += delta * (5.2 if _cast_anim_timer > 0.0 else 1.8)
 
 	if _sword_glow_timer > 0.0:
 		_sword_glow_timer = maxf(0.0, _sword_glow_timer - delta)
@@ -661,8 +689,13 @@ func _apply_gravity(delta: float) -> void:
 
 
 func _duplicate_mesh_material(mesh_node: MeshInstance3D) -> StandardMaterial3D:
-	if mesh_node and mesh_node.mesh and mesh_node.mesh.surface_get_material(0) is StandardMaterial3D:
-		var mat: StandardMaterial3D = (mesh_node.mesh.surface_get_material(0) as StandardMaterial3D).duplicate()
+	if mesh_node == null:
+		return null
+	var src: Material = mesh_node.get_surface_override_material(0)
+	if src == null and mesh_node.mesh != null and mesh_node.mesh.get_surface_count() > 0:
+		src = mesh_node.mesh.surface_get_material(0)
+	if src is StandardMaterial3D:
+		var mat: StandardMaterial3D = (src as StandardMaterial3D).duplicate()
 		mesh_node.set_surface_override_material(0, mat)
 		return mat
 	return null

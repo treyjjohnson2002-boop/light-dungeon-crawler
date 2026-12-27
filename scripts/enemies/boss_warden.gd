@@ -45,6 +45,10 @@ var _telegraph_mat: StandardMaterial3D
 var _core_mat: StandardMaterial3D
 
 
+func _upgrade_visual_model() -> void:
+	LowPolyStylizer.upgrade_boss_warden(self)
+
+
 func _on_enemy_ready() -> void:
 	cleave_hitbox.damage = cleave_damage
 	cleave_hitbox.knockback_force = 9.0

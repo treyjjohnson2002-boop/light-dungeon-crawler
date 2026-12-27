@@ -13,6 +13,7 @@ signal enemy_died(enemy: EnemyBase)
 @export var turn_speed: float = 10.0
 @export var gravity: float = 24.0
 @export var show_hp_label: bool = true
+@export var drops_loot: bool = true
 
 @onready var health: HealthComponent = $HealthComponent
 @onready var hurtbox: HurtboxComponent = $HurtboxComponent
@@ -34,6 +35,7 @@ var _cape_pivot: Node3D
 
 func _ready() -> void:
 	add_to_group("enemies")
+	_upgrade_visual_model()
 	_body_material = _duplicate_mesh_material(body_mesh)
 	if visual:
 		_leg_pivot_l = visual.get_node_or_null("LegPivotL") as Node3D
@@ -48,6 +50,10 @@ func _ready() -> void:
 		hp_label.visible = show_hp_label
 	_update_hp_label()
 	_on_enemy_ready()
+
+
+func _upgrade_visual_model() -> void:
+	pass
 
 
 func _on_enemy_ready() -> void:
@@ -199,8 +205,13 @@ func _update_hp_label() -> void:
 
 
 func _duplicate_mesh_material(mesh_node: MeshInstance3D) -> StandardMaterial3D:
-	if mesh_node and mesh_node.mesh and mesh_node.mesh.surface_get_material(0) is StandardMaterial3D:
-		var mat: StandardMaterial3D = (mesh_node.mesh.surface_get_material(0) as StandardMaterial3D).duplicate()
+	if mesh_node == null:
+		return null
+	var src: Material = mesh_node.get_surface_override_material(0)
+	if src == null and mesh_node.mesh != null and mesh_node.mesh.get_surface_count() > 0:
+		src = mesh_node.mesh.surface_get_material(0)
+	if src is StandardMaterial3D:
+		var mat: StandardMaterial3D = (src as StandardMaterial3D).duplicate()
 		mesh_node.set_surface_override_material(0, mat)
 		return mat
 	return null
@@ -228,8 +239,11 @@ func _on_died(_source_id: int) -> void:
 		col.set_deferred("disabled", true)
 	if hp_label:
 		hp_label.visible = false
-	GameState.grant_xp(xp_reward)
-	GameState.log_event("%s defeated! +%d XP" % [enemy_name, xp_reward])
+	if xp_reward > 0:
+		GameState.grant_xp(xp_reward)
+		GameState.log_event("%s defeated! +%d XP" % [enemy_name, xp_reward])
+	else:
+		GameState.log_event("%s defeated! (No XP — destroy the nest!)" % enemy_name)
 	enemy_died.emit(self)
 
 

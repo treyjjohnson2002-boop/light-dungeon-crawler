@@ -26,6 +26,7 @@ var _consumed: bool = false
 func _ready() -> void:
 	area_entered.connect(_on_area_entered)
 	body_entered.connect(_on_body_entered)
+	LowPolyStylizer.upgrade_projectile(self)
 
 
 func setup(spawn_dir: Vector3, proj_team: String, proj_owner_id: int, proj_damage: int = 18, spell_info: Dictionary = {}) -> void:
@@ -60,14 +61,20 @@ func setup(spawn_dir: Vector3, proj_team: String, proj_owner_id: int, proj_damag
 
 func _physics_process(delta: float) -> void:
 	global_position += direction * speed * delta
+	if visual:
+		visual.rotation.z += delta * 7.5
 	_age += delta
 	if _age >= lifetime:
 		queue_free()
 
 
 func _apply_element_color(col: Color) -> void:
-	if visual and visual.mesh and visual.mesh.surface_get_material(0) is StandardMaterial3D:
-		var mat: StandardMaterial3D = (visual.mesh.surface_get_material(0) as StandardMaterial3D).duplicate()
+	if visual:
+		var src: Material = visual.get_surface_override_material(0)
+		if src == null and visual.mesh != null and visual.mesh.get_surface_count() > 0:
+			src = visual.mesh.surface_get_material(0)
+		var mat: StandardMaterial3D = (src as StandardMaterial3D).duplicate() if src is StandardMaterial3D else LowPolyMeshes.make_mat(col)
+		mat.vertex_color_use_as_albedo = true
 		mat.albedo_color = col
 		mat.emission_enabled = true
 		mat.emission = col

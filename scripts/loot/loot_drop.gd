@@ -71,58 +71,66 @@ func _build_visual(title: String, col: Color, kind_style: String, show_beam: boo
 	_visual = Node3D.new()
 	add_child(_visual)
 
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = col
-	mat.emission_enabled = true
-	mat.emission = col
-	mat.emission_energy_multiplier = 2.0
-	mat.roughness = 0.3
-	mat.metallic = 0.45
+	var mat: StandardMaterial3D = LowPolyMeshes.make_mat(col, 0.48, 0.28, col, 1.85)
+	var trim_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.95, 0.78, 0.30, 1.0), 0.76, 0.26)
+	var cork_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.56, 0.38, 0.22, 1.0), 0.0, 0.85)
 
 	var mesh_inst: MeshInstance3D = MeshInstance3D.new()
 	if kind_style == "gold":
-		var coin: CylinderMesh = CylinderMesh.new()
-		coin.top_radius = 0.24
-		coin.bottom_radius = 0.24
-		coin.height = 0.08
-		coin.material = mat
-		mesh_inst.mesh = coin
+		mesh_inst.mesh = LowPolyMeshes.lathe("loot_coin", [
+			Vector3(0.22, -0.045, 0.86),
+			Vector3(0.26, 0.0, 1.08),
+			Vector3(0.22, 0.045, 0.96),
+		], 8)
+		mesh_inst.set_surface_override_material(0, mat)
 		mesh_inst.rotation.x = deg_to_rad(90.0)
 	elif kind_style == "consumable":
-		var bottle: CylinderMesh = CylinderMesh.new()
-		bottle.top_radius = 0.14
-		bottle.bottom_radius = 0.2
-		bottle.height = 0.42
-		bottle.material = mat
-		mesh_inst.mesh = bottle
+		mesh_inst.mesh = LowPolyMeshes.lathe("loot_potion", [
+			Vector3(0.14, -0.22, 0.80),
+			Vector3(0.22, -0.06, 0.98),
+			Vector3(0.19, 0.08, 1.04),
+			Vector3(0.08, 0.16, 1.02),
+			Vector3(0.10, 0.22, 1.06),
+		], 7)
+		mesh_inst.set_surface_override_material(0, mat)
+		LowPolyMeshes.add_detail(
+			_visual, "Cork",
+			LowPolyMeshes.lathe("loot_cork", [
+				Vector3(0.065, -0.04, 0.88),
+				Vector3(0.075, 0.04, 1.04),
+			], 6),
+			cork_mat, Vector3(0.0, 0.25, 0.0)
+		)
 	elif kind_style == "weapon":
-		var blade: BoxMesh = BoxMesh.new()
-		blade.size = Vector3(0.14, 0.78, 0.22)
-		blade.material = mat
-		mesh_inst.mesh = blade
-		mesh_inst.rotation.z = deg_to_rad(25.0)
+		mesh_inst.mesh = LowPolyMeshes.sword_blade("loot_sword", 0.78, 0.16, 0.06, 0.25, 0.0, 1.15)
+		mesh_inst.set_surface_override_material(0, mat)
+		mesh_inst.rotation_degrees = Vector3(68.0, 0.0, 22.0)
+		LowPolyMeshes.add_detail(
+			mesh_inst, "LootGuard",
+			LowPolyMeshes.beveled_block("loot_guard", Vector3(0.32, 0.08, 0.09), 0.02),
+			trim_mat, Vector3(0.0, 0.0, 0.36)
+		)
 	elif kind_style == "armor":
-		var chest: BoxMesh = BoxMesh.new()
-		chest.size = Vector3(0.52, 0.54, 0.28)
-		chest.material = mat
-		mesh_inst.mesh = chest
-		var sh_mesh: BoxMesh = BoxMesh.new()
-		sh_mesh.size = Vector3(0.22, 0.2, 0.26)
-		sh_mesh.material = mat
-		var left_sh: MeshInstance3D = MeshInstance3D.new()
-		left_sh.mesh = sh_mesh
-		left_sh.position = Vector3(-0.34, 0.16, 0.0)
-		_visual.add_child(left_sh)
-		var right_sh: MeshInstance3D = MeshInstance3D.new()
-		right_sh.mesh = sh_mesh
-		right_sh.position = Vector3(0.34, 0.16, 0.0)
-		_visual.add_child(right_sh)
+		mesh_inst.mesh = LowPolyMeshes.beveled_block("loot_armor_chest", Vector3(0.54, 0.56, 0.32), 0.065, Vector2(1.08, 1.02), Vector2(0.82, 0.84))
+		mesh_inst.set_surface_override_material(0, mat)
+		LowPolyMeshes.add_detail(
+			_visual, "PauldronL",
+			LowPolyMeshes.pauldron("loot_pauldron", 0.24, 0.20, 0.28, 0.04),
+			mat, Vector3(-0.34, 0.18, 0.0), Vector3(0.0, 0.0, 14.0)
+		)
+		LowPolyMeshes.add_detail(
+			_visual, "PauldronR",
+			LowPolyMeshes.pauldron("loot_pauldron", 0.24, 0.20, 0.28, 0.04),
+			mat, Vector3(0.34, 0.18, 0.0), Vector3(0.0, 180.0, -14.0)
+		)
+		LowPolyMeshes.add_detail(
+			_visual, "ChestCrest",
+			LowPolyMeshes.crystal("loot_crest", 0.09, 0.18, 4),
+			trim_mat, Vector3(0.0, 0.06, -0.17), Vector3.ZERO, Vector3(1.0, 1.0, 0.45)
+		)
 	else:
-		var gem: SphereMesh = SphereMesh.new()
-		gem.radius = 0.26
-		gem.height = 0.52
-		gem.material = mat
-		mesh_inst.mesh = gem
+		mesh_inst.mesh = LowPolyMeshes.crystal("loot_relic", 0.26, 0.56, 6)
+		mesh_inst.set_surface_override_material(0, mat)
 	_visual.add_child(mesh_inst)
 
 	# Rarity light pillar for rare/epic/legendary gear

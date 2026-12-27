@@ -39,6 +39,14 @@ extends CanvasLayer
 @onready var bag_grid: GridContainer = $InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/BagCenter/BagGrid
 @onready var close_inv_button: Button = $InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/CloseInvButton
 
+@onready var merchant_overlay: CenterContainer = $MerchantOverlay
+@onready var merchant_title_label: Label = $MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox/MerchantTitleLabel
+@onready var merchant_stats_label: Label = $MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox/MerchantStatsLabel
+@onready var merchant_bag_grid: GridContainer = $MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox/MerchantBagCenter/MerchantBagGrid
+@onready var merchant_feedback_label: Label = $MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox/MerchantFeedbackLabel
+@onready var sell_all_gear_button: Button = $MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox/MerchantButtonsRow/SellAllGearButton
+@onready var close_merchant_button: Button = $MerchantOverlay/MerchantPanel/MerchMargin/MerchantVBox/MerchantButtonsRow/CloseMerchantButton
+
 @onready var tooltip_panel: PanelContainer = $ItemTooltipPanel
 @onready var tooltip_name_label: Label = $ItemTooltipPanel/TooltipMargin/TooltipVBox/TooltipNameLabel
 @onready var tooltip_rarity_label: Label = $ItemTooltipPanel/TooltipMargin/TooltipVBox/TooltipRarityLabel
@@ -73,12 +81,14 @@ var _banner_timer: float = 0.0
 var _last_boss_phase: int = 1
 var _last_hp: int = 100
 var _last_max_hp: int = 100
+var _active_merchant_name: String = "Bram the Peddler"
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	level_up_overlay.visible = false
 	inventory_overlay.visible = false
+	merchant_overlay.visible = false
 	pause_overlay.visible = false
 	difficulty_overlay.visible = false
 	game_over_overlay.visible = false
@@ -91,6 +101,8 @@ func _ready() -> void:
 	choice_btn_2.pressed.connect(func() -> void: _select_choice(1))
 	choice_btn_3.pressed.connect(func() -> void: _select_choice(2))
 	close_inv_button.pressed.connect(_close_inventory)
+	sell_all_gear_button.pressed.connect(_on_sell_all_gear_pressed)
+	close_merchant_button.pressed.connect(_close_merchant_shop)
 	resume_button.pressed.connect(_close_pause_menu)
 	pause_inventory_button.pressed.connect(_open_inventory_from_pause)
 	pause_camera_button.pressed.connect(_on_toggle_camera_pressed)
@@ -116,6 +128,7 @@ func _ready() -> void:
 	GameState.victory_reached.connect(_on_victory_reached)
 	GameState.difficulty_select_requested.connect(_on_difficulty_select_requested)
 	GameState.camera_mode_changed.connect(_on_camera_mode_changed)
+	GameState.merchant_open_requested.connect(_on_merchant_open_requested)
 
 	var player: Player = _get_local_player()
 	if player:
@@ -149,7 +162,7 @@ func _process(delta: float) -> void:
 			banner_container.visible = false
 
 	if tooltip_panel.visible:
-		if not inventory_overlay.visible:
+		if not inventory_overlay.visible and not merchant_overlay.visible:
 			tooltip_panel.visible = false
 		else:
 			_position_tooltip_at_mouse()
@@ -158,7 +171,7 @@ func _process(delta: float) -> void:
 
 
 func _sync_crosshair() -> void:
-	var any_modal: bool = level_up_overlay.visible or inventory_overlay.visible or pause_overlay.visible or difficulty_overlay.visible or game_over_overlay.visible
+	var any_modal: bool = level_up_overlay.visible or inventory_overlay.visible or merchant_overlay.visible or pause_overlay.visible or difficulty_overlay.visible or game_over_overlay.visible
 	crosshair_container.visible = GameState.first_person_camera and not any_modal
 
 
@@ -197,12 +210,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		return
 
+	if merchant_overlay.visible:
+		if event.is_action_pressed("pause_game") or event.is_action_pressed("interact") or event.is_action_pressed("toggle_inventory"):
+			_close_merchant_shop()
+			get_viewport().set_input_as_handled()
+		return
+
 	if pause_overlay.visible and event.is_action_pressed("restart_level"):
 		_on_restart_pressed()
 		get_viewport().set_input_as_handled()
 		return
 
-	if event.is_action_pressed("toggle_camera") and not inventory_overlay.visible and not pause_overlay.visible:
+	if event.is_action_pressed("toggle_camera") and not inventory_overlay.visible and not pause_overlay.visible and not merchant_overlay.visible:
 		_on_toggle_camera_pressed()
 		get_viewport().set_input_as_handled()
 		return
@@ -259,7 +278,7 @@ func _open_pause_menu() -> void:
 
 func _close_pause_menu() -> void:
 	pause_overlay.visible = false
-	if not level_up_overlay.visible and not inventory_overlay.visible and not difficulty_overlay.visible:
+	if not level_up_overlay.visible and not inventory_overlay.visible and not merchant_overlay.visible and not difficulty_overlay.visible:
 		get_tree().paused = false
 
 
@@ -280,6 +299,7 @@ func _on_difficulty_select_requested(newly_unlocked_tier: int, can_continue_gear
 func _open_difficulty_menu(newly_unlocked_tier: int, can_continue_gear: bool) -> void:
 	tooltip_panel.visible = false
 	inventory_overlay.visible = false
+	merchant_overlay.visible = false
 	pause_overlay.visible = false
 
 	if newly_unlocked_tier > 0:
@@ -339,12 +359,13 @@ func _select_difficulty_tier(tier: int, allow_keep: bool) -> void:
 
 func _close_difficulty_menu() -> void:
 	difficulty_overlay.visible = false
-	if not level_up_overlay.visible and not inventory_overlay.visible and not pause_overlay.visible:
+	if not level_up_overlay.visible and not inventory_overlay.visible and not merchant_overlay.visible and not pause_overlay.visible:
 		get_tree().paused = false
 
 
 func _open_inventory() -> void:
 	tooltip_panel.visible = false
+	merchant_overlay.visible = false
 	var player: Player = _get_local_player()
 	if player and player.inventory:
 		_last_inv_snapshot = player.inventory.get_snapshot()
@@ -356,7 +377,35 @@ func _open_inventory() -> void:
 func _close_inventory() -> void:
 	tooltip_panel.visible = false
 	inventory_overlay.visible = false
-	if not level_up_overlay.visible and not pause_overlay.visible and not difficulty_overlay.visible:
+	if not level_up_overlay.visible and not merchant_overlay.visible and not pause_overlay.visible and not difficulty_overlay.visible:
+		get_tree().paused = false
+
+
+func _on_merchant_open_requested(merchant_name: String) -> void:
+	if level_up_overlay.visible or game_over_overlay.visible or difficulty_overlay.visible:
+		return
+	_active_merchant_name = merchant_name
+	_open_merchant_shop()
+
+
+func _open_merchant_shop() -> void:
+	tooltip_panel.visible = false
+	inventory_overlay.visible = false
+	pause_overlay.visible = false
+	var player: Player = _get_local_player()
+	if player and player.inventory:
+		_last_inv_snapshot = player.inventory.get_snapshot()
+	merchant_feedback_label.text = "\"Show me your spare dungeon spoils! Gold goes straight to your Treasury.\""
+	merchant_feedback_label.add_theme_color_override("font_color", Color(0.86, 0.88, 0.72, 1.0))
+	_refresh_merchant_panel()
+	merchant_overlay.visible = true
+	get_tree().paused = true
+
+
+func _close_merchant_shop() -> void:
+	tooltip_panel.visible = false
+	merchant_overlay.visible = false
+	if not level_up_overlay.visible and not inventory_overlay.visible and not pause_overlay.visible and not difficulty_overlay.visible:
 		get_tree().paused = false
 
 
@@ -441,10 +490,11 @@ func _create_item_slot_box(entry: Dictionary, empty_label: String, is_equipped: 
 	return btn
 
 
-func _show_item_tooltip(entry: Dictionary, is_equipped: bool) -> void:
+func _show_item_tooltip(entry: Dictionary, is_equipped: bool, is_merchant_mode: bool = false) -> void:
 	var rarity: String = str(entry.get("rarity", "common"))
 	var item_type: String = str(entry.get("type", "consumable"))
 	var r_col: Color = InventoryComponent.get_rarity_color(rarity)
+	var sell_val: int = InventoryComponent.get_sell_value(str(entry.get("id", "")))
 
 	var tip_sb: StyleBoxFlat = _make_slot_style(r_col, Color(0.07, 0.07, 0.11, 0.96), 2)
 	tooltip_panel.add_theme_stylebox_override("panel", tip_sb)
@@ -457,9 +507,11 @@ func _show_item_tooltip(entry: Dictionary, is_equipped: bool) -> void:
 	tooltip_rarity_label.text = "%s %s" % [rarity.to_upper(), item_type.to_upper()]
 	tooltip_rarity_label.add_theme_color_override("font_color", r_col.lerp(Color.WHITE, 0.25))
 
-	tooltip_desc_label.text = str(entry.get("description", ""))
+	tooltip_desc_label.text = "%s\nSell Value: %dg" % [str(entry.get("description", "")), sell_val]
 
-	if is_equipped:
+	if is_merchant_mode:
+		tooltip_hint_label.text = "Click: Sell 1 for +%dg" % sell_val
+	elif is_equipped:
 		tooltip_hint_label.text = "Click: Unequip to Backpack"
 	elif item_type == "consumable":
 		tooltip_hint_label.text = "Left-Click: Use  |  Right-Click: Remove"
@@ -473,6 +525,136 @@ func _show_item_tooltip(entry: Dictionary, is_equipped: bool) -> void:
 
 func _hide_item_tooltip() -> void:
 	tooltip_panel.visible = false
+
+
+func _create_merchant_slot_box(entry: Dictionary, bag_idx: int) -> Button:
+	var btn: Button = Button.new()
+	btn.custom_minimum_size = Vector2(68, 72)
+	btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	btn.expand_icon = false
+	btn.focus_mode = Control.FOCUS_NONE
+
+	if entry.is_empty():
+		var empty_sb: StyleBoxFlat = _make_slot_style(Color(0.24, 0.26, 0.32, 0.9), Color(0.10, 0.11, 0.15, 0.92), 2)
+		btn.add_theme_stylebox_override("normal", empty_sb)
+		btn.add_theme_stylebox_override("hover", empty_sb)
+		btn.add_theme_stylebox_override("pressed", empty_sb)
+		btn.disabled = true
+		return btn
+
+	var rarity: String = str(entry.get("rarity", "common"))
+	var r_col: Color = InventoryComponent.get_rarity_color(rarity)
+	var sell_val: int = InventoryComponent.get_sell_value(str(entry.get("id", "")))
+	var fill_col: Color = Color(r_col.r * 0.18 + 0.08, r_col.g * 0.18 + 0.08, r_col.b * 0.18 + 0.10, 0.96)
+	var hover_fill: Color = Color(0.36, 0.30, 0.10, 0.98)
+
+	btn.add_theme_stylebox_override("normal", _make_slot_style(r_col, fill_col, 2))
+	btn.add_theme_stylebox_override("hover", _make_slot_style(Color(1.0, 0.88, 0.32, 1.0), hover_fill, 3))
+	btn.add_theme_stylebox_override("pressed", _make_slot_style(Color.WHITE, hover_fill, 3))
+	btn.icon = InventoryArt.get_item_icon(str(entry["id"]))
+	btn.text = ""
+
+	# Stack quantity badge in top-right corner
+	var qty: int = int(entry.get("qty", 1))
+	if qty > 1:
+		var qty_lbl: Label = Label.new()
+		qty_lbl.text = "x%d" % qty
+		qty_lbl.anchor_left = 1.0
+		qty_lbl.anchor_top = 0.0
+		qty_lbl.anchor_right = 1.0
+		qty_lbl.anchor_bottom = 0.0
+		qty_lbl.offset_left = -28.0
+		qty_lbl.offset_top = 2.0
+		qty_lbl.offset_right = -4.0
+		qty_lbl.offset_bottom = 18.0
+		qty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		qty_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		qty_lbl.add_theme_font_size_override("font_size", 11)
+		qty_lbl.add_theme_color_override("font_color", Color.WHITE)
+		btn.add_child(qty_lbl)
+
+	# Gold sell price badge along bottom edge
+	var price_lbl: Label = Label.new()
+	price_lbl.text = "+%dg" % sell_val
+	price_lbl.anchor_left = 0.0
+	price_lbl.anchor_top = 1.0
+	price_lbl.anchor_right = 1.0
+	price_lbl.anchor_bottom = 1.0
+	price_lbl.offset_left = 2.0
+	price_lbl.offset_top = -18.0
+	price_lbl.offset_right = -2.0
+	price_lbl.offset_bottom = -1.0
+	price_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	price_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	price_lbl.add_theme_font_size_override("font_size", 11)
+	price_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.36, 1.0))
+	btn.add_child(price_lbl)
+
+	var item_copy: Dictionary = entry.duplicate(true)
+	btn.mouse_entered.connect(func() -> void: _show_item_tooltip(item_copy, false, true))
+	btn.mouse_exited.connect(_hide_item_tooltip)
+	btn.pressed.connect(func() -> void: _on_merchant_item_sell_clicked(bag_idx))
+	return btn
+
+
+func _refresh_merchant_panel() -> void:
+	tooltip_panel.visible = false
+	merchant_title_label.text = "WANDERING MERCHANT — %s" % _active_merchant_name.to_upper()
+
+	var run_gold: int = int(_last_inv_snapshot.get("gold", 0))
+	var bag: Array = _last_inv_snapshot.get("bag", [])
+	var max_slots: int = int(_last_inv_snapshot.get("max_slots", GameState.get_max_inventory_slots()))
+	merchant_stats_label.text = "Run Gold: %dg  |  Treasury: %dg  |  Backpack: %d / %d" % [
+		run_gold,
+		GameState.banked_gold,
+		bag.size(),
+		max_slots,
+	]
+
+	for child in merchant_bag_grid.get_children():
+		child.queue_free()
+
+	for i in range(max_slots):
+		var entry: Dictionary = bag[i] if i < bag.size() else {}
+		merchant_bag_grid.add_child(_create_merchant_slot_box(entry, i))
+
+	var player: Player = _get_local_player()
+	var summary: Dictionary = player.inventory.get_extra_gear_sell_summary() if (player and player.inventory) else {"count": 0, "gold": 0}
+	var gear_count: int = int(summary["count"])
+	var gear_gold: int = int(summary["gold"])
+	sell_all_gear_button.disabled = gear_count <= 0
+	if gear_count > 0:
+		sell_all_gear_button.text = "Sell All Extra Gear (%d items: +%dg)" % [gear_count, gear_gold]
+		sell_all_gear_button.add_theme_color_override("font_color", Color(1.0, 0.90, 0.38, 1.0))
+	else:
+		sell_all_gear_button.text = "No Extra Gear in Backpack"
+		sell_all_gear_button.add_theme_color_override("font_color", Color(0.62, 0.65, 0.72, 1.0))
+
+
+func _on_merchant_item_sell_clicked(bag_index: int) -> void:
+	var player: Player = _get_local_player()
+	if player == null:
+		return
+	var res: Dictionary = player.sell_bag_item(bag_index)
+	if bool(res.get("ok", false)):
+		merchant_feedback_label.text = "Sold %s for +%dg! (Treasury: %dg)" % [str(res["name"]), int(res["gold"]), GameState.banked_gold]
+		merchant_feedback_label.add_theme_color_override("font_color", Color(0.55, 0.98, 0.65, 1.0))
+	if player.inventory:
+		_last_inv_snapshot = player.inventory.get_snapshot()
+	_refresh_merchant_panel()
+
+
+func _on_sell_all_gear_pressed() -> void:
+	var player: Player = _get_local_player()
+	if player == null:
+		return
+	var res: Dictionary = player.sell_all_extra_gear()
+	if bool(res.get("ok", false)):
+		merchant_feedback_label.text = "Sold %d extra gear item(s) for +%dg! (Treasury: %dg)" % [int(res["count"]), int(res["gold"]), GameState.banked_gold]
+		merchant_feedback_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.38, 1.0))
+	if player.inventory:
+		_last_inv_snapshot = player.inventory.get_snapshot()
+	_refresh_merchant_panel()
 
 
 func _refresh_inventory_panel() -> void:
@@ -609,6 +791,8 @@ func _on_player_inventory_changed(peer_id: int, snapshot: Dictionary) -> void:
 	_refresh_hp_label()
 	if inventory_overlay.visible:
 		_refresh_inventory_panel()
+	if merchant_overlay.visible:
+		_refresh_merchant_panel()
 
 
 func _on_player_leveled_up(peer_id: int, _new_level: int) -> void:
@@ -616,6 +800,7 @@ func _on_player_leveled_up(peer_id: int, _new_level: int) -> void:
 		return
 	tooltip_panel.visible = false
 	inventory_overlay.visible = false
+	merchant_overlay.visible = false
 	pause_overlay.visible = false
 	_open_level_up_menu()
 
@@ -626,6 +811,7 @@ func _on_player_died(peer_id: int) -> void:
 	tooltip_panel.visible = false
 	level_up_overlay.visible = false
 	inventory_overlay.visible = false
+	merchant_overlay.visible = false
 	pause_overlay.visible = false
 	difficulty_overlay.visible = false
 	game_over_overlay.visible = true

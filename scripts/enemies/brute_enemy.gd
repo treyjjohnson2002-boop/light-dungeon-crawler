@@ -22,6 +22,10 @@ var _state_timer: float = 0.0
 var _telegraph_mat: StandardMaterial3D
 
 
+func _upgrade_visual_model() -> void:
+	LowPolyStylizer.upgrade_brute(self)
+
+
 func _on_enemy_ready() -> void:
 	slam_hitbox.damage = slam_damage
 	slam_hitbox.knockback_force = slam_knockback

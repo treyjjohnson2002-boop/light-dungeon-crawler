@@ -22,6 +22,10 @@ var _lunge_dir: Vector3 = Vector3.FORWARD
 var _slash_mat: StandardMaterial3D
 
 
+func _upgrade_visual_model() -> void:
+	LowPolyStylizer.upgrade_rusher(self)
+
+
 func _on_enemy_ready() -> void:
 	attack_hitbox.damage = attack_damage
 	attack_hitbox.knockback_force = attack_knockback

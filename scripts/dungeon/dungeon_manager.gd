@@ -8,6 +8,8 @@ extends Node
 const RUSHER_SCENE: PackedScene = preload("res://scenes/enemies/rusher_enemy.tscn")
 const CULTIST_SCENE: PackedScene = preload("res://scenes/enemies/cultist_enemy.tscn")
 const BRUTE_SCENE: PackedScene = preload("res://scenes/enemies/brute_enemy.tscn")
+const SPIDER_SCENE: PackedScene = preload("res://scenes/enemies/spider_enemy.tscn")
+const SPIDER_NEST_SCENE: PackedScene = preload("res://scenes/enemies/spider_nest.tscn")
 const BOSS_SCENE: PackedScene = preload("res://scenes/enemies/boss_warden.tscn")
 const HAZARD_ORB_SCENE: PackedScene = preload("res://scenes/enemies/hazard_orb.tscn")
 
@@ -35,7 +37,9 @@ var _wall_north_header: StaticBody3D
 var _active_pillars: Array = []
 var _active_hazards: Array = []
 var _active_enemies: Array = []
+var _active_nests: Array = []
 var _active_chest: RewardChest = null
+var _active_merchant: DungeonMerchant = null
 var _total_zone_enemies: int = 0
 
 var _current_zone_index: int = 0
@@ -158,6 +162,7 @@ func _build_zone_definitions() -> void:
 			"enemies": [
 				{"type": "rusher", "pos": Vector3(-4.5, 0.2, -6.2)},
 				{"type": "rusher", "pos": Vector3(4.5, 0.2, -6.2)},
+				{"type": "spider", "pos": Vector3(-2.0, 0.2, -4.4)},
 				{"type": "cultist", "pos": Vector3(0.0, 0.2, -7.2)},
 			],
 		},
@@ -178,13 +183,13 @@ func _build_zone_definitions() -> void:
 			"pillars": [
 				{"pos": Vector3(-6.4, 0.0, -1.2), "size": Vector3(1.7, 3.8, 3.8)},
 				{"pos": Vector3(6.4, 0.0, -1.2), "size": Vector3(1.7, 3.8, 3.8)},
-				{"pos": Vector3(0.0, 0.0, -6.0), "size": Vector3(2.2, 4.0, 1.6)},
+				{"pos": Vector3(0.0, 0.0, -5.2), "size": Vector3(2.2, 4.0, 1.6)},
 			],
 			"hazards": [],
 			"enemies": [
 				{"type": "rusher", "pos": Vector3(-9.2, 0.2, -4.8)},
 				{"type": "rusher", "pos": Vector3(9.2, 0.2, -4.8)},
-				{"type": "rusher", "pos": Vector3(0.0, 0.2, -2.8)},
+				{"type": "spider_nest", "pos": Vector3(0.0, 0.0, -8.2)},
 				{"type": "cultist", "pos": Vector3(-6.2, 0.2, -7.8)},
 				{"type": "cultist", "pos": Vector3(6.2, 0.2, -7.8)},
 			],
@@ -249,7 +254,7 @@ func _build_zone_definitions() -> void:
 				{"type": "brute", "pos": Vector3(4.6, 0.2, -5.8)},
 				{"type": "cultist", "pos": Vector3(-8.8, 0.2, -9.0)},
 				{"type": "cultist", "pos": Vector3(8.8, 0.2, -9.0)},
-				{"type": "rusher", "pos": Vector3(0.0, 0.2, -8.4)},
+				{"type": "spider_nest", "pos": Vector3(0.0, 0.0, -8.8)},
 			],
 		},
 		{
@@ -276,10 +281,10 @@ func _build_zone_definitions() -> void:
 			"enemies": [
 				{"type": "rusher", "pos": Vector3(-7.0, 0.2, -2.0)},
 				{"type": "rusher", "pos": Vector3(7.0, 0.2, -2.0)},
-				{"type": "rusher", "pos": Vector3(0.0, 0.2, -5.2)},
+				{"type": "spider", "pos": Vector3(-2.5, 0.2, -5.8)},
+				{"type": "spider", "pos": Vector3(2.5, 0.2, -5.8)},
 				{"type": "cultist", "pos": Vector3(-5.8, 0.2, -7.8)},
 				{"type": "cultist", "pos": Vector3(5.8, 0.2, -7.8)},
-				{"type": "cultist", "pos": Vector3(0.0, 0.2, -8.0)},
 				{"type": "brute", "pos": Vector3(0.0, 0.2, -0.8)},
 			],
 		},
@@ -308,8 +313,8 @@ func _build_zone_definitions() -> void:
 				{"pos": Vector3(6.8, 0.0, 6.2), "offset": Vector3(-13.6, 0.0, 0.0), "speed": 1.8},
 			],
 			"enemies": [
-				{"type": "rusher", "pos": Vector3(-7.8, 0.2, -8.5)},
-				{"type": "rusher", "pos": Vector3(7.8, 0.2, -8.5)},
+				{"type": "spider_nest", "pos": Vector3(-7.8, 0.0, -9.2)},
+				{"type": "spider_nest", "pos": Vector3(7.8, 0.0, -9.2)},
 				{"type": "rusher", "pos": Vector3(0.0, 0.2, -6.2)},
 				{"type": "brute", "pos": Vector3(-6.2, 0.2, -2.5)},
 				{"type": "brute", "pos": Vector3(6.2, 0.2, -2.5)},
@@ -347,7 +352,7 @@ func _build_zone_definitions() -> void:
 				{"type": "rusher", "pos": Vector3(10.2, 0.2, -3.2)},
 				{"type": "cultist", "pos": Vector3(-9.6, 0.2, -8.6)},
 				{"type": "cultist", "pos": Vector3(9.6, 0.2, -8.6)},
-				{"type": "cultist", "pos": Vector3(0.0, 0.2, -8.8)},
+				{"type": "spider_nest", "pos": Vector3(0.0, 0.0, -8.8)},
 			],
 		},
 		{
@@ -401,6 +406,7 @@ func _start_zone(zone_idx: int, instant_terrain: bool = false) -> void:
 	_clear_hazards()
 	_clear_loot()
 	_active_enemies.clear()
+	_active_nests.clear()
 	_total_zone_enemies = (zone["enemies"] as Array).size()
 
 	# Compute randomized room size variation (non-boss rooms subtly shift dimensions each run)
@@ -628,13 +634,21 @@ func _spawn_zone_encounters(zone: Dictionary) -> void:
 		_active_hazards.append(orb)
 
 	for e_spec in zone["enemies"]:
-		var scene: PackedScene = _scene_for_enemy_type(str(e_spec["type"]))
+		var e_type: String = str(e_spec["type"])
+		var scene: PackedScene = _scene_for_enemy_type(e_type)
 		if scene == null:
 			continue
 		var enemy = scene.instantiate()
 		_enemy_container.add_child(enemy)
 		enemy.global_position = _clamp_pos_inside_room(e_spec["pos"], 2.2, 2.5)
-		if enemy is EnemyBase:
+		if enemy is SpiderNest:
+			enemy.global_position.y = 0.0
+			if not is_equal_approx(hp_mult, 1.0) or not is_equal_approx(dmg_mult, 1.0) or not is_equal_approx(spd_mult, 1.0):
+				enemy.apply_difficulty_scale(hp_mult, dmg_mult, spd_mult)
+			enemy.spider_spawned.connect(_on_nest_spider_spawned)
+			enemy.nest_destroyed.connect(_on_nest_destroyed)
+			_active_nests.append(enemy)
+		elif enemy is EnemyBase:
 			if not is_equal_approx(hp_mult, 1.0) or not is_equal_approx(dmg_mult, 1.0) or not is_equal_approx(spd_mult, 1.0):
 				enemy.apply_difficulty_scale(hp_mult, dmg_mult, spd_mult)
 			enemy.enemy_died.connect(_on_enemy_died)
@@ -642,7 +656,7 @@ func _spawn_zone_encounters(zone: Dictionary) -> void:
 		if enemy is BossWarden:
 			enemy.phase_changed.connect(_on_boss_phase_changed)
 
-	GameState.report_enemies_remaining(_active_enemies.size(), _total_zone_enemies)
+	_report_remaining_threats()
 
 
 func _scene_for_enemy_type(enemy_type: String) -> PackedScene:
@@ -653,24 +667,55 @@ func _scene_for_enemy_type(enemy_type: String) -> PackedScene:
 			return CULTIST_SCENE
 		"brute":
 			return BRUTE_SCENE
+		"spider":
+			return SPIDER_SCENE
+		"spider_nest":
+			return SPIDER_NEST_SCENE
 		"boss_warden":
 			return BOSS_SCENE
 		_:
 			return RUSHER_SCENE
 
 
-func _on_enemy_died(enemy: EnemyBase) -> void:
-	_spawn_enemy_loot(enemy)
-	_active_enemies.erase(enemy)
-	var remaining: int = _active_enemies.size()
-	GameState.report_enemies_remaining(remaining, _total_zone_enemies)
+func _get_remaining_threats() -> int:
+	return _active_enemies.size() + _active_nests.size()
 
-	if remaining <= 0:
+
+func _report_remaining_threats() -> void:
+	var rem: int = _get_remaining_threats()
+	_total_zone_enemies = maxi(_total_zone_enemies, rem)
+	GameState.report_enemies_remaining(rem, _total_zone_enemies)
+
+
+func _on_nest_spider_spawned(spider: SpiderEnemy) -> void:
+	if spider == null or not is_instance_valid(spider):
+		return
+	spider.enemy_died.connect(_on_enemy_died)
+	_active_enemies.append(spider)
+	_total_zone_enemies += 1
+	_report_remaining_threats()
+
+
+func _on_nest_destroyed(nest: SpiderNest) -> void:
+	_spawn_nest_loot(nest)
+	_active_nests.erase(nest)
+	_report_remaining_threats()
+	if _get_remaining_threats() <= 0:
+		_on_room_cleared()
+
+
+func _on_enemy_died(enemy: EnemyBase) -> void:
+	if enemy != null and enemy.drops_loot:
+		_spawn_enemy_loot(enemy)
+	_active_enemies.erase(enemy)
+	_report_remaining_threats()
+
+	if _get_remaining_threats() <= 0:
 		_on_room_cleared()
 
 
 func _spawn_enemy_loot(enemy: EnemyBase) -> void:
-	if enemy == null or enemy is BossWarden:
+	if enemy == null or enemy is BossWarden or not enemy.drops_loot:
 		return
 	var parent_node: Node = _loot_container if _loot_container else get_tree().current_scene
 	if parent_node == null:
@@ -703,6 +748,12 @@ func _spawn_enemy_loot(enemy: EnemyBase) -> void:
 		potion_chance = 0.40
 		gear_chance = minf(0.75, 0.32 + gear_bonus)
 		gear_pool = ["crypt_brigandine", "knight_plate", "ember_signet", "guardian_charm", "fury_elixir"]
+	elif enemy is SpiderEnemy:
+		gold_min = 4
+		gold_max = 8
+		potion_chance = 0.24
+		gear_chance = minf(0.60, 0.18 + gear_bonus)
+		gear_pool = ["crypt_brigandine", "tempered_blade", "ember_signet", "fury_elixir"]
 	elif _current_zone_index >= 3:
 		gear_pool.append("knight_plate")
 
@@ -729,6 +780,40 @@ func _spawn_enemy_loot(enemy: EnemyBase) -> void:
 		gear_drop.configure_item(item_id, 1)
 
 
+func _spawn_nest_loot(nest: SpiderNest) -> void:
+	if nest == null:
+		return
+	var parent_node: Node = _loot_container if _loot_container else get_tree().current_scene
+	if parent_node == null:
+		return
+
+	var diff: Dictionary = GameState.get_difficulty_info()
+	var reward_mult: float = float(diff["reward_mult"])
+	var gear_bonus: float = float(diff["gear_bonus"])
+	var pos: Vector3 = nest.global_position + Vector3(0.0, 0.65, 0.0)
+
+	var gold_amt: int = maxi(1, int(round(randi_range(14, 22) * reward_mult * _floor_loop)))
+	var gold_drop: LootDrop = LootDrop.new()
+	parent_node.add_child(gold_drop)
+	gold_drop.global_position = pos
+	gold_drop.configure_gold(gold_amt)
+
+	if randf() <= 0.55:
+		var pot_drop: LootDrop = LootDrop.new()
+		parent_node.add_child(pot_drop)
+		pot_drop.global_position = pos
+		pot_drop.configure_item("health_potion", 1)
+
+	var gear_chance: float = minf(0.82, 0.48 + gear_bonus)
+	if randf() <= gear_chance:
+		var pool: Array = ["crypt_brigandine", "knight_plate", "crimson_fang", "ember_signet", "guardian_charm", "fury_elixir"]
+		var item_id: String = pool[randi() % pool.size()]
+		var gear_drop: LootDrop = LootDrop.new()
+		parent_node.add_child(gear_drop)
+		gear_drop.global_position = pos
+		gear_drop.configure_item(item_id, 1)
+
+
 func _spawn_boss_reward_chest() -> void:
 	var parent_node: Node = _loot_container if _loot_container else get_tree().current_scene
 	if parent_node == null:
@@ -737,6 +822,39 @@ func _spawn_boss_reward_chest() -> void:
 	parent_node.add_child(_active_chest)
 	_active_chest.global_position = Vector3(0.0, 0.0, -2.5)
 	_active_chest.setup(_floor_loop, parent_node)
+
+
+func _spawn_wandering_merchant() -> void:
+	if _active_merchant and is_instance_valid(_active_merchant):
+		return
+	var parent_node: Node = _loot_container if _loot_container else get_tree().current_scene
+	if parent_node == null:
+		return
+
+	var half_w: float = _current_room_size.x * 0.5
+	var half_d: float = _current_room_size.y * 0.5
+	var candidates: Array = [
+		Vector3(-minf(4.8, half_w - 2.6), 0.0, -half_d + 3.4),
+		Vector3(minf(4.8, half_w - 2.6), 0.0, -half_d + 3.4),
+		Vector3(-minf(4.2, half_w - 2.6), 0.0, -half_d + 5.6),
+		Vector3(minf(4.2, half_w - 2.6), 0.0, -half_d + 5.6),
+	]
+	var chosen: Vector3 = candidates[0]
+	for cand in candidates:
+		var clear: bool = true
+		for p in _active_pillars:
+			if is_instance_valid(p) and p is Node3D:
+				var p_pos: Vector3 = (p as Node3D).global_position
+				if Vector2(cand.x - p_pos.x, cand.z - p_pos.z).length() < 2.8:
+					clear = false
+					break
+		if clear:
+			chosen = cand
+			break
+
+	_active_merchant = DungeonMerchant.new()
+	parent_node.add_child(_active_merchant)
+	_active_merchant.global_position = chosen
 
 
 func _on_boss_phase_changed(new_phase: int) -> void:
@@ -769,6 +887,7 @@ func _on_room_cleared() -> void:
 		if _atmosphere:
 			_atmosphere.set_theme(Color(1.0, 0.86, 0.42, 1.0), 3.6, Color(1.0, 0.86, 0.35, 1.0))
 		_spawn_boss_reward_chest()
+		_spawn_wandering_merchant()
 
 		var portal_label: String = "Choose Next Difficulty"
 		if _zone_door:
@@ -778,17 +897,18 @@ func _on_room_cleared() -> void:
 
 		if _last_newly_unlocked_tier > 0:
 			var unlocked_name: String = str(GameState.get_difficulty_info(_last_newly_unlocked_tier)["name"])
-			GameState.log_event("RUN COMPLETE! Unlocked %s Difficulty! Open the Boss Chest, then walk through the golden gate!" % unlocked_name)
+			GameState.log_event("RUN COMPLETE! Unlocked %s! Open the Chest, sell spare gear to the Merchant, then enter the golden gate!" % unlocked_name)
 		else:
-			GameState.log_event("RUN COMPLETE! Open the Boss Reward Chest, then walk through the golden gate to pick your next difficulty!")
+			GameState.log_event("RUN COMPLETE! Open the Boss Chest, sell spare gear to the Merchant, then walk through the golden gate!")
 	else:
 		var next_zone: Dictionary = _zones[_current_zone_index + 1]
 		var next_name: String = str(next_zone["name"])
 		var is_boss_next: bool = bool(next_zone["is_boss"])
+		_spawn_wandering_merchant()
 		if _zone_door:
 			_zone_door.unlock_door(next_name, is_boss_next, false)
 		GameState.report_room_cleared(_current_zone_index + 1, str(current_zone["name"]), next_name)
-		GameState.log_event("Room %d/8 Cleared! Collect your loot, then walk through the North Gate to %s." % [_current_zone_index + 1, next_name])
+		GameState.log_event("Room %d/8 Cleared! Sell extra gear to the Merchant (E) or walk through the North Gate to %s." % [_current_zone_index + 1, next_name])
 
 
 func _on_player_entered_door() -> void:
@@ -823,6 +943,9 @@ func _clear_loot() -> void:
 	if _active_chest and is_instance_valid(_active_chest):
 		_active_chest.queue_free()
 	_active_chest = null
+	if _active_merchant and is_instance_valid(_active_merchant):
+		_active_merchant.queue_free()
+	_active_merchant = null
 	if _loot_container:
 		for child in _loot_container.get_children():
 			child.queue_free()

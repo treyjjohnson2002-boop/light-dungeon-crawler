@@ -24,6 +24,7 @@ const ITEM_DB: Dictionary = {
 		"trim_color": Color(1.0, 0.72, 0.72, 1.0),
 		"description": "Restore 45 HP",
 		"heal": 45,
+		"sell_value": 12,
 	},
 	"fury_elixir": {
 		"id": "fury_elixir",
@@ -35,6 +36,7 @@ const ITEM_DB: Dictionary = {
 		"description": "+45% Sword & Spell damage for 15s",
 		"buff_mult": 1.45,
 		"buff_duration": 15.0,
+		"sell_value": 28,
 	},
 	"tempered_blade": {
 		"id": "tempered_blade",
@@ -45,6 +47,7 @@ const ITEM_DB: Dictionary = {
 		"trim_color": Color(0.55, 0.62, 0.72, 1.0),
 		"description": "+6 Sword Damage",
 		"melee_bonus": 6,
+		"sell_value": 24,
 	},
 	"crimson_fang": {
 		"id": "crimson_fang",
@@ -56,6 +59,7 @@ const ITEM_DB: Dictionary = {
 		"description": "+12 Sword Dmg, +4 Spell Dmg",
 		"melee_bonus": 12,
 		"spell_bonus": 4,
+		"sell_value": 55,
 	},
 	"obsidian_reaver": {
 		"id": "obsidian_reaver",
@@ -67,6 +71,7 @@ const ITEM_DB: Dictionary = {
 		"description": "+22 Sword Dmg, +8 Spell Dmg",
 		"melee_bonus": 22,
 		"spell_bonus": 8,
+		"sell_value": 115,
 	},
 	"crypt_brigandine": {
 		"id": "crypt_brigandine",
@@ -78,6 +83,7 @@ const ITEM_DB: Dictionary = {
 		"description": "+3 Defense, +15 Max HP",
 		"defense_bonus": 3,
 		"max_hp_bonus": 15,
+		"sell_value": 26,
 	},
 	"knight_plate": {
 		"id": "knight_plate",
@@ -89,6 +95,7 @@ const ITEM_DB: Dictionary = {
 		"description": "+6 Defense, +30 Max HP",
 		"defense_bonus": 6,
 		"max_hp_bonus": 30,
+		"sell_value": 60,
 	},
 	"ember_cuirass": {
 		"id": "ember_cuirass",
@@ -100,6 +107,7 @@ const ITEM_DB: Dictionary = {
 		"description": "+9 Defense, +45 Max HP",
 		"defense_bonus": 9,
 		"max_hp_bonus": 45,
+		"sell_value": 110,
 	},
 	"warden_aegis": {
 		"id": "warden_aegis",
@@ -111,6 +119,7 @@ const ITEM_DB: Dictionary = {
 		"description": "+13 Defense, +70 Max HP",
 		"defense_bonus": 13,
 		"max_hp_bonus": 70,
+		"sell_value": 185,
 	},
 	"ember_signet": {
 		"id": "ember_signet",
@@ -121,6 +130,7 @@ const ITEM_DB: Dictionary = {
 		"trim_color": Color(1.0, 0.82, 0.35, 1.0),
 		"description": "+10 Spell Damage",
 		"spell_bonus": 10,
+		"sell_value": 52,
 	},
 	"guardian_charm": {
 		"id": "guardian_charm",
@@ -132,6 +142,7 @@ const ITEM_DB: Dictionary = {
 		"description": "+35 Max HP, +2 Defense",
 		"max_hp_bonus": 35,
 		"defense_bonus": 2,
+		"sell_value": 58,
 	},
 	"warden_crown": {
 		"id": "warden_crown",
@@ -144,6 +155,7 @@ const ITEM_DB: Dictionary = {
 		"spell_bonus": 16,
 		"max_hp_bonus": 45,
 		"speed_bonus": 1.0,
+		"sell_value": 195,
 	},
 }
 
@@ -167,6 +179,23 @@ static func get_item_def(item_id: String) -> Dictionary:
 
 static func get_rarity_color(rarity: String) -> Color:
 	return RARITY_COLORS.get(rarity, Color.WHITE)
+
+
+static func get_sell_value(item_id: String) -> int:
+	var def: Dictionary = get_item_def(item_id)
+	if def.is_empty():
+		return 0
+	if def.has("sell_value"):
+		return maxi(1, int(def["sell_value"]))
+	match str(def.get("rarity", "common")):
+		"rare":
+			return 50
+		"epic":
+			return 110
+		"legendary":
+			return 185
+		_:
+			return 20
 
 
 func add_gold(amount: int) -> void:
@@ -229,6 +258,56 @@ func remove_from_bag(bag_index: int) -> Dictionary:
 		bag.remove_at(bag_index)
 	_emit_snapshot()
 	return entry
+
+
+func sell_from_bag(bag_index: int) -> Dictionary:
+	if bag_index < 0 or bag_index >= bag.size():
+		return {"ok": false}
+	var entry: Dictionary = bag[bag_index].duplicate(true)
+	var item_id: String = str(entry.get("id", ""))
+	var price: int = get_sell_value(item_id)
+	if price <= 0:
+		return {"ok": false}
+	if str(entry.get("type", "")) == "consumable" and int(bag[bag_index]["qty"]) > 1:
+		bag[bag_index]["qty"] = int(bag[bag_index]["qty"]) - 1
+	else:
+		bag.remove_at(bag_index)
+	add_gold(price)
+	return {
+		"ok": true,
+		"id": item_id,
+		"name": str(entry.get("name", item_id)),
+		"gold": price,
+	}
+
+
+func get_extra_gear_sell_summary() -> Dictionary:
+	var count: int = 0
+	var total_gold: int = 0
+	for entry in bag:
+		var item_type: String = str(entry.get("type", ""))
+		if item_type in ["weapon", "armor", "relic"]:
+			count += 1
+			total_gold += get_sell_value(str(entry.get("id", "")))
+	return {"count": count, "gold": total_gold}
+
+
+func sell_all_extra_gear() -> Dictionary:
+	var remaining: Array = []
+	var sold_count: int = 0
+	var total_gold: int = 0
+	for entry in bag:
+		var item_type: String = str(entry.get("type", ""))
+		if item_type in ["weapon", "armor", "relic"]:
+			sold_count += 1
+			total_gold += get_sell_value(str(entry.get("id", "")))
+		else:
+			remaining.append(entry)
+	if sold_count <= 0:
+		return {"ok": false, "count": 0, "gold": 0}
+	bag = remaining
+	add_gold(total_gold)
+	return {"ok": true, "count": sold_count, "gold": total_gold}
 
 
 func unequip_slot(slot_type: String) -> Dictionary:

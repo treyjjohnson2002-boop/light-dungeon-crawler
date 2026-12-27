@@ -23,6 +23,10 @@ var _strafe_sign: float = 1.0
 var _orb_mat: StandardMaterial3D
 
 
+func _upgrade_visual_model() -> void:
+	LowPolyStylizer.upgrade_cultist(self)
+
+
 func _on_enemy_ready() -> void:
 	_strafe_sign = 1.0 if randf() > 0.5 else -1.0
 	_orb_mat = _duplicate_mesh_material(staff_orb)
@@ -35,6 +39,8 @@ func _on_difficulty_scaled(damage_mult: float) -> void:
 
 func _tick_ai(delta: float, target: Node3D) -> void:
 	var spd_mult: float = get_speed_multiplier()
+	if staff_orb:
+		staff_orb.rotation.y += delta * (4.6 if _state == State.CHARGE else 1.8)
 
 	if target == null:
 		velocity.x = move_toward(velocity.x, 0.0, 20.0 * delta)

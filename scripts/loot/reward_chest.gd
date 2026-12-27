@@ -35,59 +35,54 @@ func _build_chest() -> void:
 	_body_root.position = Vector3(0.0, -1.6, 0.0)
 	add_child(_body_root)
 
-	# Stone pedestal
-	var plinth_mesh: BoxMesh = BoxMesh.new()
-	plinth_mesh.size = Vector3(2.2, 0.28, 1.65)
-	var plinth_mat: StandardMaterial3D = StandardMaterial3D.new()
-	plinth_mat.albedo_color = Color(0.28, 0.25, 0.32, 1.0)
-	plinth_mat.roughness = 0.85
-	plinth_mesh.material = plinth_mat
-	var plinth: MeshInstance3D = MeshInstance3D.new()
-	plinth.mesh = plinth_mesh
-	plinth.position = Vector3(0.0, 0.14, 0.0)
-	_body_root.add_child(plinth)
+	# Stepped beveled stone pedestal
+	var plinth_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.28, 0.25, 0.34, 1.0), 0.08, 0.85)
+	LowPolyMeshes.add_detail(
+		_body_root, "Plinth",
+		LowPolyMeshes.beveled_block("chest_plinth", Vector3(2.35, 0.30, 1.75), 0.08, Vector2(0.92, 0.92), Vector2(1.06, 1.06)),
+		plinth_mat, Vector3(0.0, 0.15, 0.0)
+	)
 
 	# Chest wooden/obsidian base
-	var base_mesh: BoxMesh = BoxMesh.new()
-	base_mesh.size = Vector3(1.55, 0.72, 0.98)
-	var wood_mat: StandardMaterial3D = StandardMaterial3D.new()
-	wood_mat.albedo_color = Color(0.42, 0.22, 0.12, 1.0)
-	wood_mat.roughness = 0.7
-	base_mesh.material = wood_mat
-	var base_inst: MeshInstance3D = MeshInstance3D.new()
-	base_inst.mesh = base_mesh
-	base_inst.position = Vector3(0.0, 0.64, 0.0)
-	_body_root.add_child(base_inst)
+	var wood_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.42, 0.22, 0.12, 1.0), 0.05, 0.72)
+	LowPolyMeshes.add_detail(
+		_body_root, "ChestBase",
+		LowPolyMeshes.beveled_block("chest_base", Vector3(1.62, 0.74, 1.04), 0.07, Vector2(1.04, 1.03), Vector2(0.92, 0.92)),
+		wood_mat, Vector3(0.0, 0.65, 0.0)
+	)
 
-	# Golden trim & clasp
-	var gold_mat: StandardMaterial3D = StandardMaterial3D.new()
-	gold_mat.albedo_color = Color(1.0, 0.82, 0.24, 1.0)
-	gold_mat.metallic = 0.75
-	gold_mat.roughness = 0.25
-	gold_mat.emission_enabled = true
-	gold_mat.emission = Color(1.0, 0.72, 0.16, 1.0)
-	gold_mat.emission_energy_multiplier = 1.4
+	# Golden trim straps & faceted lock clasp
+	var gold_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+		Color(1.0, 0.82, 0.24, 1.0), 0.78, 0.25, Color(1.0, 0.72, 0.16, 1.0), 1.3
+	)
+	for band_x in [-0.52, 0.52]:
+		LowPolyMeshes.add_detail(
+			_body_root, "Band_%s" % str(band_x).replace(".", "_"),
+			LowPolyMeshes.beveled_block("chest_band", Vector3(0.14, 0.76, 1.08), 0.025),
+			gold_mat, Vector3(band_x, 0.65, 0.0)
+		)
+	LowPolyMeshes.add_detail(
+		_body_root, "Clasp",
+		LowPolyMeshes.beveled_block("chest_clasp", Vector3(0.28, 0.36, 0.14), 0.035, Vector2(1.06, 1.0), Vector2(0.75, 0.9)),
+		gold_mat, Vector3(0.0, 0.88, 0.52)
+	)
 
-	var clasp_mesh: BoxMesh = BoxMesh.new()
-	clasp_mesh.size = Vector3(0.24, 0.34, 0.12)
-	clasp_mesh.material = gold_mat
-	var clasp: MeshInstance3D = MeshInstance3D.new()
-	clasp.mesh = clasp_mesh
-	clasp.position = Vector3(0.0, 0.86, 0.5)
-	_body_root.add_child(clasp)
-
-	# Hinged lid
+	# Hinged domed low-poly lid
 	_lid_pivot = Node3D.new()
-	_lid_pivot.position = Vector3(0.0, 1.0, -0.49)
+	_lid_pivot.position = Vector3(0.0, 1.02, -0.50)
 	_body_root.add_child(_lid_pivot)
 
-	var lid_mesh: BoxMesh = BoxMesh.new()
-	lid_mesh.size = Vector3(1.62, 0.36, 1.02)
-	lid_mesh.material = gold_mat
-	var lid_inst: MeshInstance3D = MeshInstance3D.new()
-	lid_inst.mesh = lid_mesh
-	lid_inst.position = Vector3(0.0, 0.18, 0.49)
-	_lid_pivot.add_child(lid_inst)
+	LowPolyMeshes.add_detail(
+		_lid_pivot, "LidWood",
+		LowPolyMeshes.chest_lid("chest_lid_wood", 1.64, 0.42, 1.06),
+		wood_mat, Vector3(0.0, 0.0, 0.50)
+	)
+	for band_x in [-0.52, 0.52]:
+		LowPolyMeshes.add_detail(
+			_lid_pivot, "LidBand_%s" % str(band_x).replace(".", "_"),
+			LowPolyMeshes.chest_lid("chest_lid_band", 0.16, 0.45, 1.10),
+			gold_mat, Vector3(band_x, 0.0, 0.50)
+		)
 
 	_glow_light = OmniLight3D.new()
 	_glow_light.light_color = Color(1.0, 0.82, 0.3, 1.0)
