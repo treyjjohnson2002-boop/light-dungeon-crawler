@@ -1,4 +1,4 @@
-[gd_scene load_steps=24 format=3]
+[gd_scene load_steps=25 format=3]
 
 [ext_resource type="Script" path="res://scripts/enemies/brute_enemy.gd" id="1_brute"]
 [ext_resource type="Script" path="res://scripts/components/health_component.gd" id="2_health"]
@@ -23,7 +23,11 @@ size = Vector3(1.22, 1.18, 0.88)
 
 [sub_resource type="BoxMesh" id="BoxMesh_leg"]
 material = SubResource("StandardMaterial3D_stone_dark")
-size = Vector3(0.42, 0.68, 0.46)
+size = Vector3(0.4, 0.62, 0.44)
+
+[sub_resource type="BoxMesh" id="BoxMesh_foot"]
+material = SubResource("StandardMaterial3D_stone")
+size = Vector3(0.46, 0.18, 0.58)
 
 [sub_resource type="BoxMesh" id="BoxMesh_shoulder"]
 material = SubResource("StandardMaterial3D_stone")
@@ -108,13 +112,27 @@ shape = SubResource("CapsuleShape3D_col")
 
 [node name="Visual" type="Node3D" parent="."]
 
-[node name="LegL" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.34, 0.34, 0)
+[node name="LegPivotL" type="Node3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.34, 0.68, 0)
+
+[node name="LegL" type="MeshInstance3D" parent="Visual/LegPivotL"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.31, 0)
 mesh = SubResource("BoxMesh_leg")
 
-[node name="LegR" type="MeshInstance3D" parent="Visual"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.34, 0.34, 0)
+[node name="FootL" type="MeshInstance3D" parent="Visual/LegPivotL"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.59, -0.06)
+mesh = SubResource("BoxMesh_foot")
+
+[node name="LegPivotR" type="Node3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.34, 0.68, 0)
+
+[node name="LegR" type="MeshInstance3D" parent="Visual/LegPivotR"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.31, 0)
 mesh = SubResource("BoxMesh_leg")
+
+[node name="FootR" type="MeshInstance3D" parent="Visual/LegPivotR"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.59, -0.06)
+mesh = SubResource("BoxMesh_foot")
 
 [node name="BodyMesh" type="MeshInstance3D" parent="Visual"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.24, 0)

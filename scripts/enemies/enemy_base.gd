@@ -27,11 +27,18 @@ var _hit_flash_timer: float = 0.0
 var _chill_timer: float = 0.0
 var _death_timer: float = 0.0
 var _body_material: StandardMaterial3D
+var _leg_pivot_l: Node3D
+var _leg_pivot_r: Node3D
+var _cape_pivot: Node3D
 
 
 func _ready() -> void:
 	add_to_group("enemies")
 	_body_material = _duplicate_mesh_material(body_mesh)
+	if visual:
+		_leg_pivot_l = visual.get_node_or_null("LegPivotL") as Node3D
+		_leg_pivot_r = visual.get_node_or_null("LegPivotR") as Node3D
+		_cape_pivot = visual.get_node_or_null("CapePivot") as Node3D
 
 	health.health_changed.connect(_on_health_changed)
 	health.damaged.connect(_on_damaged)
@@ -73,14 +80,34 @@ func _physics_process(delta: float) -> void:
 		velocity.y -= gravity * delta
 
 	move_and_slide()
+	_update_walk_motion(delta)
 
-	if visual:
-		var horiz_speed: float = Vector2(velocity.x, velocity.z).length()
-		if horiz_speed > 0.35:
-			_walk_phase += delta * clampf(horiz_speed * 2.2, 5.0, 12.0)
-			visual.position.y = lerpf(visual.position.y, absf(sin(_walk_phase)) * 0.06, 12.0 * delta)
+
+func _update_walk_motion(delta: float) -> void:
+	if visual == null:
+		return
+	var horiz_speed: float = Vector2(velocity.x, velocity.z).length()
+	if horiz_speed > 0.3:
+		_walk_phase += delta * clampf(horiz_speed * 2.1, 5.5, 13.5)
+		visual.position.y = lerpf(visual.position.y, absf(sin(_walk_phase)) * 0.055, 12.0 * delta)
+		if _leg_pivot_l and _leg_pivot_r:
+			var stride: float = sin(_walk_phase) * 0.5
+			_leg_pivot_l.rotation.x = stride
+			_leg_pivot_r.rotation.x = -stride
 		else:
-			visual.position.y = lerpf(visual.position.y, 0.0, 10.0 * delta)
+			# Subtle gliding robe sway for robed enemies like Cultists
+			visual.rotation.z = lerpf(visual.rotation.z, sin(_walk_phase) * 0.055, 10.0 * delta)
+		if _cape_pivot:
+			var target_cape: float = -deg_to_rad(16.0) - clampf(horiz_speed * 0.035, 0.0, 0.28) - absf(sin(_walk_phase)) * 0.12
+			_cape_pivot.rotation.x = lerpf(_cape_pivot.rotation.x, target_cape, 9.0 * delta)
+	else:
+		visual.position.y = lerpf(visual.position.y, 0.0, 10.0 * delta)
+		visual.rotation.z = lerpf(visual.rotation.z, 0.0, 10.0 * delta)
+		if _leg_pivot_l and _leg_pivot_r:
+			_leg_pivot_l.rotation.x = lerpf(_leg_pivot_l.rotation.x, 0.0, 10.0 * delta)
+			_leg_pivot_r.rotation.x = lerpf(_leg_pivot_r.rotation.x, 0.0, 10.0 * delta)
+		if _cape_pivot:
+			_cape_pivot.rotation.x = lerpf(_cape_pivot.rotation.x, -deg_to_rad(12.0), 8.0 * delta)
 
 
 func _tick_ai(_delta: float, _target: Node3D) -> void:

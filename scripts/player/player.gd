@@ -34,9 +34,9 @@ extends CharacterBody3D
 @onready var armor_pauldron_r: MeshInstance3D = $Visual/ArmorVisual/ArmorPauldronR
 @onready var armor_trim_mesh: MeshInstance3D = $Visual/ArmorVisual/ArmorTrimMesh
 @onready var armor_sigil_mesh: MeshInstance3D = $Visual/ArmorVisual/ArmorSigilMesh
-@onready var leg_l: MeshInstance3D = $Visual/LegL
-@onready var leg_r: MeshInstance3D = $Visual/LegR
-@onready var cape_mesh: MeshInstance3D = $Visual/CapeMesh
+@onready var leg_pivot_l: Node3D = $Visual/LegPivotL
+@onready var leg_pivot_r: Node3D = $Visual/LegPivotR
+@onready var cape_pivot: Node3D = $Visual/CapePivot
 @onready var weapon_pivot: Node3D = $Visual/WeaponPivot
 @onready var sword_mesh: MeshInstance3D = $Visual/WeaponPivot/SwordMesh
 @onready var slash_arc: MeshInstance3D = $Visual/SlashArcMesh
@@ -557,20 +557,22 @@ func _update_walk_motion(delta: float) -> void:
 	if horiz_speed > 0.35:
 		_walk_phase += delta * clampf(horiz_speed * 1.9, 6.0, 15.0)
 		var bob: float = absf(sin(_walk_phase)) * 0.055
-		var swing: float = sin(_walk_phase) * 0.42
+		var swing: float = sin(_walk_phase) * 0.52
 		visual.position.y = lerpf(visual.position.y, bob, 14.0 * delta)
-		if leg_l and leg_r:
-			leg_l.rotation.x = swing
-			leg_r.rotation.x = -swing
-		if cape_mesh:
-			cape_mesh.rotation.x = deg_to_rad(18.0) + absf(sin(_walk_phase)) * 0.18 + clampf(horiz_speed * 0.025, 0.0, 0.25)
+		if leg_pivot_l and leg_pivot_r:
+			leg_pivot_l.rotation.x = swing
+			leg_pivot_r.rotation.x = -swing
+		if cape_pivot:
+			# Negative X rotation trails the cape downward & backward (+Z) from the shoulders
+			var target_cape: float = -deg_to_rad(18.0) - clampf(horiz_speed * 0.03, 0.0, 0.3) - absf(sin(_walk_phase)) * 0.14
+			cape_pivot.rotation.x = lerpf(cape_pivot.rotation.x, target_cape, 10.0 * delta)
 	else:
 		visual.position.y = lerpf(visual.position.y, 0.0, 12.0 * delta)
-		if leg_l and leg_r:
-			leg_l.rotation.x = lerpf(leg_l.rotation.x, 0.0, 12.0 * delta)
-			leg_r.rotation.x = lerpf(leg_r.rotation.x, 0.0, 12.0 * delta)
-		if cape_mesh:
-			cape_mesh.rotation.x = lerpf(cape_mesh.rotation.x, deg_to_rad(16.0), 8.0 * delta)
+		if leg_pivot_l and leg_pivot_r:
+			leg_pivot_l.rotation.x = lerpf(leg_pivot_l.rotation.x, 0.0, 12.0 * delta)
+			leg_pivot_r.rotation.x = lerpf(leg_pivot_r.rotation.x, 0.0, 12.0 * delta)
+		if cape_pivot:
+			cape_pivot.rotation.x = lerpf(cape_pivot.rotation.x, -deg_to_rad(12.0), 8.0 * delta)
 
 
 func _apply_gravity(delta: float) -> void:
