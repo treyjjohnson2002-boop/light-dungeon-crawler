@@ -37,6 +37,10 @@ extends CharacterBody3D
 @onready var leg_pivot_l: Node3D = $Visual/LegPivotL
 @onready var leg_pivot_r: Node3D = $Visual/LegPivotR
 @onready var cape_pivot: Node3D = $Visual/CapePivot
+@onready var cape_mesh: MeshInstance3D = $Visual/CapePivot/CapeMesh
+@onready var helm_crest_mesh: MeshInstance3D = $Visual/HelmCrestMesh
+@onready var visor_mesh: MeshInstance3D = $Visual/VisorMesh
+@onready var hero_light: OmniLight3D = $Visual/HeroLight
 @onready var weapon_pivot: Node3D = $Visual/WeaponPivot
 @onready var sword_mesh: MeshInstance3D = $Visual/WeaponPivot/SwordMesh
 @onready var slash_arc: MeshInstance3D = $Visual/SlashArcMesh
@@ -112,11 +116,14 @@ func _ready() -> void:
 	inventory.inventory_changed.connect(_on_inventory_changed)
 
 	GameState.register_player(peer_id, self)
+	GameState.camera_mode_changed.connect(_on_camera_mode_changed)
 	GameState.report_player_health(peer_id, health.current_health, health.max_health)
 	GameState.report_player_xp(peer_id, progression.current_xp, progression.xp_to_next, progression.level)
 	GameState.report_player_inventory(peer_id, inventory.get_snapshot())
+	_apply_cosmetics()
 	_sync_equipment_stats()
 	_sync_active_spell_visuals()
+	_sync_camera_visibility(GameState.first_person_camera)
 
 
 func _exit_tree() -> void:
@@ -227,6 +234,54 @@ func use_or_equip_bag_item(bag_index: int) -> void:
 		var equipped: Dictionary = inventory.equip_from_bag(bag_index)
 		if not equipped.is_empty():
 			GameState.log_event("Equipped %s! (%s)" % [str(equipped["name"]), str(equipped["description"])])
+
+
+func remove_bag_item(bag_index: int) -> void:
+	if inventory == null:
+		return
+	var removed: Dictionary = inventory.remove_from_bag(bag_index)
+	if not removed.is_empty():
+		GameState.log_event("Removed %s from inventory." % str(removed["name"]))
+
+
+func unequip_gear_slot(slot_type: String) -> void:
+	if inventory == null:
+		return
+	var res: Dictionary = inventory.unequip_slot(slot_type)
+	if bool(res.get("ok", false)):
+		var item: Dictionary = res.get("item", {})
+		GameState.log_event("Unequipped %s." % str(item.get("name", slot_type)))
+	elif str(res.get("reason", "")) == "bag_full":
+		GameState.log_event("Bag is full! Remove an item before unequipping.")
+
+
+func _apply_cosmetics() -> void:
+	var cape_cfg: Dictionary = GameState.get_cape_cosmetic()
+	var aura_cfg: Dictionary = GameState.get_aura_cosmetic()
+
+	var cape_mat: StandardMaterial3D = _duplicate_mesh_material(cape_mesh)
+	if cape_mat:
+		cape_mat.albedo_color = cape_cfg["cape_color"]
+	var crest_mat: StandardMaterial3D = _duplicate_mesh_material(helm_crest_mesh)
+	if crest_mat:
+		var c_col: Color = cape_cfg["crest_color"]
+		crest_mat.albedo_color = c_col
+		if str(cape_cfg["id"]) != "crimson_royal":
+			crest_mat.emission_enabled = true
+			crest_mat.emission = c_col
+			crest_mat.emission_energy_multiplier = 0.9
+	if _base_body_material:
+		_base_body_material.albedo_color = cape_cfg["tunic_color"]
+
+	if hero_light:
+		hero_light.light_color = aura_cfg["light_color"]
+		hero_light.light_energy = float(aura_cfg["light_energy"])
+	var visor_mat: StandardMaterial3D = _duplicate_mesh_material(visor_mesh)
+	if visor_mat:
+		var v_col: Color = aura_cfg["visor_color"]
+		visor_mat.albedo_color = v_col
+		visor_mat.emission = v_col
+		visor_mat.emission_energy_multiplier = 2.2
 
 
 func _apply_consumable(def: Dictionary) -> void:
@@ -548,8 +603,31 @@ func _update_facing(delta: float) -> void:
 	if player_input.aim_direction.length_squared() > 0.001:
 		_facing_dir = player_input.aim_direction
 	var target_yaw: float = atan2(-_facing_dir.x, -_facing_dir.z)
+	if GameState.first_person_camera:
+		visual.rotation.y = target_yaw
+		return
 	var turn_speed: float = 10.0 if _melee_timer > 0.0 else 16.0
 	visual.rotation.y = lerp_angle(visual.rotation.y, target_yaw, turn_speed * delta)
+
+
+func _on_camera_mode_changed(is_first_person: bool) -> void:
+	_sync_camera_visibility(is_first_person)
+
+
+func _sync_camera_visibility(is_first_person: bool) -> void:
+	if visual == null:
+		return
+	var hide_in_fp: Array = [
+		"BodyMesh", "BeltMesh", "BuckleMesh", "CapePivot",
+		"HeadMesh", "HelmCrestMesh", "VisorPlateMesh", "VisorMesh",
+		"LegPivotL", "LegPivotR",
+	]
+	for node_name in hide_in_fp:
+		var n = visual.get_node_or_null(node_name)
+		if n is Node3D:
+			(n as Node3D).visible = not is_first_person
+	if armor_visual:
+		armor_visual.visible = (not is_first_person) and inventory != null and (not inventory.equipped_armor.is_empty())
 
 
 func _update_walk_motion(delta: float) -> void:
@@ -648,7 +726,7 @@ func _sync_equipment_stats() -> void:
 
 	if armor_visual:
 		var has_armor: bool = not inventory.equipped_armor.is_empty()
-		armor_visual.visible = has_armor
+		armor_visual.visible = has_armor and not GameState.first_person_camera
 		if has_armor:
 			var def: Dictionary = InventoryComponent.get_item_def(str(inventory.equipped_armor["id"]))
 			var plate_col: Color = def.get("color", Color(0.66, 0.74, 0.84, 1.0))

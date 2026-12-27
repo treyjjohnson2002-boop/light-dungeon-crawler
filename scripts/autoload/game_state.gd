@@ -1,5 +1,6 @@
 extends Node
-## Central registry for active players, difficulty tiers, persistent unlocks, and run signals.
+## Central registry for active players, difficulty tiers, persistent gold treasury,
+## starter item unlocks, cosmetics, and run signals.
 ## Uses a peer_id dictionary from day 1 so co-op can plug in cleanly later.
 
 signal player_registered(peer_id: int, player: Node3D)
@@ -20,8 +21,13 @@ signal player_inventory_changed(peer_id: int, snapshot: Dictionary)
 signal difficulty_changed(tier: int, info: Dictionary)
 signal difficulty_select_requested(newly_unlocked_tier: int, can_continue_gear: bool)
 signal run_next_difficulty_chosen(tier: int, keep_gear: bool)
+signal meta_progress_changed
+signal camera_mode_changed(is_first_person: bool)
 
 const PROGRESS_PATH: String = "user://dungeon_progress.json"
+const BASE_INVENTORY_SLOTS: int = 12
+const BACKPACK_SLOTS_PER_LEVEL: int = 6
+const BACKPACK_UPGRADE_COSTS: Array = [100, 200]
 
 const DIFFICULTY_TIERS: Array = [
 	{
@@ -70,6 +76,136 @@ const DIFFICULTY_TIERS: Array = [
 	},
 ]
 
+const STARTER_SHOP: Array = [
+	{
+		"id": "starter_potions",
+		"name": "Alchemist's Satchel",
+		"item_id": "health_potion",
+		"qty": 2,
+		"cost": 80,
+		"description": "Start every run with +2 extra Health Potions",
+	},
+	{
+		"id": "starter_elixir",
+		"name": "Fury Flask",
+		"item_id": "fury_elixir",
+		"qty": 1,
+		"cost": 110,
+		"description": "Start every run with 1 Fury Elixir (+45% DMG)",
+	},
+	{
+		"id": "starter_blade",
+		"name": "Tempered Blade",
+		"item_id": "tempered_blade",
+		"qty": 1,
+		"cost": 140,
+		"description": "Start every run with Tempered Blade (+6 Sword DMG)",
+	},
+	{
+		"id": "starter_armor",
+		"name": "Crypt Brigandine",
+		"item_id": "crypt_brigandine",
+		"qty": 1,
+		"cost": 180,
+		"description": "Start every run wearing Crypt Brigandine (+3 DEF, +15 HP)",
+	},
+	{
+		"id": "starter_relic",
+		"name": "Ember Signet",
+		"item_id": "ember_signet",
+		"qty": 1,
+		"cost": 240,
+		"description": "Start every run with Ember Signet (+10 Spell DMG)",
+	},
+]
+
+const CAPE_COSMETICS: Array = [
+	{
+		"id": "crimson_royal",
+		"name": "Royal Crimson",
+		"cost": 0,
+		"cape_color": Color(0.62, 0.14, 0.18, 1.0),
+		"crest_color": Color(0.75, 0.18, 0.22, 1.0),
+		"tunic_color": Color(0.20, 0.40, 0.72, 1.0),
+		"description": "Classic crimson cape & crest",
+	},
+	{
+		"id": "sapphire_guard",
+		"name": "Sapphire Vanguard",
+		"cost": 75,
+		"cape_color": Color(0.14, 0.36, 0.78, 1.0),
+		"crest_color": Color(0.32, 0.82, 1.0, 1.0),
+		"tunic_color": Color(0.16, 0.26, 0.52, 1.0),
+		"description": "Arcane sapphire cape & cyan helm crest",
+	},
+	{
+		"id": "emerald_warden",
+		"name": "Emerald Warden",
+		"cost": 100,
+		"cape_color": Color(0.12, 0.52, 0.30, 1.0),
+		"crest_color": Color(0.35, 0.92, 0.58, 1.0),
+		"tunic_color": Color(0.16, 0.34, 0.26, 1.0),
+		"description": "Deep forest cape & jade plume",
+	},
+	{
+		"id": "shadow_phantom",
+		"name": "Shadow Phantom",
+		"cost": 150,
+		"cape_color": Color(0.26, 0.12, 0.42, 1.0),
+		"crest_color": Color(0.78, 0.36, 1.0, 1.0),
+		"tunic_color": Color(0.14, 0.12, 0.22, 1.0),
+		"description": "Obsidian violet cloak & amethyst crest",
+	},
+	{
+		"id": "solar_paladin",
+		"name": "Solar Paladin",
+		"cost": 220,
+		"cape_color": Color(0.92, 0.72, 0.20, 1.0),
+		"crest_color": Color(1.0, 0.88, 0.35, 1.0),
+		"tunic_color": Color(0.84, 0.84, 0.90, 1.0),
+		"description": "Radiant gold cape & ivory paladin tunic",
+	},
+]
+
+const AURA_COSMETICS: Array = [
+	{
+		"id": "none",
+		"name": "Torchlit Steel",
+		"cost": 0,
+		"light_color": Color(0.82, 0.90, 1.0, 1.0),
+		"light_energy": 1.05,
+		"visor_color": Color(1.0, 0.90, 0.50, 1.0),
+		"description": "Default warm knight rim light",
+	},
+	{
+		"id": "frost_aura",
+		"name": "Frostfire Aura",
+		"cost": 120,
+		"light_color": Color(0.42, 0.92, 1.0, 1.0),
+		"light_energy": 1.75,
+		"visor_color": Color(0.55, 0.96, 1.0, 1.0),
+		"description": "Glacial cyan hero glow & frost visor",
+	},
+	{
+		"id": "ember_aura",
+		"name": "Inferno Aura",
+		"cost": 160,
+		"light_color": Color(1.0, 0.45, 0.16, 1.0),
+		"light_energy": 1.85,
+		"visor_color": Color(1.0, 0.58, 0.18, 1.0),
+		"description": "Blazing molten hero glow & ember eyes",
+	},
+	{
+		"id": "astral_aura",
+		"name": "Astral Sovereign",
+		"cost": 250,
+		"light_color": Color(0.86, 0.52, 1.0, 1.0),
+		"light_energy": 2.0,
+		"visor_color": Color(1.0, 0.86, 0.32, 1.0),
+		"description": "Radiant violet-gold hero aura & crown gleam",
+	},
+]
+
 var players: Dictionary = {}
 var current_level_index: int = 1
 var current_zone_name: String = ""
@@ -77,9 +213,57 @@ var current_difficulty_tier: int = 1
 var highest_unlocked_difficulty: int = 1
 var runs_completed: int = 0
 
+# Persistent Main Menu Treasury, Starters, Backpack & Cosmetics
+var banked_gold: int = 0
+var backpack_level: int = 0
+var first_person_camera: bool = false
+var owned_starters: Array = []
+var enabled_starters: Array = []
+var owned_capes: Array = ["crimson_royal"]
+var owned_auras: Array = ["none"]
+var equipped_cape: String = "crimson_royal"
+var equipped_aura: String = "none"
+
 
 func _ready() -> void:
 	_load_progress()
+
+
+func get_max_inventory_slots() -> int:
+	return BASE_INVENTORY_SLOTS + backpack_level * BACKPACK_SLOTS_PER_LEVEL
+
+
+func get_next_backpack_cost() -> int:
+	if backpack_level >= BACKPACK_UPGRADE_COSTS.size():
+		return -1
+	return int(BACKPACK_UPGRADE_COSTS[backpack_level])
+
+
+func buy_backpack_upgrade() -> Dictionary:
+	var cost: int = get_next_backpack_cost()
+	if cost < 0:
+		return {"ok": false, "message": "Backpack is already at max size (%d slots)!" % get_max_inventory_slots()}
+	if banked_gold < cost:
+		return {"ok": false, "message": "Need %dg (have %dg)." % [cost, banked_gold]}
+	banked_gold -= cost
+	backpack_level += 1
+	_save_progress()
+	meta_progress_changed.emit()
+	return {"ok": true, "message": "Upgraded Backpack! Inventory now holds %d items." % get_max_inventory_slots()}
+
+
+func set_first_person_camera(enabled: bool) -> void:
+	if first_person_camera == enabled:
+		return
+	first_person_camera = enabled
+	_save_progress()
+	camera_mode_changed.emit(first_person_camera)
+	meta_progress_changed.emit()
+
+
+func toggle_camera_mode() -> bool:
+	set_first_person_camera(not first_person_camera)
+	return first_person_camera
 
 
 func get_difficulty_info(tier: int = -1) -> Dictionary:
@@ -94,6 +278,7 @@ func set_difficulty(tier: int) -> Dictionary:
 	var info: Dictionary = get_difficulty_info(clamped)
 	_save_progress()
 	difficulty_changed.emit(clamped, info)
+	meta_progress_changed.emit()
 	return info
 
 
@@ -105,7 +290,125 @@ func record_run_completed() -> int:
 		highest_unlocked_difficulty = next_tier
 		newly_unlocked = next_tier
 	_save_progress()
+	meta_progress_changed.emit()
 	return newly_unlocked
+
+
+func add_banked_gold(amount: int) -> void:
+	if amount <= 0:
+		return
+	banked_gold += amount
+	_save_progress()
+	meta_progress_changed.emit()
+
+
+func get_cape_cosmetic(cape_id: String = "") -> Dictionary:
+	var target: String = equipped_cape if cape_id.is_empty() else cape_id
+	for entry in CAPE_COSMETICS:
+		if str(entry["id"]) == target:
+			return entry
+	return CAPE_COSMETICS[0]
+
+
+func get_aura_cosmetic(aura_id: String = "") -> Dictionary:
+	var target: String = equipped_aura if aura_id.is_empty() else aura_id
+	for entry in AURA_COSMETICS:
+		if str(entry["id"]) == target:
+			return entry
+	return AURA_COSMETICS[0]
+
+
+func buy_or_toggle_starter(starter_id: String) -> Dictionary:
+	var entry: Dictionary = {}
+	for s in STARTER_SHOP:
+		if str(s["id"]) == starter_id:
+			entry = s
+			break
+	if entry.is_empty():
+		return {"ok": false, "message": "Unknown starter item."}
+
+	if owned_starters.has(starter_id):
+		if enabled_starters.has(starter_id):
+			enabled_starters.erase(starter_id)
+		else:
+			enabled_starters.append(starter_id)
+		_save_progress()
+		meta_progress_changed.emit()
+		var state_txt: String = "enabled" if enabled_starters.has(starter_id) else "disabled"
+		return {"ok": true, "message": "%s %s for runs." % [str(entry["name"]), state_txt]}
+
+	var cost: int = int(entry["cost"])
+	if banked_gold < cost:
+		return {"ok": false, "message": "Need %dg (have %dg)." % [cost, banked_gold]}
+
+	banked_gold -= cost
+	owned_starters.append(starter_id)
+	enabled_starters.append(starter_id)
+	_save_progress()
+	meta_progress_changed.emit()
+	return {"ok": true, "message": "Purchased %s! Active on every run." % str(entry["name"])}
+
+
+func buy_or_equip_cape(cape_id: String) -> Dictionary:
+	var entry: Dictionary = {}
+	for c in CAPE_COSMETICS:
+		if str(c["id"]) == cape_id:
+			entry = c
+			break
+	if entry.is_empty():
+		return {"ok": false, "message": "Unknown cape."}
+
+	if owned_capes.has(cape_id):
+		equipped_cape = cape_id
+		_save_progress()
+		meta_progress_changed.emit()
+		return {"ok": true, "message": "Equipped %s!" % str(entry["name"])}
+
+	var cost: int = int(entry["cost"])
+	if banked_gold < cost:
+		return {"ok": false, "message": "Need %dg (have %dg)." % [cost, banked_gold]}
+
+	banked_gold -= cost
+	owned_capes.append(cape_id)
+	equipped_cape = cape_id
+	_save_progress()
+	meta_progress_changed.emit()
+	return {"ok": true, "message": "Unlocked & equipped %s!" % str(entry["name"])}
+
+
+func buy_or_equip_aura(aura_id: String) -> Dictionary:
+	var entry: Dictionary = {}
+	for a in AURA_COSMETICS:
+		if str(a["id"]) == aura_id:
+			entry = a
+			break
+	if entry.is_empty():
+		return {"ok": false, "message": "Unknown aura."}
+
+	if owned_auras.has(aura_id):
+		equipped_aura = aura_id
+		_save_progress()
+		meta_progress_changed.emit()
+		return {"ok": true, "message": "Equipped %s!" % str(entry["name"])}
+
+	var cost: int = int(entry["cost"])
+	if banked_gold < cost:
+		return {"ok": false, "message": "Need %dg (have %dg)." % [cost, banked_gold]}
+
+	banked_gold -= cost
+	owned_auras.append(aura_id)
+	equipped_aura = aura_id
+	_save_progress()
+	meta_progress_changed.emit()
+	return {"ok": true, "message": "Unlocked & equipped %s!" % str(entry["name"])}
+
+
+func get_active_starter_entries() -> Array:
+	var active: Array = []
+	for s in STARTER_SHOP:
+		if enabled_starters.has(str(s["id"])):
+			active.append(s)
+	return active
 
 
 func request_difficulty_select(newly_unlocked_tier: int = 0, can_continue_gear: bool = true) -> void:
@@ -237,6 +540,15 @@ func _save_progress() -> void:
 		"highest_unlocked_difficulty": highest_unlocked_difficulty,
 		"current_difficulty_tier": current_difficulty_tier,
 		"runs_completed": runs_completed,
+		"banked_gold": banked_gold,
+		"backpack_level": backpack_level,
+		"first_person_camera": first_person_camera,
+		"owned_starters": owned_starters,
+		"enabled_starters": enabled_starters,
+		"owned_capes": owned_capes,
+		"owned_auras": owned_auras,
+		"equipped_cape": equipped_cape,
+		"equipped_aura": equipped_aura,
 	}
 	var f: FileAccess = FileAccess.open(PROGRESS_PATH, FileAccess.WRITE)
 	if f:
@@ -256,3 +568,20 @@ func _load_progress() -> void:
 		highest_unlocked_difficulty = clampi(int(parsed.get("highest_unlocked_difficulty", 1)), 1, DIFFICULTY_TIERS.size())
 		current_difficulty_tier = clampi(int(parsed.get("current_difficulty_tier", 1)), 1, highest_unlocked_difficulty)
 		runs_completed = maxi(0, int(parsed.get("runs_completed", 0)))
+		banked_gold = maxi(0, int(parsed.get("banked_gold", 0)))
+		backpack_level = clampi(int(parsed.get("backpack_level", 0)), 0, BACKPACK_UPGRADE_COSTS.size())
+		first_person_camera = bool(parsed.get("first_person_camera", false))
+		if parsed.get("owned_starters") is Array:
+			owned_starters = parsed["owned_starters"]
+		if parsed.get("enabled_starters") is Array:
+			enabled_starters = parsed["enabled_starters"]
+		if parsed.get("owned_capes") is Array and not (parsed["owned_capes"] as Array).is_empty():
+			owned_capes = parsed["owned_capes"]
+		if parsed.get("owned_auras") is Array and not (parsed["owned_auras"] as Array).is_empty():
+			owned_auras = parsed["owned_auras"]
+		equipped_cape = str(parsed.get("equipped_cape", "crimson_royal"))
+		if not owned_capes.has(equipped_cape):
+			equipped_cape = "crimson_royal"
+		equipped_aura = str(parsed.get("equipped_aura", "none"))
+		if not owned_auras.has(equipped_aura):
+			equipped_aura = "none"

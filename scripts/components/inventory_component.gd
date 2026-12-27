@@ -155,8 +155,10 @@ var equipped_relic: Dictionary = {}
 
 
 func _ready() -> void:
-	# Give the player 1 starting Health Potion
+	# Give the player 1 starting Health Potion plus any enabled Starter Shop purchases
 	add_item("health_potion", 1, false)
+	for starter in GameState.get_active_starter_entries():
+		add_item(str(starter["item_id"]), int(starter.get("qty", 1)), true)
 
 
 static func get_item_def(item_id: String) -> Dictionary:
@@ -171,6 +173,7 @@ func add_gold(amount: int) -> void:
 	if amount <= 0:
 		return
 	gold += amount
+	GameState.add_banked_gold(amount)
 	_emit_snapshot()
 
 
@@ -203,12 +206,53 @@ func add_item(item_id: String, qty: int = 1, allow_auto_equip: bool = true) -> D
 				_emit_snapshot()
 				return {"added": true, "auto_equipped": false, "def": def}
 
-	if bag.size() >= MAX_BAG_SLOTS:
+	if bag.size() >= get_max_slots():
 		return {"added": false, "auto_equipped": false, "bag_full": true, "def": def}
 
 	bag.append(_make_entry(def, qty))
 	_emit_snapshot()
 	return {"added": true, "auto_equipped": false, "def": def}
+
+
+func get_max_slots() -> int:
+	return GameState.get_max_inventory_slots()
+
+
+func remove_from_bag(bag_index: int) -> Dictionary:
+	if bag_index < 0 or bag_index >= bag.size():
+		return {}
+	var entry: Dictionary = bag[bag_index].duplicate(true)
+	if str(entry.get("type", "")) == "consumable" and int(bag[bag_index]["qty"]) > 1:
+		bag[bag_index]["qty"] = int(bag[bag_index]["qty"]) - 1
+		entry["qty"] = 1
+	else:
+		bag.remove_at(bag_index)
+	_emit_snapshot()
+	return entry
+
+
+func unequip_slot(slot_type: String) -> Dictionary:
+	var target: Dictionary = {}
+	if slot_type == "weapon":
+		target = equipped_weapon
+	elif slot_type == "armor":
+		target = equipped_armor
+	elif slot_type == "relic":
+		target = equipped_relic
+	if target.is_empty():
+		return {"ok": false, "reason": "empty"}
+	if bag.size() >= get_max_slots():
+		return {"ok": false, "reason": "bag_full", "item": target}
+
+	bag.append(target)
+	if slot_type == "weapon":
+		equipped_weapon = {}
+	elif slot_type == "armor":
+		equipped_armor = {}
+	elif slot_type == "relic":
+		equipped_relic = {}
+	_emit_snapshot()
+	return {"ok": true, "item": target}
 
 
 func equip_from_bag(bag_index: int) -> Dictionary:
@@ -316,7 +360,7 @@ func get_snapshot() -> Dictionary:
 		"gold": gold,
 		"potions": get_item_count("health_potion"),
 		"bag_count": bag.size(),
-		"max_slots": MAX_BAG_SLOTS,
+		"max_slots": get_max_slots(),
 		"bag": bag.duplicate(true),
 		"weapon": equipped_weapon.duplicate(true),
 		"armor": equipped_armor.duplicate(true),

@@ -1,7 +1,7 @@
 class_name FollowCamera
 extends Camera3D
-## Smooth isometric-style follow camera that adapts its angle near arena walls
-## and updates the wall/pillar see-through cutout patch every frame.
+## Supports both Isometric follow camera (with adaptive wall framing + cutout patch)
+## and optional First-Person eye-level camera with mouse look (toggled with V or menus).
 
 @export var camera_offset: Vector3 = Vector3(0.0, 9.6, 7.8)
 @export var follow_speed: float = 7.5
@@ -10,18 +10,64 @@ extends Camera3D
 @export var south_wall_lift: float = 2.6
 @export var south_wall_pull_in: float = 2.4
 @export var side_wall_inward_shift: float = 1.6
+@export var mouse_sensitivity: float = 0.0028
+@export var fp_eye_height: float = 1.48
 
 var _shake_intensity: float = 0.0
 var _shake_time_left: float = 0.0
 var _shake_duration: float = 0.01
 var _base_position: Vector3 = Vector3.ZERO
 var _initialized: bool = false
+var _fp_yaw: float = 0.0
+var _fp_pitch: float = -0.06
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_base_position = global_position
 	_initialized = true
 	GameState.camera_shake_requested.connect(_on_camera_shake_requested)
+	GameState.camera_mode_changed.connect(_on_camera_mode_changed)
+	_sync_mouse_mode()
+
+
+func _exit_tree() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _input(event: InputEvent) -> void:
+	if not GameState.first_person_camera:
+		return
+	if get_tree().paused:
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var mm: InputEventMouseMotion = event as InputEventMouseMotion
+		_fp_yaw -= mm.relative.x * mouse_sensitivity
+		_fp_pitch = clampf(_fp_pitch - mm.relative.y * mouse_sensitivity, deg_to_rad(-34.0), deg_to_rad(32.0))
+
+
+func _on_camera_mode_changed(is_first_person: bool) -> void:
+	if is_first_person:
+		_fp_pitch = -0.06
+	else:
+		# Re-seed isometric base position smoothly from current player spot
+		var players: Array = GameState.get_all_players()
+		if not players.is_empty():
+			_base_position = players[0].global_position + camera_offset
+	_sync_mouse_mode()
+
+
+func _sync_mouse_mode() -> void:
+	var local_dead: bool = false
+	var players: Array = GameState.get_all_players()
+	if not players.is_empty():
+		var hp = players[0].get_node_or_null("HealthComponent")
+		if hp is HealthComponent and hp.is_dead:
+			local_dead = true
+	var should_capture: bool = GameState.first_person_camera and not get_tree().paused and not local_dead
+	var desired: Input.MouseMode = Input.MOUSE_MODE_CAPTURED if should_capture else Input.MOUSE_MODE_VISIBLE
+	if Input.mouse_mode != desired:
+		Input.mouse_mode = desired
 
 
 func _on_camera_shake_requested(intensity: float, duration: float) -> void:
@@ -32,10 +78,36 @@ func _on_camera_shake_requested(intensity: float, duration: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_sync_mouse_mode()
+	if get_tree().paused:
+		return
+
 	var active_players: Array = GameState.get_all_players()
 	if active_players.is_empty():
 		return
 
+	var shake_offset: Vector3 = Vector3.ZERO
+	if _shake_time_left > 0.0:
+		_shake_time_left = maxf(0.0, _shake_time_left - delta)
+		var falloff: float = _shake_time_left / _shake_duration
+		var amp: float = _shake_intensity * falloff
+		if GameState.first_person_camera:
+			amp *= 0.35
+		shake_offset = Vector3(
+			randf_range(-amp, amp),
+			randf_range(-amp * 0.6, amp * 0.6),
+			randf_range(-amp, amp)
+		)
+
+	if GameState.first_person_camera:
+		var local_player: Node3D = active_players[0]
+		fov = lerpf(fov, 74.0, 10.0 * delta)
+		global_position = local_player.global_position + Vector3(0.0, fp_eye_height, 0.0) + shake_offset
+		rotation = Vector3(_fp_pitch, _fp_yaw, 0.0)
+		DungeonTextures.update_cutout_focus(global_position, global_position, false)
+		return
+
+	fov = lerpf(fov, 50.0, 10.0 * delta)
 	var focus: Vector3 = Vector3.ZERO
 	for player in active_players:
 		focus += player.global_position
@@ -48,9 +120,6 @@ func _process(delta: float) -> void:
 			max_spread = maxf(max_spread, focus.distance_to(player.global_position))
 		extra_zoom = minf(max_extra_zoom, max_spread * coop_zoom_factor)
 
-	# Adaptive framing near walls:
-	# - Near South Wall (z > 5.5): lift slightly higher & pull Z closer so we look steeper over the wall
-	# - Near West/East Walls (|x| > 7.5): shift camera slightly inward toward center for a clear view
 	var south_t: float = clampf((focus.z - 5.5) / 6.0, 0.0, 1.0)
 	var side_x_bias: float = 0.0
 	if absf(focus.x) > 7.5:
@@ -70,20 +139,8 @@ func _process(delta: float) -> void:
 		_initialized = true
 	_base_position = _base_position.lerp(desired_position, 1.0 - exp(-follow_speed * delta))
 
-	var shake_offset: Vector3 = Vector3.ZERO
-	if _shake_time_left > 0.0:
-		_shake_time_left = maxf(0.0, _shake_time_left - delta)
-		var falloff: float = _shake_time_left / _shake_duration
-		var amp: float = _shake_intensity * falloff
-		shake_offset = Vector3(
-			randf_range(-amp, amp),
-			randf_range(-amp * 0.6, amp * 0.6),
-			randf_range(-amp, amp)
-		)
-
 	global_position = _base_position + shake_offset
 	var look_target: Vector3 = focus + Vector3(0.0, 0.75, 0.0)
 	look_at(look_target, Vector3.UP)
 
-	# Open a smooth see-through patch in any wall or pillar between camera and player
 	DungeonTextures.update_cutout_focus(global_position, focus + Vector3(0.0, 1.0, 0.0), true)

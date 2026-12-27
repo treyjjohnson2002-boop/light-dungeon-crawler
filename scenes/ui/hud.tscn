@@ -6,6 +6,24 @@
 process_mode = 3
 script = ExtResource("1_hud")
 
+[node name="CrosshairContainer" type="CenterContainer" parent="."]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="CrosshairLabel" type="Label" parent="CrosshairContainer"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.85)
+theme_override_font_sizes/font_size = 24
+text = "+"
+horizontal_alignment = 1
+vertical_alignment = 1
+
 [node name="MarginContainer" type="MarginContainer" parent="."]
 offset_right = 316.0
 offset_bottom = 265.0
@@ -64,7 +82,7 @@ show_percentage = false
 
 [node name="LootSummaryLabel" type="Label" parent="MarginContainer/VBoxContainer/StatsPanel/StatsVBox"]
 layout_mode = 2
-text = "Gold: 0g  |  Potions (H): 1  |  Bag (I): 1/14"
+text = "Gold: 0g  |  Potions (H): 1  |  Bag (I): 1/12"
 
 [node name="BuffLabel" type="Label" parent="MarginContainer/VBoxContainer/StatsPanel/StatsVBox"]
 visible = false
@@ -127,7 +145,7 @@ anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
 offset_left = -290.0
-offset_bottom = 260.0
+offset_bottom = 285.0
 grow_horizontal = 0
 theme_override_constants/margin_top = 16
 theme_override_constants/margin_right = 16
@@ -139,14 +157,15 @@ layout_mode = 2
 layout_mode = 2
 text = "Controls:
 WASD / Arrows — Move
-Mouse — Aim
+Mouse — Aim / Look
 LMB / J — 3-Hit Sword Combo
 RMB / K — Cast Elemental Spell
 Q — Cycle Unlocked Spells
 Space / Shift — Dash (i-frames)
 H — Drink Health Potion
-I / Tab — Inventory & Armor
+I / Tab — Inventory & Armory
 E — Open Reward Chest
+V — Toggle 1st-Person Camera
 Esc / P — Pause Game
 R — Restart Run"
 
@@ -232,106 +251,128 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="InventoryPanel" type="PanelContainer" parent="InventoryOverlay"]
-custom_minimum_size = Vector2(650, 500)
+custom_minimum_size = Vector2(510, 470)
 layout_mode = 2
 
-[node name="InventoryVBox" type="VBoxContainer" parent="InventoryOverlay/InventoryPanel"]
+[node name="InvMargin" type="MarginContainer" parent="InventoryOverlay/InventoryPanel"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 14
 
-[node name="InvTitleLabel" type="Label" parent="InventoryOverlay/InventoryPanel/InventoryVBox"]
+[node name="InventoryVBox" type="VBoxContainer" parent="InventoryOverlay/InventoryPanel/InvMargin"]
 layout_mode = 2
-text = "INVENTORY & ARMORY (Press I or Tab to Close)"
+theme_override_constants/separation = 10
+
+[node name="InvTitleLabel" type="Label" parent="InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "INVENTORY & ARMORY"
 horizontal_alignment = 1
 
-[node name="InvStatsLabel" type="Label" parent="InventoryOverlay/InventoryPanel/InventoryVBox"]
+[node name="InvStatsLabel" type="Label" parent="InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox"]
 layout_mode = 2
-text = "Gold: 0g  |  Sword: 25  |  Spell: 18  |  Def: 0  |  Speed: 7.2"
+text = "Run: 0g (Treasury: 0g)  |  Sword: 25  |  Spell: 18  |  Def: 0"
 horizontal_alignment = 1
 
-[node name="EquipmentRow" type="HBoxContainer" parent="InventoryOverlay/InventoryPanel/InventoryVBox"]
+[node name="EquipmentRow" type="HBoxContainer" parent="InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox"]
 layout_mode = 2
-theme_override_constants/separation = 14
+alignment = 1
+theme_override_constants/separation = 18
 
-[node name="PreviewVBox" type="VBoxContainer" parent="InventoryOverlay/InventoryPanel/InventoryVBox/EquipmentRow"]
+[node name="PreviewVBox" type="VBoxContainer" parent="InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/EquipmentRow"]
 layout_mode = 2
 theme_override_constants/separation = 4
 
-[node name="HeroPreviewRect" type="TextureRect" parent="InventoryOverlay/InventoryPanel/InventoryVBox/EquipmentRow/PreviewVBox"]
+[node name="HeroPreviewRect" type="TextureRect" parent="InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/EquipmentRow/PreviewVBox"]
 custom_minimum_size = Vector2(128, 128)
 layout_mode = 2
 stretch_mode = 5
 
-[node name="PreviewCaptionLabel" type="Label" parent="InventoryOverlay/InventoryPanel/InventoryVBox/EquipmentRow/PreviewVBox"]
+[node name="PreviewCaptionLabel" type="Label" parent="InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/EquipmentRow/PreviewVBox"]
 layout_mode = 2
 text = "Unarmored"
 horizontal_alignment = 1
 
-[node name="SlotsVBox" type="VBoxContainer" parent="InventoryOverlay/InventoryPanel/InventoryVBox/EquipmentRow"]
+[node name="EquippedVBox" type="VBoxContainer" parent="InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/EquipmentRow"]
 layout_mode = 2
-size_flags_horizontal = 3
+alignment = 1
 theme_override_constants/separation = 8
 
-[node name="WeaponSlotRow" type="HBoxContainer" parent="InventoryOverlay/InventoryPanel/InventoryVBox/EquipmentRow/SlotsVBox"]
+[node name="EquippedHeader" type="Label" parent="InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/EquipmentRow/EquippedVBox"]
 layout_mode = 2
-theme_override_constants/separation = 8
+text = "Equipped (Hover for stats, Click to unequip):"
+horizontal_alignment = 1
 
-[node name="WeaponIconRect" type="TextureRect" parent="InventoryOverlay/InventoryPanel/InventoryVBox/EquipmentRow/SlotsVBox/WeaponSlotRow"]
-custom_minimum_size = Vector2(38, 38)
+[node name="EquippedGrid" type="HBoxContainer" parent="InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/EquipmentRow/EquippedVBox"]
 layout_mode = 2
-stretch_mode = 5
+alignment = 1
+theme_override_constants/separation = 12
 
-[node name="EquippedWeaponLabel" type="Label" parent="InventoryOverlay/InventoryPanel/InventoryVBox/EquipmentRow/SlotsVBox/WeaponSlotRow"]
+[node name="BagHeaderLabel" type="Label" parent="InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox"]
 layout_mode = 2
-size_flags_horizontal = 3
-text = "Weapon: None"
+text = "Backpack (Left-Click: Use/Equip  |  Right-Click: Remove):"
+horizontal_alignment = 1
 
-[node name="ArmorSlotRow" type="HBoxContainer" parent="InventoryOverlay/InventoryPanel/InventoryVBox/EquipmentRow/SlotsVBox"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="ArmorIconRect" type="TextureRect" parent="InventoryOverlay/InventoryPanel/InventoryVBox/EquipmentRow/SlotsVBox/ArmorSlotRow"]
-custom_minimum_size = Vector2(38, 38)
-layout_mode = 2
-stretch_mode = 5
-
-[node name="EquippedArmorLabel" type="Label" parent="InventoryOverlay/InventoryPanel/InventoryVBox/EquipmentRow/SlotsVBox/ArmorSlotRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Armor: None"
-
-[node name="RelicSlotRow" type="HBoxContainer" parent="InventoryOverlay/InventoryPanel/InventoryVBox/EquipmentRow/SlotsVBox"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="RelicIconRect" type="TextureRect" parent="InventoryOverlay/InventoryPanel/InventoryVBox/EquipmentRow/SlotsVBox/RelicSlotRow"]
-custom_minimum_size = Vector2(38, 38)
-layout_mode = 2
-stretch_mode = 5
-
-[node name="EquippedRelicLabel" type="Label" parent="InventoryOverlay/InventoryPanel/InventoryVBox/EquipmentRow/SlotsVBox/RelicSlotRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Relic: None"
-
-[node name="BagHeaderLabel" type="Label" parent="InventoryOverlay/InventoryPanel/InventoryVBox"]
-layout_mode = 2
-text = "Bag (Click an item to Use or Equip):"
-
-[node name="BagScroll" type="ScrollContainer" parent="InventoryOverlay/InventoryPanel/InventoryVBox"]
-custom_minimum_size = Vector2(610, 210)
+[node name="BagCenter" type="CenterContainer" parent="InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox"]
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="BagList" type="VBoxContainer" parent="InventoryOverlay/InventoryPanel/InventoryVBox/BagScroll"]
+[node name="BagGrid" type="GridContainer" parent="InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/BagCenter"]
 layout_mode = 2
-size_flags_horizontal = 3
-theme_override_constants/separation = 6
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+columns = 6
 
-[node name="CloseInvButton" type="Button" parent="InventoryOverlay/InventoryPanel/InventoryVBox"]
+[node name="CloseInvButton" type="Button" parent="InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox"]
 custom_minimum_size = Vector2(0, 36)
 layout_mode = 2
 text = "Close Inventory (I / Tab)"
+
+[node name="ItemTooltipPanel" type="PanelContainer" parent="."]
+visible = false
+top_level = true
+offset_right = 240.0
+offset_bottom = 96.0
+mouse_filter = 2
+
+[node name="TooltipMargin" type="MarginContainer" parent="ItemTooltipPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 8
+
+[node name="TooltipVBox" type="VBoxContainer" parent="ItemTooltipPanel/TooltipMargin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 3
+
+[node name="TooltipNameLabel" type="Label" parent="ItemTooltipPanel/TooltipMargin/TooltipVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 15
+text = "Item Name"
+
+[node name="TooltipRarityLabel" type="Label" parent="ItemTooltipPanel/TooltipMargin/TooltipVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_font_sizes/font_size = 11
+text = "RARE ARMOR"
+
+[node name="TooltipDescLabel" type="Label" parent="ItemTooltipPanel/TooltipMargin/TooltipVBox"]
+layout_mode = 2
+mouse_filter = 2
+text = "+6 Defense, +30 Max HP"
+
+[node name="TooltipHintLabel" type="Label" parent="ItemTooltipPanel/TooltipMargin/TooltipVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.7, 0.74, 0.82, 1)
+theme_override_font_sizes/font_size = 11
+text = "LMB: Equip  |  RMB: Remove"
 
 [node name="PauseOverlay" type="CenterContainer" parent="."]
 visible = false
@@ -342,7 +383,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="PausePanel" type="PanelContainer" parent="PauseOverlay"]
-custom_minimum_size = Vector2(380, 305)
+custom_minimum_size = Vector2(390, 395)
 layout_mode = 2
 
 [node name="PauseVBox" type="VBoxContainer" parent="PauseOverlay/PausePanel"]
@@ -356,7 +397,7 @@ horizontal_alignment = 1
 
 [node name="PauseStatusLabel" type="Label" parent="PauseOverlay/PausePanel/PauseVBox"]
 layout_mode = 2
-text = "Room 1/8 — Lv 1  |  Gold: 0g"
+text = "Room 1/8 — Lv 1  |  Treasury: 0g"
 horizontal_alignment = 1
 
 [node name="ResumeButton" type="Button" parent="PauseOverlay/PausePanel/PauseVBox"]
@@ -369,6 +410,11 @@ custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
 text = "Open Inventory & Armory (I)"
 
+[node name="PauseCameraButton" type="Button" parent="PauseOverlay/PausePanel/PauseVBox"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "Camera: Isometric (V to switch)"
+
 [node name="PauseDifficultyButton" type="Button" parent="PauseOverlay/PausePanel/PauseVBox"]
 custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
@@ -378,6 +424,11 @@ text = "Change Difficulty"
 custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
 text = "Restart Run (R)"
+
+[node name="PauseMainMenuButton" type="Button" parent="PauseOverlay/PausePanel/PauseVBox"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "Main Menu (Shop & Cosmetics)"
 
 [node name="QuitButton" type="Button" parent="PauseOverlay/PausePanel/PauseVBox"]
 custom_minimum_size = Vector2(0, 38)
@@ -434,7 +485,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="GameOverPanel" type="PanelContainer" parent="GameOverOverlay"]
-custom_minimum_size = Vector2(380, 150)
+custom_minimum_size = Vector2(390, 200)
 layout_mode = 2
 
 [node name="GameOverVBox" type="VBoxContainer" parent="GameOverOverlay/GameOverPanel"]
@@ -448,10 +499,15 @@ horizontal_alignment = 1
 
 [node name="GameOverSubtitle" type="Label" parent="GameOverOverlay/GameOverPanel/GameOverVBox"]
 layout_mode = 2
-text = "Press R or click below to try again."
+text = "Your gold was banked in the Main Menu Treasury!"
 horizontal_alignment = 1
 
 [node name="RestartButton" type="Button" parent="GameOverOverlay/GameOverPanel/GameOverVBox"]
 custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 text = "Restart Run (R)"
+
+[node name="GameOverMainMenuButton" type="Button" parent="GameOverOverlay/GameOverPanel/GameOverVBox"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+text = "Return to Main Menu (Spend Gold)"

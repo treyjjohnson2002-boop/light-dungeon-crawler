@@ -69,42 +69,76 @@ static func get_item_icon(item_id: String) -> ImageTexture:
 	return tex
 
 
-static func get_hero_armor_preview(weapon: Dictionary, armor: Dictionary, relic: Dictionary) -> ImageTexture:
+static func get_backpack_icon() -> ImageTexture:
+	if _icon_cache.has("__backpack__"):
+		return _icon_cache["__backpack__"]
+	var size: int = 44
+	var img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.11, 0.11, 0.15, 1.0))
+	var gold: Color = Color(1.0, 0.82, 0.25, 1.0)
+	var leather: Color = Color(0.54, 0.32, 0.18, 1.0)
+	_draw_rect_outline(img, 0, 0, size, size, gold, 2)
+	_draw_shaded_rect(img, 10, 12, 24, 24, leather, gold)
+	_draw_shaded_rect(img, 12, 10, 20, 10, leather.lightened(0.12), gold)
+	_fill_rect(img, 19, 18, 6, 6, gold)
+	_fill_rect(img, 10, 24, 24, 3, leather.darkened(0.3))
+	var tex: ImageTexture = ImageTexture.create_from_image(img)
+	_icon_cache["__backpack__"] = tex
+	return tex
+
+
+static func get_hero_armor_preview(weapon: Dictionary, armor: Dictionary, relic: Dictionary, cape_id: String = "", aura_id: String = "") -> ImageTexture:
 	var w_id: String = str(weapon.get("id", "none"))
 	var a_id: String = str(armor.get("id", "none"))
 	var r_id: String = str(relic.get("id", "none"))
-	var key: String = "%s|%s|%s" % [w_id, a_id, r_id]
+	var c_id: String = GameState.equipped_cape if cape_id.is_empty() else cape_id
+	var au_id: String = GameState.equipped_aura if aura_id.is_empty() else aura_id
+	var key: String = "%s|%s|%s|%s|%s" % [w_id, a_id, r_id, c_id, au_id]
 	if _preview_cache.has(key):
 		return _preview_cache[key]
 
 	var size: int = 128
 	var img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
 
-	# Background gradient (dungeon archway silhouette)
+	# Background gradient
 	for y in range(size):
 		var t: float = float(y) / float(size)
 		var bg_col: Color = Color(0.10, 0.11, 0.16, 1.0).lerp(Color(0.05, 0.05, 0.08, 1.0), t)
 		for x in range(size):
 			img.set_pixel(x, y, bg_col)
 
+	var cape_cfg: Dictionary = GameState.get_cape_cosmetic(c_id)
+	var aura_cfg: Dictionary = GameState.get_aura_cosmetic(au_id)
+	var cape_col: Color = cape_cfg["cape_color"]
+	var crest_col: Color = cape_cfg["crest_color"]
+	var tunic_col: Color = cape_cfg["tunic_color"]
+	var visor_col: Color = aura_cfg["visor_color"]
+
 	var armor_def: Dictionary = InventoryComponent.get_item_def(a_id)
 	var has_armor: bool = not armor_def.is_empty()
-	var armor_col: Color = armor_def.get("color", Color(0.24, 0.46, 0.78, 1.0))
-	var trim_col: Color = armor_def.get("trim_color", Color(0.55, 0.68, 0.85, 1.0))
-	var frame_col: Color = InventoryComponent.get_rarity_color(str(armor_def.get("rarity", "common"))) if has_armor else Color(0.35, 0.4, 0.5, 1.0)
+	var armor_col: Color = armor_def.get("color", tunic_col)
+	var trim_col: Color = armor_def.get("trim_color", Color(0.75, 0.8, 0.9, 1.0))
+	var frame_col: Color = InventoryComponent.get_rarity_color(str(armor_def.get("rarity", "common"))) if has_armor else cape_col.lightened(0.25)
+
+	# Cosmetic hero aura glow behind knight
+	if au_id != "none":
+		_draw_radial_glow(img, 64, 58, 56, aura_cfg["light_color"], 0.42)
 
 	# Relic aura glow behind hero
 	var relic_def: Dictionary = InventoryComponent.get_item_def(r_id)
 	if not relic_def.is_empty():
 		var aura: Color = relic_def.get("color", Color(1.0, 0.8, 0.3, 1.0))
-		_draw_radial_glow(img, 64, 52, 46, aura, 0.32)
+		_draw_radial_glow(img, 64, 48, 42, aura, 0.30)
+
+	# Flowing cosmetic cape hanging downward behind the shoulders
+	_draw_shaded_rect(img, 32, 46, 64, 58, cape_col, cape_col.darkened(0.3))
 
 	# Ground pedestal
 	_fill_rect(img, 24, 110, 80, 10, Color(0.22, 0.22, 0.28, 1.0))
 	_fill_rect(img, 20, 114, 88, 6, Color(0.16, 0.16, 0.21, 1.0))
 
 	# Legs / greaves
-	var leg_col: Color = armor_col.darkened(0.22) if has_armor else Color(0.18, 0.24, 0.38, 1.0)
+	var leg_col: Color = armor_col.darkened(0.22) if has_armor else Color(0.18, 0.20, 0.28, 1.0)
 	_draw_shaded_rect(img, 45, 84, 14, 26, leg_col, trim_col)
 	_draw_shaded_rect(img, 69, 84, 14, 26, leg_col, trim_col)
 
@@ -123,34 +157,31 @@ static func get_hero_armor_preview(weapon: Dictionary, armor: Dictionary, relic:
 	# Torso / Chestplate
 	_draw_shaded_rect(img, 40, 44, 48, 42, armor_col, trim_col)
 	if has_armor:
-		# Layered armor breastplate bands, pauldrons, and chest crest
 		_draw_shaded_rect(img, 24, 42, 18, 18, armor_col.lightened(0.08), trim_col)
 		_draw_shaded_rect(img, 86, 42, 18, 18, armor_col.lightened(0.08), trim_col)
 		_fill_rect(img, 40, 76, 48, 6, trim_col)
 		_fill_rect(img, 62, 46, 4, 30, trim_col)
 		_fill_rect(img, 55, 54, 18, 12, trim_col.lightened(0.18))
 		_fill_rect(img, 58, 57, 12, 6, armor_col.darkened(0.25))
-		# Shoulder trim bands
 		_fill_rect(img, 24, 55, 18, 3, trim_col)
 		_fill_rect(img, 86, 55, 18, 3, trim_col)
 	else:
-		# Tunic belt when unarmored
 		_fill_rect(img, 40, 75, 48, 5, Color(0.45, 0.32, 0.2, 1.0))
 
-	# Helmet / Head + Visor
-	var helm_col: Color = armor_col.lightened(0.05) if has_armor else Color(0.24, 0.48, 0.82, 1.0)
+	# Helmet / Head + Cosmetic Crest + Visor
+	var helm_col: Color = armor_col.lightened(0.05) if has_armor else Color(0.56, 0.62, 0.74, 1.0)
 	_draw_shaded_rect(img, 48, 18, 32, 26, helm_col, trim_col)
-	_fill_rect(img, 53, 27, 22, 6, Color(0.95, 0.86, 0.52, 1.0))
-	if has_armor:
-		_fill_rect(img, 61, 13, 6, 8, trim_col)
+	_fill_rect(img, 52, 26, 24, 8, Color(0.07, 0.08, 0.12, 1.0))
+	_fill_rect(img, 54, 28, 20, 4, visor_col)
+	_fill_rect(img, 61, 10, 6, 10, crest_col)
 
 	# Relic crown/gem accent on brow
 	if not relic_def.is_empty():
 		var r_col: Color = relic_def.get("color", Color(1.0, 0.82, 0.22, 1.0))
-		_fill_rect(img, 50, 13, 28, 5, r_col)
-		_fill_rect(img, 54, 9, 5, 5, r_col.lightened(0.2))
-		_fill_rect(img, 61, 7, 6, 7, r_col.lightened(0.3))
-		_fill_rect(img, 69, 9, 5, 5, r_col.lightened(0.2))
+		_fill_rect(img, 50, 14, 28, 4, r_col)
+		_fill_rect(img, 54, 10, 4, 4, r_col.lightened(0.2))
+		_fill_rect(img, 62, 8, 4, 6, r_col.lightened(0.3))
+		_fill_rect(img, 70, 10, 4, 4, r_col.lightened(0.2))
 
 	_draw_rect_outline(img, 0, 0, size, size, frame_col, 3)
 	var tex: ImageTexture = ImageTexture.create_from_image(img)

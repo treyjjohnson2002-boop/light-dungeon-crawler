@@ -1,0 +1,146 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/main_menu.gd" id="1_menu"]
+
+[node name="MainMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_menu")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.05, 0.05, 0.09, 1)
+
+[node name="CenterContainer" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="MainPanel" type="PanelContainer" parent="CenterContainer"]
+custom_minimum_size = Vector2(980, 610)
+layout_mode = 2
+
+[node name="MainMargin" type="MarginContainer" parent="CenterContainer/MainPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 18
+
+[node name="RootVBox" type="VBoxContainer" parent="CenterContainer/MainPanel/MainMargin"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="HeaderVBox" type="VBoxContainer" parent="CenterContainer/MainPanel/MainMargin/RootVBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="TitleLabel" type="Label" parent="CenterContainer/MainPanel/MainMargin/RootVBox/HeaderVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 32
+text = "LIGHT DUNGEON CRAWLER"
+horizontal_alignment = 1
+
+[node name="TreasuryLabel" type="Label" parent="CenterContainer/MainPanel/MainMargin/RootVBox/HeaderVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "Treasury Gold: 0g   |   Runs Completed: 0   |   Difficulty: Adventurer (1/4 Unlocked)"
+horizontal_alignment = 1
+
+[node name="FeedbackLabel" type="Label" parent="CenterContainer/MainPanel/MainMargin/RootVBox/HeaderVBox"]
+layout_mode = 2
+text = "Gold earned in dungeon runs accumulates here! Unlock starter items & hero cosmetics."
+horizontal_alignment = 1
+
+[node name="BodyHBox" type="HBoxContainer" parent="CenterContainer/MainPanel/MainMargin/RootVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 20
+
+[node name="LeftColumn" type="VBoxContainer" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox"]
+custom_minimum_size = Vector2(310, 0)
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="HeroPreviewRect" type="TextureRect" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/LeftColumn"]
+custom_minimum_size = Vector2(156, 156)
+layout_mode = 2
+stretch_mode = 5
+
+[node name="LoadoutSummaryLabel" type="Label" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/LeftColumn"]
+layout_mode = 2
+text = "Cloak: Royal Crimson  |  Aura: Torchlit Steel"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="DiffHeaderLabel" type="Label" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/LeftColumn"]
+layout_mode = 2
+text = "Select Difficulty:"
+horizontal_alignment = 1
+
+[node name="DifficultyBox" type="VBoxContainer" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/LeftColumn"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="CameraModeButton" type="Button" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/LeftColumn"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+text = "Camera: Isometric (Press V in-game)"
+
+[node name="PlayButton" type="Button" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/LeftColumn"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "ENTER DUNGEON (8 ROOMS)"
+
+[node name="QuitButton" type="Button" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/LeftColumn"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+text = "Quit Game"
+
+[node name="RightColumn" type="VBoxContainer" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="ShopTabsRow" type="HBoxContainer" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/RightColumn"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="StarterTabButton" type="Button" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/RightColumn/ShopTabsRow"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "[ STARTER SHOP ]"
+
+[node name="CosmeticsTabButton" type="Button" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/RightColumn/ShopTabsRow"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Cosmetics Shop"
+
+[node name="ShopHintLabel" type="Label" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/RightColumn"]
+layout_mode = 2
+text = "Buy permanent starter supplies & gear with accumulated gold:"
+autowrap_mode = 3
+
+[node name="ShopScroll" type="ScrollContainer" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/RightColumn"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ShopList" type="VBoxContainer" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/RightColumn/ShopScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
