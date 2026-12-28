@@ -5,7 +5,7 @@ extends Control
 ## - Right-side drag-to-look (1st-Person) / drag-to-aim (Isometric)
 ## - Hold & drag ATK / SPELL to continuously auto-attack while steering the camera
 ## - Contextual Interact button (Doors, Merchants, Boss Chests)
-## - Top-right compact utility bar (Bag, Camera, Pause)
+## - Top-right direct-touch utility buttons (BAG / Inventory, ISO/1ST Camera, PAUSE)
 
 signal inventory_requested
 signal camera_toggle_requested
@@ -19,11 +19,6 @@ const AIM_DRAG_THRESHOLD: float = 14.0
 const AIM_DRAG_MAX: float = 76.0
 const MAX_LOOK_STEP_JUMP: float = 85.0
 const MAX_LOOK_STEP_CLAMP: float = 48.0
-
-var _top_bar: HBoxContainer = null
-var _bag_btn: Button = null
-var _cam_btn: Button = null
-var _pause_btn: Button = null
 
 # Use explicit active booleans (never -1 sentinels) because iOS Safari Touch.identifier can be negative
 var _joy_default_center: Vector2 = Vector2(140.0, 560.0)
@@ -40,12 +35,18 @@ var _look_current: Vector2 = Vector2.ZERO
 var _look_prev_pos: Vector2 = Vector2.ZERO
 var _has_seen_screen_touch: bool = false
 
-# Action buttons geometry rebuilt whenever viewport resizes
+# Circular combat action buttons (bottom-right + contextual center)
 var _buttons: Dictionary = {}
 var _btn_active: Dictionary = {}    # button_id -> bool
 var _btn_touch_ids: Dictionary = {} # button_id -> int finger id
 var _btn_drag_vec: Dictionary = {}  # button_id -> Vector2 normalized aim offset
 var _btn_prev_pos: Dictionary = {}  # button_id -> Vector2 last finger position
+
+# Top-right rectangular pill buttons (BAG, CAM, PAUSE) — drawn & hit-tested directly for 100% reliability
+var _pill_rects: Dictionary = {}    # pill_id -> Rect2
+var _pill_pressed_id: String = ""
+var _pill_touch_active: bool = false
+var _pill_touch_id: int = 0
 
 var _interact_active: bool = false
 var _interact_label: String = "OPEN"
@@ -61,72 +62,27 @@ var _ranged_ready_ratio: float = 1.0
 var _can_dash: bool = true
 var _can_jump: bool = true
 var _potion_count: int = 0
+var _bag_count: int = 0
+var _bag_max_slots: int = 12
 var _can_cast: bool = false
 var _modal_blocked: bool = false
+var _last_vp_size: Vector2 = Vector2.ZERO
 
 
 func _ready() -> void:
 	name = "MobileTouchControls"
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_build_top_bar()
 	_rebuild_layout()
 	resized.connect(_rebuild_layout)
+	var vp: Viewport = get_viewport()
+	if vp:
+		vp.size_changed.connect(_rebuild_layout)
 
 
 func _exit_tree() -> void:
 	reset_touches()
-
-
-func _build_top_bar() -> void:
-	_top_bar = HBoxContainer.new()
-	_top_bar.name = "MobileTopBar"
-	_top_bar.anchor_left = 1.0
-	_top_bar.anchor_top = 0.0
-	_top_bar.anchor_right = 1.0
-	_top_bar.anchor_bottom = 0.0
-	_top_bar.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_top_bar.add_theme_constant_override("separation", 8)
-	add_child(_top_bar)
-
-	_bag_btn = _make_pill_button("BAG", Color(0.96, 0.84, 0.44, 1.0), 86.0)
-	_bag_btn.pressed.connect(func() -> void: inventory_requested.emit())
-	_top_bar.add_child(_bag_btn)
-
-	_cam_btn = _make_pill_button("ISO", Color(0.58, 0.90, 1.0, 1.0), 72.0)
-	_cam_btn.pressed.connect(func() -> void: camera_toggle_requested.emit())
-	_top_bar.add_child(_cam_btn)
-
-	_pause_btn = _make_pill_button("||", Color(0.94, 0.94, 0.98, 1.0), 54.0)
-	_pause_btn.pressed.connect(func() -> void: pause_requested.emit())
-	_top_bar.add_child(_pause_btn)
-
-
-func _make_pill_button(label_text: String, accent: Color, min_w: float) -> Button:
-	var btn := Button.new()
-	btn.text = label_text
-	btn.custom_minimum_size = Vector2(min_w, 44.0)
-	btn.focus_mode = Control.FOCUS_NONE
-	btn.add_theme_font_size_override("font_size", 14)
-	btn.add_theme_color_override("font_color", accent)
-
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color(0.06, 0.07, 0.11, 0.78)
-	normal.border_color = Color(accent.r, accent.g, accent.b, 0.65)
-	normal.set_border_width_all(2)
-	normal.set_corner_radius_all(12)
-
-	var pressed := StyleBoxFlat.new()
-	pressed.bg_color = Color(accent.r * 0.32, accent.g * 0.32, accent.b * 0.32, 0.92)
-	pressed.border_color = accent
-	pressed.set_border_width_all(2)
-	pressed.set_corner_radius_all(12)
-
-	btn.add_theme_stylebox_override("normal", normal)
-	btn.add_theme_stylebox_override("hover", normal)
-	btn.add_theme_stylebox_override("pressed", pressed)
-	return btn
 
 
 func set_modal_blocked(blocked: bool) -> void:
@@ -134,17 +90,14 @@ func set_modal_blocked(blocked: bool) -> void:
 		_modal_blocked = blocked
 		if _modal_blocked:
 			reset_touches()
-		if _top_bar:
-			_top_bar.visible = not _modal_blocked
 		queue_redraw()
 
 
 func update_status_summary(bag_count: int, max_slots: int, potions: int) -> void:
+	_bag_count = bag_count
+	_bag_max_slots = max_slots
 	_potion_count = potions
-	if _bag_btn:
-		_bag_btn.text = "BAG %d/%d" % [bag_count, max_slots]
-	if _cam_btn:
-		_cam_btn.text = "1ST" if GameState.first_person_camera else "ISO"
+	queue_redraw()
 
 
 func reset_touches() -> void:
@@ -158,6 +111,9 @@ func reset_touches() -> void:
 	_look_origin = Vector2.ZERO
 	_look_current = Vector2.ZERO
 	_look_prev_pos = Vector2.ZERO
+	_pill_touch_active = false
+	_pill_touch_id = 0
+	_pill_pressed_id = ""
 	for key in _btn_active.keys():
 		_btn_active[key] = false
 		_btn_touch_ids[key] = 0
@@ -170,21 +126,43 @@ func reset_touches() -> void:
 	queue_redraw()
 
 
-func _rebuild_layout() -> void:
-	var vp_size: Vector2 = size
+func _get_canvas_size() -> Vector2:
+	var vp_size: Vector2 = get_viewport_rect().size
 	if vp_size.x < 10.0 or vp_size.y < 10.0:
-		vp_size = get_viewport_rect().size
+		vp_size = size
+	if vp_size.x < 10.0 or vp_size.y < 10.0:
+		vp_size = Vector2(1280.0, 720.0)
+	return vp_size
+
+
+func _rebuild_layout() -> void:
+	var vp_size: Vector2 = _get_canvas_size()
+	_last_vp_size = vp_size
+	position = Vector2.ZERO
+	size = vp_size
+
 	var insets: Dictionary = GameState.get_safe_area_insets(vp_size)
-	var pad_l: float = maxf(24.0, float(insets["left"]) + 16.0)
-	var pad_r: float = maxf(24.0, float(insets["right"]) + 16.0)
+	var pad_l: float = maxf(22.0, float(insets["left"]) + 14.0)
+	var pad_r: float = maxf(22.0, float(insets["right"]) + 14.0)
 	var pad_t: float = maxf(14.0, float(insets["top"]) + 10.0)
 	var pad_b: float = maxf(22.0, float(insets["bottom"]) + 14.0)
 
-	if _top_bar:
-		_top_bar.offset_right = -pad_r
-		_top_bar.offset_top = pad_t
-		_top_bar.offset_left = -pad_r - 240.0
-		_top_bar.offset_bottom = pad_t + 46.0
+	# Top-right utility pills: [ BAG 0/12 ] [ ISO ] [ || PAUSE ]
+	var pill_h: float = 46.0
+	var gap: float = 10.0
+	var pause_w: float = 96.0
+	var cam_w: float = 76.0
+	var bag_w: float = 114.0
+
+	var pause_x: float = vp_size.x - pad_r - pause_w
+	var cam_x: float = pause_x - gap - cam_w
+	var bag_x: float = cam_x - gap - bag_w
+
+	_pill_rects = {
+		"bag": Rect2(Vector2(bag_x, pad_t), Vector2(bag_w, pill_h)),
+		"cam": Rect2(Vector2(cam_x, pad_t), Vector2(cam_w, pill_h)),
+		"pause": Rect2(Vector2(pause_x, pad_t), Vector2(pause_w, pill_h)),
+	}
 
 	_joy_default_center = Vector2(pad_l + 114.0, vp_size.y - pad_b - 112.0)
 	if not _joy_active:
@@ -246,10 +224,11 @@ func _process(delta: float) -> void:
 	if not visible:
 		return
 
-	_pulse_time += delta
-	if _cam_btn:
-		_cam_btn.text = "1ST" if GameState.first_person_camera else "ISO"
+	var cur_vp: Vector2 = _get_canvas_size()
+	if cur_vp.distance_squared_to(_last_vp_size) > 1.0:
+		_rebuild_layout()
 
+	_pulse_time += delta
 	if _modal_blocked or get_tree().paused:
 		return
 
@@ -302,11 +281,8 @@ func _poll_player_telemetry() -> void:
 	if player.inventory:
 		var snap: Dictionary = player.inventory.get_snapshot()
 		_potion_count = int(snap.get("potions", 0))
-		if _bag_btn:
-			_bag_btn.text = "BAG %d/%d" % [
-				int(snap.get("bag_count", 0)),
-				int(snap.get("max_slots", GameState.get_max_inventory_slots())),
-			]
+		_bag_count = int(snap.get("bag_count", 0))
+		_bag_max_slots = int(snap.get("max_slots", GameState.get_max_inventory_slots()))
 
 
 func _poll_nearby_interactables() -> void:
@@ -361,7 +337,7 @@ func _input(event: InputEvent) -> void:
 			if _handle_pointer_down(st.index, st.position):
 				get_viewport().set_input_as_handled()
 		else:
-			if _handle_pointer_up(st.index):
+			if _handle_pointer_up(st.index, st.position, st.canceled):
 				get_viewport().set_input_as_handled()
 		return
 
@@ -381,7 +357,7 @@ func _input(event: InputEvent) -> void:
 					if _handle_pointer_down(99, mb.position):
 						get_viewport().set_input_as_handled()
 				else:
-					if _handle_pointer_up(99):
+					if _handle_pointer_up(99, mb.position, false):
 						get_viewport().set_input_as_handled()
 		elif event is InputEventMouseMotion:
 			var mm: InputEventMouseMotion = event as InputEventMouseMotion
@@ -391,6 +367,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _is_pointer_tracked(pointer_id: int) -> bool:
+	if _pill_touch_active and _pill_touch_id == pointer_id:
+		return true
 	if _joy_active and _joy_touch_id == pointer_id:
 		return true
 	if _look_active and _look_touch_id == pointer_id:
@@ -401,10 +379,24 @@ func _is_pointer_tracked(pointer_id: int) -> bool:
 	return false
 
 
-func _is_in_top_bar(pos: Vector2) -> bool:
-	if _top_bar == null or not _top_bar.visible:
-		return false
-	return _top_bar.get_global_rect().grow(8.0).has_point(pos)
+func _hit_test_pill(pos: Vector2) -> String:
+	for key in _pill_rects.keys():
+		var r: Rect2 = (_pill_rects[key] as Rect2).grow(8.0)
+		if r.has_point(pos):
+			return key
+	return ""
+
+
+func _trigger_pill(pill_id: String) -> void:
+	match pill_id:
+		"bag":
+			reset_touches()
+			inventory_requested.emit()
+		"cam":
+			camera_toggle_requested.emit()
+		"pause":
+			reset_touches()
+			pause_requested.emit()
 
 
 func _accumulate_fp_look_step(step: Vector2) -> void:
@@ -418,22 +410,28 @@ func _accumulate_fp_look_step(step: Vector2) -> void:
 
 
 func _handle_pointer_down(pointer_id: int, pos: Vector2) -> bool:
-	if _is_in_top_bar(pos):
-		return false
-
 	# Release any stale binding if Safari/Web reused a touch id after a dropped touchend
 	if _is_pointer_tracked(pointer_id):
-		_handle_pointer_up(pointer_id)
+		_handle_pointer_up(pointer_id, pos, true)
 
-	# 1. Check action buttons first (comfortable +10px touch forgiveness)
+	# 1. Top-right utility pills (BAG / CAM / PAUSE) — highest priority!
+	var hit_pill: String = _hit_test_pill(pos)
+	if not hit_pill.is_empty():
+		_pill_touch_active = true
+		_pill_touch_id = pointer_id
+		_pill_pressed_id = hit_pill
+		queue_redraw()
+		return true
+
+	# 2. Check circular action buttons (comfortable +10px touch forgiveness)
 	var hit_btn: String = _hit_test_button(pos)
 	if not hit_btn.is_empty():
 		_press_button(hit_btn, pointer_id, pos)
 		return true
 
-	var vp_size: Vector2 = size if size.x > 10.0 else get_viewport_rect().size
+	var vp_size: Vector2 = _get_canvas_size()
 
-	# 2. Left lower zone -> floating virtual movement joystick
+	# 3. Left lower zone -> floating virtual movement joystick
 	if not _joy_active and pos.x < vp_size.x * 0.36 and pos.y > vp_size.y * 0.28:
 		_joy_active = true
 		_joy_touch_id = pointer_id
@@ -448,8 +446,8 @@ func _handle_pointer_down(pointer_id: int, pos: Vector2) -> bool:
 		queue_redraw()
 		return true
 
-	# 3. Center/right open arena zone -> camera look (1st-Person) or drag-to-aim (Isometric)
-	if not _look_active and pos.x >= vp_size.x * 0.36 and pos.y > 60.0:
+	# 4. Center/right open arena zone -> camera look (1st-Person) or drag-to-aim (Isometric)
+	if not _look_active and pos.x >= vp_size.x * 0.36 and pos.y > 68.0:
 		_look_active = true
 		_look_touch_id = pointer_id
 		_look_origin = pos
@@ -462,8 +460,11 @@ func _handle_pointer_down(pointer_id: int, pos: Vector2) -> bool:
 
 
 func _handle_pointer_drag(pointer_id: int, pos: Vector2) -> bool:
+	if _pill_touch_active and pointer_id == _pill_touch_id:
+		return true
+
 	if _joy_active and pointer_id == _joy_touch_id:
-		var vp_size: Vector2 = size if size.x > 10.0 else get_viewport_rect().size
+		var vp_size: Vector2 = _get_canvas_size()
 		var joy_jump: float = pos.distance_to(_joy_prev_pos)
 		if joy_jump > 180.0 and pos.x > vp_size.x * 0.60:
 			return true
@@ -506,7 +507,19 @@ func _handle_pointer_drag(pointer_id: int, pos: Vector2) -> bool:
 	return false
 
 
-func _handle_pointer_up(pointer_id: int) -> bool:
+func _handle_pointer_up(pointer_id: int, pos: Vector2, canceled: bool) -> bool:
+	if _pill_touch_active and pointer_id == _pill_touch_id:
+		var target_pill: String = _pill_pressed_id
+		_pill_touch_active = false
+		_pill_touch_id = 0
+		_pill_pressed_id = ""
+		queue_redraw()
+		if not canceled and not target_pill.is_empty():
+			var r: Rect2 = (_pill_rects.get(target_pill, Rect2()) as Rect2).grow(20.0)
+			if r.has_point(pos):
+				_trigger_pill(target_pill)
+		return true
+
 	if _joy_active and pointer_id == _joy_touch_id:
 		_joy_active = false
 		_joy_touch_id = 0
@@ -619,9 +632,39 @@ func _draw() -> void:
 		return
 
 	var font: Font = ThemeDB.fallback_font
+	_draw_top_pills(font)
 	_draw_joystick()
 	_draw_action_buttons(font)
 	_draw_isometric_aim_indicator()
+
+
+func _draw_top_pills(font: Font) -> void:
+	var bag_txt: String = "BAG %d/%d" % [_bag_count, _bag_max_slots]
+	var cam_txt: String = "1ST" if GameState.first_person_camera else "ISO"
+	_draw_pill("bag", bag_txt, Color(1.0, 0.86, 0.42, 1.0), font)
+	_draw_pill("cam", cam_txt, Color(0.56, 0.90, 1.0, 1.0), font)
+	_draw_pill("pause", "|| PAUSE", Color(0.95, 0.95, 1.0, 1.0), font)
+
+
+func _draw_pill(key: String, text: String, accent: Color, font: Font) -> void:
+	if not _pill_rects.has(key):
+		return
+	var r: Rect2 = _pill_rects[key]
+	var is_pressed: bool = _pill_touch_active and _pill_pressed_id == key
+
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(accent.r * 0.30, accent.g * 0.30, accent.b * 0.30, 0.92) if is_pressed else Color(0.06, 0.07, 0.12, 0.84)
+	sb.border_color = accent if is_pressed else Color(accent.r, accent.g, accent.b, 0.78)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(11)
+	draw_style_box(sb, r)
+
+	if font:
+		var fs: int = 14
+		var t_size: Vector2 = font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, fs)
+		var tx: float = r.position.x + (r.size.x - t_size.x) * 0.5
+		var ty: float = r.position.y + (r.size.y + float(fs) * 0.72) * 0.5
+		draw_string(font, Vector2(tx, ty), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, accent.lerp(Color.WHITE, 0.25))
 
 
 func _draw_joystick() -> void:

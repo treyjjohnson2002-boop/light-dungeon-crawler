@@ -321,12 +321,31 @@ func _sync_mobile_hud_layout() -> void:
 	if quit_button:
 		quit_button.visible = not (GameState.is_mobile_platform() or GameState.is_web_platform())
 
+	if resume_button:
+		resume_button.text = "Resume Game" if touch_on else "Resume (Esc / P)"
+		resume_button.custom_minimum_size = Vector2(0, 44 if touch_on else 40)
+	if pause_inventory_button:
+		pause_inventory_button.text = "Inventory & Armory" if touch_on else "Open Inventory & Armory (I)"
+		pause_inventory_button.custom_minimum_size = Vector2(0, 42 if touch_on else 38)
+	if pause_camera_button:
+		pause_camera_button.custom_minimum_size = Vector2(0, 42 if touch_on else 38)
+	if _pause_touch_button:
+		_pause_touch_button.custom_minimum_size = Vector2(0, 42 if touch_on else 38)
+	if pause_difficulty_button:
+		pause_difficulty_button.custom_minimum_size = Vector2(0, 42 if touch_on else 38)
+	if pause_restart_button:
+		pause_restart_button.text = "Restart Run" if touch_on else "Restart Run (R)"
+		pause_restart_button.custom_minimum_size = Vector2(0, 42 if touch_on else 38)
+	if pause_main_menu_button:
+		pause_main_menu_button.custom_minimum_size = Vector2(0, 42 if touch_on else 38)
+
 	if equipped_header:
 		equipped_header.text = "Equipped (Tap to inspect / unequip):" if touch_on else "Equipped (6 Slots — Hover for stats, Click to unequip):"
 	if bag_header_label:
 		bag_header_label.text = "Backpack (Tap to inspect, Tap again to Use/Equip):" if touch_on else "Backpack (Left-Click: Use/Equip  |  Right-Click: Remove):"
 	if close_inv_button:
 		close_inv_button.text = "Close Inventory" if touch_on else "Close Inventory (I / Tab)"
+		close_inv_button.custom_minimum_size = Vector2(0, 42 if touch_on else 36)
 	if _touch_inv_bar:
 		_touch_inv_bar.visible = touch_on
 	_refresh_pause_touch_label()
@@ -508,7 +527,7 @@ func _on_camera_mode_changed(_is_first_person: bool) -> void:
 
 func _refresh_pause_camera_label() -> void:
 	var mode_txt: String = "First-Person" if GameState.first_person_camera else "Isometric"
-	pause_camera_button.text = "Camera: %s (V to switch)" % mode_txt
+	pause_camera_button.text = ("Camera: %s" % mode_txt) if GameState.is_touch_controls_active() else ("Camera: %s (V to switch)" % mode_txt)
 
 
 func _open_pause_menu() -> void:
@@ -702,7 +721,10 @@ func _make_slot_style(border_col: Color, fill_col: Color, border_w: int = 2) -> 
 
 func _create_item_slot_box(entry: Dictionary, empty_label: String, is_equipped: bool, bag_idx: int, slot_type: String) -> Button:
 	var btn: Button = Button.new()
-	btn.custom_minimum_size = Vector2(64, 64)
+	var touch_on: bool = GameState.is_touch_controls_active()
+	var max_slots: int = int(_last_inv_snapshot.get("max_slots", GameState.get_max_inventory_slots()))
+	var slot_px: float = 54.0 if (touch_on and max_slots > 12) else 64.0
+	btn.custom_minimum_size = Vector2(slot_px, slot_px)
 	btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	btn.expand_icon = false
 	btn.focus_mode = Control.FOCUS_NONE
@@ -723,7 +745,7 @@ func _create_item_slot_box(entry: Dictionary, empty_label: String, is_equipped: 
 	var hover_fill: Color = Color(r_col.r * 0.30 + 0.12, r_col.g * 0.30 + 0.12, r_col.b * 0.30 + 0.14, 0.98)
 
 	var is_selected: bool = (
-		GameState.is_touch_controls_active()
+		touch_on
 		and (
 			(is_equipped and _selected_inv_kind == "equipped" and _selected_inv_slot == slot_type)
 			or (not is_equipped and _selected_inv_kind == "bag" and _selected_inv_bag_idx == bag_idx)
@@ -765,22 +787,23 @@ func _create_item_slot_box(entry: Dictionary, empty_label: String, is_equipped: 
 	)
 	btn.mouse_exited.connect(_hide_item_tooltip)
 
-	btn.gui_input.connect(func(ev: InputEvent) -> void:
-		if ev is InputEventMouseButton and ev.pressed:
-			var mb: InputEventMouseButton = ev as InputEventMouseButton
-			if GameState.is_touch_controls_active():
-				if mb.button_index == MOUSE_BUTTON_LEFT:
-					_on_touch_inv_slot_tapped(is_equipped, slot_type, bag_idx)
-				return
-			if is_equipped:
-				if mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT:
-					_on_unequip_clicked(slot_type)
-			else:
-				if mb.button_index == MOUSE_BUTTON_LEFT:
-					_on_bag_item_clicked(bag_idx)
-				elif mb.button_index == MOUSE_BUTTON_RIGHT:
-					_on_remove_bag_item_clicked(bag_idx)
-	)
+	if touch_on:
+		btn.pressed.connect(func() -> void:
+			_on_touch_inv_slot_tapped(is_equipped, slot_type, bag_idx)
+		)
+	else:
+		btn.gui_input.connect(func(ev: InputEvent) -> void:
+			if ev is InputEventMouseButton and ev.pressed:
+				var mb: InputEventMouseButton = ev as InputEventMouseButton
+				if is_equipped:
+					if mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT:
+						_on_unequip_clicked(slot_type)
+				else:
+					if mb.button_index == MOUSE_BUTTON_LEFT:
+						_on_bag_item_clicked(bag_idx)
+					elif mb.button_index == MOUSE_BUTTON_RIGHT:
+						_on_remove_bag_item_clicked(bag_idx)
+		)
 	return btn
 
 
