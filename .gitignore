@@ -17,3 +17,7 @@ builds/
 *.exe
 *.pck
 *.zip
+
+# Python cache
+__pycache__/
+*.pyc
