@@ -164,7 +164,7 @@ func _build_reward_list(opener: Node3D) -> Array:
 	var diff: Dictionary = GameState.get_difficulty_info()
 	var reward_mult: float = float(diff["reward_mult"])
 	var tier: int = int(diff["tier"])
-	var gold_chunk: int = int(round((32 + (_floor_loop - 1) * 14) * reward_mult))
+	var gold_chunk: int = int(round((54 + (_floor_loop - 1) * 18) * reward_mult))
 	var rewards: Array = [
 		{"kind": "gold", "amount": gold_chunk},
 		{"kind": "gold", "amount": gold_chunk},
@@ -173,10 +173,19 @@ func _build_reward_list(opener: Node3D) -> Array:
 		{"kind": "item", "item_id": "fury_elixir", "qty": 1},
 	]
 
-	# Guaranteed Boss Legendary/Epic Gear (prioritizing unowned Boss Armor, Weapon, or Relic)
-	var boss_pool: Array = ["warden_aegis", "prismatic_mantle", "obsidian_reaver", "warden_crown", "elemental_ward_ring"]
+	# Guaranteed Boss Legendary/Epic Gear across weapons, armor, rings, necklaces, bracelets & relics
+	var boss_pool: Array = [
+		"obsidian_reaver", "obsidian_waraxe", "voidglass_twinblade",
+		"astral_warbow", "voidlord_archstaff", "elder_rift_wand",
+		"warden_aegis", "prismatic_mantle",
+		"azaroth_void_band", "elemental_ward_ring",
+		"astral_pendant", "soulfire_locket",
+		"celestial_manacles", "berserker_armband",
+		"warden_crown", "arachna_charm", "marrow_sigil",
+	]
+	boss_pool.shuffle()
 	var inv = opener.get_node_or_null("InventoryComponent")
-	var chosen_boss_gear: String = boss_pool[(_floor_loop + tier - 1) % boss_pool.size()]
+	var chosen_boss_gear: String = boss_pool[0]
 	if inv is InventoryComponent:
 		for candidate in boss_pool:
 			if not inv.has_item_anywhere(candidate):
@@ -184,10 +193,21 @@ func _build_reward_list(opener: Node3D) -> Array:
 				break
 	rewards.append({"kind": "item", "item_id": chosen_boss_gear, "qty": 1})
 
-	# Second guaranteed armor/gear drop on Veteran+ or Floor 2+
-	if tier >= 2 or _floor_loop >= 2:
-		var bonus_pool: Array = ["ember_cuirass", "knight_plate", "crimson_fang", "ember_signet", "guardian_charm"]
-		var bonus_id: String = bonus_pool[randi() % bonus_pool.size()]
-		rewards.append({"kind": "item", "item_id": bonus_id, "qty": 1})
+	# Second guaranteed gear drop on ALL tiers (including Adventurer) for rewarding boss kills
+	var bonus_pool: Array = [
+		"crimson_fang", "frostbone_battleaxe", "venomfang_daggers",
+		"serpentwood_longbow", "pyre_conduit_staff", "glacier_wand",
+		"ember_cuirass", "knight_plate", "ember_signet", "stormcoil_ring",
+		"venomloop_ring", "serpent_torc", "hearthstone_amulet",
+		"storm_cuffs", "venom_bangle", "guardian_charm",
+	]
+	bonus_pool.shuffle()
+	var bonus_id: String = bonus_pool[0]
+	if inv is InventoryComponent:
+		for candidate in bonus_pool:
+			if candidate != chosen_boss_gear and not inv.has_item_anywhere(candidate):
+				bonus_id = candidate
+				break
+	rewards.append({"kind": "item", "item_id": bonus_id, "qty": 1})
 
 	return rewards

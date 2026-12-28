@@ -42,32 +42,61 @@ func _build_merchant_stock() -> void:
 		"unlimited": true,
 	})
 
-	# Curated elemental resistance armor & relics scaling with dungeon room depth
+	# Curated mix of weapons (axes/daggers/bows/staves/wands/swords), rings, necklaces, bracelets & armor
 	var zone_idx: int = GameState.current_level_index
-	var gear_pool: Array = []
-	if zone_idx <= 3:
-		gear_pool = [
-			"cinder_mail", "glacier_plate", "hearthstone_amulet",
-			"grounded_talisman", "ember_signet", "storm_hauberk", "plague_carapace",
-		]
-	elif zone_idx <= 6:
-		gear_pool = [
-			"cinder_mail", "glacier_plate", "storm_hauberk", "plague_carapace",
-			"hearthstone_amulet", "grounded_talisman", "elemental_ward_ring",
-		]
-	else:
-		gear_pool = [
-			"storm_hauberk", "plague_carapace", "elemental_ward_ring",
-			"prismatic_mantle", "ember_cuirass", "hearthstone_amulet", "grounded_talisman",
-		]
+	var weapon_pool: Array = []
+	var jewelry_pool: Array = []
+	var armor_pool: Array = []
 
-	gear_pool.shuffle()
-	var picks: int = mini(4, gear_pool.size())
-	for i in range(picks):
-		var item_id: String = str(gear_pool[i])
+	if zone_idx <= 4:
+		weapon_pool = [
+			"cleaver_hatchet", "shadow_dirk", "hunters_shortbow",
+			"oak_spellstaff", "sparkwood_wand", "tempered_blade",
+		]
+		jewelry_pool = [
+			"apprentice_ring", "ember_signet", "fang_pendant",
+			"hearthstone_amulet", "iron_bracers", "venom_bangle", "grounded_talisman",
+		]
+		armor_pool = ["leather_tunic", "chainmail_vest", "cinder_mail", "glacier_plate"]
+	elif zone_idx <= 9:
+		weapon_pool = [
+			"frostbone_battleaxe", "venomfang_daggers", "serpentwood_longbow",
+			"pyre_conduit_staff", "glacier_wand", "crimson_fang",
+		]
+		jewelry_pool = [
+			"ember_signet", "stormcoil_ring", "venomloop_ring",
+			"serpent_torc", "hearthstone_amulet", "storm_cuffs",
+			"venom_bangle", "guardian_charm", "grounded_talisman",
+		]
+		armor_pool = ["cinder_mail", "glacier_plate", "storm_hauberk", "plague_carapace", "knight_plate"]
+	else:
+		weapon_pool = [
+			"obsidian_waraxe", "voidglass_twinblade", "astral_warbow",
+			"voidlord_archstaff", "elder_rift_wand", "obsidian_reaver",
+		]
+		jewelry_pool = [
+			"elemental_ward_ring", "azaroth_void_band", "soulfire_locket",
+			"astral_pendant", "berserker_armband", "celestial_manacles",
+			"arachna_charm", "marrow_sigil", "warden_crown",
+		]
+		armor_pool = ["storm_hauberk", "plague_carapace", "ember_cuirass", "prismatic_mantle", "warden_aegis"]
+
+	weapon_pool.shuffle()
+	jewelry_pool.shuffle()
+	armor_pool.shuffle()
+
+	var selected: Array = []
+	for i in range(mini(2, weapon_pool.size())):
+		selected.append(weapon_pool[i])
+	for i in range(mini(2, jewelry_pool.size())):
+		selected.append(jewelry_pool[i])
+	for i in range(mini(2, armor_pool.size())):
+		selected.append(armor_pool[i])
+
+	for item_id in selected:
 		stock_items.append({
-			"item_id": item_id,
-			"price": InventoryComponent.get_buy_price(item_id),
+			"item_id": str(item_id),
+			"price": InventoryComponent.get_buy_price(str(item_id)),
 			"sold": false,
 			"unlimited": false,
 		})

@@ -27,6 +27,7 @@ static func get_item_icon(item_id: String) -> ImageTexture:
 	_draw_rect_outline(img, 0, 0, size, size, border, 2)
 	_draw_rect_outline(img, 2, 2, size - 4, size - 4, border.darkened(0.55), 1)
 
+	var weapon_class: String = str(def.get("weapon_class", "sword"))
 	if item_type == "armor":
 		# Pauldrons
 		_draw_shaded_rect(img, 5, 11, 10, 10, primary, trim)
@@ -41,15 +42,100 @@ static func get_item_icon(item_id: String) -> ImageTexture:
 		# Chest sigil
 		_fill_rect(img, 19, 18, 6, 5, trim.lightened(0.2))
 	elif item_type == "weapon":
-		# Diagonal blade + hilt
-		for i in range(24):
-			var px: int = 11 + i
-			var py: int = 33 - i
-			_fill_rect(img, px - 1, py - 1, 3, 3, primary)
-			img.set_pixel(clampi(px, 0, size - 1), clampi(py, 0, size - 1), primary.lightened(0.4))
-		# Crossguard & pommel
-		_fill_rect(img, 9, 24, 11, 3, trim)
-		_fill_rect(img, 7, 32, 6, 6, trim.darkened(0.25))
+		match weapon_class:
+			"axe":
+				# Diagonal wooden haft + heavy crescent axe head
+				var haft: Color = Color(0.52, 0.34, 0.18, 1.0)
+				for i in range(26):
+					var px: int = 10 + i
+					var py: int = 34 - i
+					_fill_rect(img, px - 1, py - 1, 3, 3, haft)
+				_draw_shaded_rect(img, 19, 8, 16, 14, primary, trim)
+				_fill_rect(img, 17, 11, 4, 8, primary.lightened(0.35))
+				_fill_rect(img, 23, 18, 10, 5, primary.darkened(0.18))
+				_fill_rect(img, 32, 9, 3, 12, primary.lightened(0.45))
+			"dagger":
+				# Twin sleek angled dagger blades
+				for i in range(18):
+					var px: int = 14 + i
+					var py: int = 30 - i
+					_fill_rect(img, px - 1, py - 1, 2, 2, primary)
+					img.set_pixel(clampi(px, 0, size - 1), clampi(py, 0, size - 1), primary.lightened(0.45))
+				_fill_rect(img, 11, 24, 9, 3, trim)
+				_fill_rect(img, 9, 29, 5, 5, trim.darkened(0.25))
+				# Off-hand shadow glint
+				for i in range(13):
+					var px2: int = 19 + i
+					var py2: int = 35 - i
+					_fill_rect(img, px2, py2, 2, 2, trim)
+			"bow":
+				# Curved wooden bow limb + pale string + nocked arrow
+				var wood: Color = primary
+				for t in range(22):
+					var frac: float = float(t) / 21.0
+					var py: int = 10 + t
+					var curve: int = int(round(sin(frac * PI) * 11.0))
+					_fill_rect(img, 14 + curve, py, 3, 2, wood)
+				# Bowstring
+				_fill_rect(img, 15, 11, 1, 22, Color(0.88, 0.90, 0.96, 1.0))
+				# Nocked arrow across center
+				_fill_rect(img, 11, 21, 23, 2, trim)
+				_fill_rect(img, 31, 19, 4, 6, trim.lightened(0.35))
+				_fill_rect(img, 9, 19, 4, 2, Color(0.95, 0.95, 0.98, 1.0))
+				_fill_rect(img, 9, 23, 4, 2, Color(0.95, 0.95, 0.98, 1.0))
+			"staff":
+				# Arcane spellstaff with radiant crystal orb head
+				_draw_radial_glow(img, 30, 13, 12, trim, 0.55)
+				for i in range(24):
+					var px: int = 10 + i
+					var py: int = 35 - i
+					_fill_rect(img, px - 1, py - 1, 3, 3, primary)
+				_draw_shaded_rect(img, 24, 8, 11, 11, trim, trim.lightened(0.35))
+				_fill_rect(img, 27, 11, 4, 4, Color(1.0, 1.0, 1.0, 0.85))
+			"wand":
+				# Slender focusing wand + bright arcane star tip
+				_draw_radial_glow(img, 32, 12, 11, trim, 0.65)
+				for i in range(20):
+					var px: int = 12 + i
+					var py: int = 33 - i
+					_fill_rect(img, px, py, 2, 2, primary)
+				_fill_rect(img, 29, 9, 7, 7, trim)
+				_fill_rect(img, 31, 6, 3, 13, trim.lightened(0.35))
+				_fill_rect(img, 26, 11, 13, 3, trim.lightened(0.35))
+			_:
+				# Sword: diagonal blade + crossguard + pommel
+				for i in range(24):
+					var px: int = 11 + i
+					var py: int = 33 - i
+					_fill_rect(img, px - 1, py - 1, 3, 3, primary)
+					img.set_pixel(clampi(px, 0, size - 1), clampi(py, 0, size - 1), primary.lightened(0.4))
+				_fill_rect(img, 9, 24, 11, 3, trim)
+				_fill_rect(img, 7, 32, 6, 6, trim.darkened(0.25))
+	elif item_type == "ring":
+		# Metallic band + glowing signet gem
+		_draw_radial_glow(img, 22, 14, 11, trim, 0.50)
+		_draw_rect_outline(img, 12, 16, 20, 18, primary, 4)
+		_draw_rect_outline(img, 13, 17, 18, 16, primary.lightened(0.28), 1)
+		_draw_shaded_rect(img, 17, 10, 10, 9, trim, trim.lightened(0.35))
+		_fill_rect(img, 20, 12, 3, 3, Color(1.0, 1.0, 1.0, 0.85))
+	elif item_type == "necklace":
+		# Chain arc + central glowing amulet pendant
+		_draw_radial_glow(img, 22, 27, 11, primary, 0.42)
+		for t in range(21):
+			var frac: float = float(t) / 20.0
+			var px: int = 10 + int(round(frac * 24.0))
+			var py: int = 10 + int(round(sin(frac * PI) * 14.0))
+			_fill_rect(img, px, py, 2, 2, trim)
+		_draw_shaded_rect(img, 16, 22, 12, 13, primary, trim)
+		_fill_rect(img, 19, 25, 6, 6, primary.lightened(0.42))
+	elif item_type == "bracelet":
+		# Thick armored wrist cuff / bangle with gem studs
+		_draw_radial_glow(img, 22, 22, 12, trim, 0.32)
+		_draw_shaded_rect(img, 9, 15, 26, 15, primary, trim)
+		_fill_rect(img, 15, 19, 14, 7, bg)
+		_draw_rect_outline(img, 9, 15, 26, 15, trim, 2)
+		_fill_rect(img, 19, 15, 6, 4, trim.lightened(0.38))
+		_fill_rect(img, 19, 26, 6, 4, trim.lightened(0.38))
 	elif item_type == "relic":
 		# Glowing emblem / crown
 		_draw_shaded_rect(img, 11, 16, 22, 14, primary, trim)

@@ -36,7 +36,7 @@ extends CanvasLayer
 @onready var inv_stats_label: Label = $InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/InvStatsLabel
 @onready var hero_preview_rect: TextureRect = $InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/EquipmentRow/PreviewVBox/HeroPreviewRect
 @onready var preview_caption_label: Label = $InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/EquipmentRow/PreviewVBox/PreviewCaptionLabel
-@onready var equipped_grid: HBoxContainer = $InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/EquipmentRow/EquippedVBox/EquippedGrid
+@onready var equipped_grid: GridContainer = $InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/EquipmentRow/EquippedVBox/EquippedGrid
 @onready var bag_grid: GridContainer = $InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/BagCenter/BagGrid
 @onready var close_inv_button: Button = $InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/CloseInvButton
 
@@ -91,6 +91,8 @@ var _last_hp: int = 100
 var _last_max_hp: int = 100
 var _active_merchant_name: String = "Bram the Peddler"
 var _merchant_tab: String = "buy"
+var _last_spell_label: String = "Arcane Bolt"
+var _last_spell_color: Color = Color(0.45, 0.85, 1.0, 1.0)
 
 
 func _ready() -> void:
@@ -184,6 +186,16 @@ func _process(delta: float) -> void:
 		else:
 			dash_label.add_theme_color_override("font_color", Color(0.76, 0.96, 0.88, 1.0))
 		ranged_bar.value = player.get_ranged_ready_ratio() * 100.0
+		var cm: Dictionary = player.get_combat_mode_summary()
+		var w_tag: String = str(cm["weapon_class"]).to_upper()
+		var pitch_deg: int = int(round(float(cm["pitch_deg"])))
+		var pitch_txt: String = "  |  Aim %+d°" % pitch_deg if abs(pitch_deg) >= 3 else ""
+		if bool(cm["can_cast"]):
+			ranged_label.text = "%s: %s / %s [%s]%s" % [w_tag, str(cm["lmb"]), str(cm["rmb"]), _last_spell_label, pitch_txt]
+			ranged_label.add_theme_color_override("font_color", _last_spell_color.lerp(Color.WHITE, 0.25))
+		else:
+			ranged_label.text = "%s: %s / %s (Equip Staff/Wand/Ring for Spells)%s" % [w_tag, str(cm["lmb"]), str(cm["rmb"]), pitch_txt]
+			ranged_label.add_theme_color_override("font_color", Color(0.95, 0.86, 0.62, 1.0))
 		var status_parts: Array = []
 		var status_col: Color = Color(1.0, 0.65, 0.2, 1.0)
 		var fury_left: float = player.get_fury_time_left()
@@ -572,7 +584,14 @@ func _show_item_tooltip(entry: Dictionary, is_equipped: bool, is_merchant_mode: 
 	tooltip_name_label.text = str(entry["name"]) + qty_suffix
 	tooltip_name_label.add_theme_color_override("font_color", r_col)
 
-	tooltip_rarity_label.text = "%s %s" % [rarity.to_upper(), item_type.to_upper()]
+	var def_full: Dictionary = InventoryComponent.get_item_def(str(entry.get("id", "")))
+	var type_label: String = item_type.to_upper()
+	if item_type == "weapon":
+		type_label = str(def_full.get("weapon_class", "weapon")).to_upper()
+	elif item_type == "relic":
+		type_label = "CHARM / RELIC"
+	var focus_badge: String = " • SPELL FOCUS" if bool(def_full.get("enables_spells", false)) else ""
+	tooltip_rarity_label.text = "%s %s%s" % [rarity.to_upper(), type_label, focus_badge]
 	tooltip_rarity_label.add_theme_color_override("font_color", r_col.lerp(Color.WHITE, 0.25))
 
 	if buy_price > 0:
@@ -747,7 +766,8 @@ func _refresh_merchant_buy_list() -> void:
 			btn.add_theme_color_override("font_color", Color(0.50, 0.52, 0.58, 0.85))
 		else:
 			var can_afford: bool = GameState.banked_gold >= price
-			btn.text = "[BUY %dg] %s (%s) — %s" % [price, str(def["name"]), str(def["type"]).capitalize(), str(def["description"])]
+			var slot_tag: String = str(def.get("weapon_class", "weapon")).capitalize() if str(def["type"]) == "weapon" else str(def["type"]).capitalize()
+			btn.text = "[BUY %dg] %s (%s) — %s" % [price, str(def["name"]), slot_tag, str(def["description"])]
 			btn.add_theme_color_override("font_color", r_col.lerp(Color.WHITE, 0.15) if can_afford else Color(0.62, 0.60, 0.62, 1.0))
 			var fill_col: Color = Color(r_col.r * 0.16 + 0.08, r_col.g * 0.16 + 0.08, r_col.b * 0.16 + 0.10, 0.95)
 			btn.add_theme_stylebox_override("normal", _make_slot_style(r_col.darkened(0.18), fill_col, 2))
@@ -822,13 +842,17 @@ func _refresh_inventory_panel() -> void:
 	var run_gold: int = int(_last_inv_snapshot.get("gold", 0))
 	if player:
 		var res_map: Dictionary = player.get_elemental_resistances()
-		inv_stats_label.text = "Run: %dg (Treasury: %dg)  |  Sword: %d  |  Spell: %d  |  Def: %d  |  Spd: %.1f\nResistances — Fire: %d%%  |  Frost: %d%%  |  Lightning: %d%%  |  Poison: %d%%" % [
+		var atk_spd_pct: int = int(round((player.get_effective_attack_speed_mult() - 1.0) * 100.0))
+		var cm: Dictionary = player.get_combat_mode_summary()
+		var spell_stat: String = "Spells: Active" if bool(cm["can_cast"]) else "Spells: Need Staff/Wand/Ring"
+		inv_stats_label.text = "Run: %dg (Treasury: %dg)  |  ATK: %d  |  Spell: %d  |  Def: %d  |  Atk Spd: +%d%%  |  %s\nResistances — Fire: %d%%  |  Frost: %d%%  |  Lightning: %d%%  |  Poison: %d%%" % [
 			run_gold,
 			GameState.banked_gold,
 			player.get_effective_melee_damage(),
 			player.get_effective_ranged_damage(),
 			player.get_effective_defense(),
-			player.get_effective_move_speed(),
+			atk_spd_pct,
+			spell_stat,
 			int(res_map["fire"]),
 			int(res_map["frost"]),
 			int(res_map["lightning"]),
@@ -839,6 +863,9 @@ func _refresh_inventory_panel() -> void:
 
 	var weapon: Dictionary = _last_inv_snapshot.get("weapon", {})
 	var armor: Dictionary = _last_inv_snapshot.get("armor", {})
+	var ring: Dictionary = _last_inv_snapshot.get("ring", {})
+	var necklace: Dictionary = _last_inv_snapshot.get("necklace", {})
+	var bracelet: Dictionary = _last_inv_snapshot.get("bracelet", {})
 	var relic: Dictionary = _last_inv_snapshot.get("relic", {})
 
 	hero_preview_rect.texture = InventoryArt.get_hero_armor_preview(weapon, armor, relic)
@@ -850,11 +877,14 @@ func _refresh_inventory_panel() -> void:
 		preview_caption_label.text = "%s (%d DEF)" % [str(armor["name"]), int(a_def.get("defense_bonus", 0))]
 		preview_caption_label.add_theme_color_override("font_color", InventoryComponent.get_rarity_color(str(armor["rarity"])))
 
-	# Rebuild 3 square Minecraft-style Equipped Gear Slots
+	# Rebuild 6 square Minecraft-style Equipped Gear Slots (3x2 grid: WPN, ARM, RNG, NCK, BRC, RLC)
 	for child in equipped_grid.get_children():
 		child.queue_free()
 	equipped_grid.add_child(_create_item_slot_box(weapon, "WPN", true, -1, "weapon"))
 	equipped_grid.add_child(_create_item_slot_box(armor, "ARM", true, -1, "armor"))
+	equipped_grid.add_child(_create_item_slot_box(ring, "RNG", true, -1, "ring"))
+	equipped_grid.add_child(_create_item_slot_box(necklace, "NCK", true, -1, "necklace"))
+	equipped_grid.add_child(_create_item_slot_box(bracelet, "BRC", true, -1, "bracelet"))
 	equipped_grid.add_child(_create_item_slot_box(relic, "RLC", true, -1, "relic"))
 
 	# Rebuild square Minecraft-style 6-column Backpack Grid (12 / 18 / 24 slots!)
@@ -937,7 +967,9 @@ func _on_player_xp_changed(peer_id: int, current_xp: int, xp_to_next: int, level
 func _on_player_element_changed(peer_id: int, _element_id: String, label: String, color: Color) -> void:
 	if peer_id != _local_peer_id:
 		return
-	ranged_label.text = "Spell: %s (RMB / Q swap)" % label
+	_last_spell_label = label
+	_last_spell_color = color
+	ranged_label.text = "Spell: %s (Q swap)" % label
 	ranged_label.add_theme_color_override("font_color", color.lerp(Color.WHITE, 0.25))
 
 

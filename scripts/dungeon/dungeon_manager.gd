@@ -123,10 +123,13 @@ func _build_zone_definitions() -> void:
 			"pillars": [],
 			"hazards": [],
 			"enemies": [
-				{"type": "rusher", "variant": "base", "pos": Vector3(-4.5, 0.2, -6.2)},
-				{"type": "rusher", "variant": "frostbone", "pos": Vector3(4.5, 0.2, -6.2)},
-				{"type": "spider", "variant": "venomfang", "pos": Vector3(-2.0, 0.2, -4.4)},
-				{"type": "cultist", "variant": "plague", "pos": Vector3(0.0, 0.2, -7.2)},
+				{"type": "rusher", "variant": "base", "pos": Vector3(-5.5, 0.2, -5.8)},
+				{"type": "rusher", "variant": "frostbone", "pos": Vector3(5.5, 0.2, -5.8)},
+				{"type": "rusher", "variant": "base", "pos": Vector3(0.0, 0.2, -4.0)},
+				{"type": "spider", "variant": "venomfang", "pos": Vector3(-3.2, 0.2, -8.0)},
+				{"type": "spider", "variant": "base", "pos": Vector3(3.2, 0.2, -8.0)},
+				{"type": "cultist", "variant": "plague", "pos": Vector3(-4.0, 0.2, -10.2)},
+				{"type": "cultist", "variant": "base", "pos": Vector3(4.0, 0.2, -10.2)},
 			],
 		},
 		{
@@ -147,9 +150,14 @@ func _build_zone_definitions() -> void:
 			"enemies": [
 				{"type": "rusher", "variant": "frostbone", "pos": Vector3(-9.2, 0.2, -4.8)},
 				{"type": "rusher", "variant": "ashen", "pos": Vector3(9.2, 0.2, -4.8)},
-				{"type": "spider_nest", "variant": "poison", "pos": Vector3(0.0, 0.0, -8.2)},
-				{"type": "cultist", "variant": "plague", "pos": Vector3(-6.2, 0.2, -7.8)},
-				{"type": "cultist", "variant": "storm", "pos": Vector3(6.2, 0.2, -7.8)},
+				{"type": "rusher", "variant": "base", "pos": Vector3(0.0, 0.2, -3.2)},
+				{"type": "spider", "variant": "venomfang", "pos": Vector3(-3.8, 0.2, -6.2)},
+				{"type": "spider", "variant": "cinder", "pos": Vector3(3.8, 0.2, -6.2)},
+				{"type": "spider_nest", "variant": "poison", "pos": Vector3(-6.4, 0.0, -9.8)},
+				{"type": "spider_nest", "variant": "normal", "pos": Vector3(6.4, 0.0, -9.8)},
+				{"type": "cultist", "variant": "plague", "pos": Vector3(-5.8, 0.2, -7.8)},
+				{"type": "cultist", "variant": "storm", "pos": Vector3(5.8, 0.2, -7.8)},
+				{"type": "brute", "variant": "base", "pos": Vector3(0.0, 0.2, -8.5)},
 			],
 		},
 		{
@@ -183,6 +191,8 @@ func _build_zone_definitions() -> void:
 			"hazards": [],
 			"enemies": [
 				{"type": "boss_spider", "pos": Vector3(0.0, 0.2, -7.4)},
+				{"type": "spider", "variant": "venomfang", "pos": Vector3(-6.2, 0.2, -5.0)},
+				{"type": "spider", "variant": "venomfang", "pos": Vector3(6.2, 0.2, -5.0)},
 			],
 		},
 		# --- ACT II: SUNKEN RUINS ---
@@ -204,11 +214,15 @@ func _build_zone_definitions() -> void:
 				{"pos": Vector3(-5.0, 0.0, 1.5), "offset": Vector3(10.0, 0.0, 0.0), "speed": 1.65},
 			],
 			"enemies": [
-				{"type": "rusher", "variant": "ashen", "pos": Vector3(-5.8, 0.2, -4.5)},
-				{"type": "rusher", "variant": "base", "pos": Vector3(5.8, 0.2, -4.5)},
-				{"type": "cultist", "variant": "storm", "pos": Vector3(-3.8, 0.2, -10.0)},
-				{"type": "cultist", "variant": "base", "pos": Vector3(3.8, 0.2, -10.0)},
-				{"type": "brute", "variant": "glacier", "pos": Vector3(0.0, 0.2, -7.2)},
+				{"type": "rusher", "variant": "ashen", "pos": Vector3(-6.2, 0.2, -4.0)},
+				{"type": "rusher", "variant": "base", "pos": Vector3(6.2, 0.2, -4.0)},
+				{"type": "rusher", "variant": "frostbone", "pos": Vector3(-3.0, 0.2, -2.5)},
+				{"type": "rusher", "variant": "ashen", "pos": Vector3(3.0, 0.2, -2.5)},
+				{"type": "cultist", "variant": "storm", "pos": Vector3(-5.2, 0.2, -10.0)},
+				{"type": "cultist", "variant": "base", "pos": Vector3(5.2, 0.2, -10.0)},
+				{"type": "cultist", "variant": "plague", "pos": Vector3(0.0, 0.2, -11.4)},
+				{"type": "brute", "variant": "glacier", "pos": Vector3(-3.2, 0.2, -7.2)},
+				{"type": "brute", "variant": "base", "pos": Vector3(3.2, 0.2, -7.2)},
 			],
 		},
 		{
@@ -229,11 +243,16 @@ func _build_zone_definitions() -> void:
 				{"pos": Vector3(0.0, 0.0, -5.0), "offset": Vector3(0.0, 0.0, 10.0), "speed": 1.5},
 			],
 			"enemies": [
-				{"type": "brute", "variant": "glacier", "pos": Vector3(-4.6, 0.2, -5.8)},
-				{"type": "brute", "variant": "stormforged", "pos": Vector3(4.6, 0.2, -5.8)},
+				{"type": "brute", "variant": "glacier", "pos": Vector3(-4.8, 0.2, -5.8)},
+				{"type": "brute", "variant": "stormforged", "pos": Vector3(4.8, 0.2, -5.8)},
+				{"type": "rusher", "variant": "ashen", "pos": Vector3(-7.6, 0.2, -3.2)},
+				{"type": "rusher", "variant": "frostbone", "pos": Vector3(7.6, 0.2, -3.2)},
+				{"type": "spider", "variant": "cinder", "pos": Vector3(0.0, 0.2, -4.4)},
 				{"type": "cultist", "variant": "plague", "pos": Vector3(-8.8, 0.2, -9.0)},
 				{"type": "cultist", "variant": "storm", "pos": Vector3(8.8, 0.2, -9.0)},
-				{"type": "spider_nest", "variant": "fire", "pos": Vector3(0.0, 0.0, -8.8)},
+				{"type": "cultist", "variant": "base", "pos": Vector3(0.0, 0.2, -11.6)},
+				{"type": "spider_nest", "variant": "fire", "pos": Vector3(-5.0, 0.0, -10.2)},
+				{"type": "spider_nest", "variant": "poison", "pos": Vector3(5.0, 0.0, -10.2)},
 			],
 		},
 		{
@@ -268,6 +287,8 @@ func _build_zone_definitions() -> void:
 			"hazards": [],
 			"enemies": [
 				{"type": "boss_serpent", "pos": Vector3(0.0, 0.2, -7.8)},
+				{"type": "cultist", "variant": "plague", "pos": Vector3(-7.5, 0.2, -5.8)},
+				{"type": "cultist", "variant": "plague", "pos": Vector3(7.5, 0.2, -5.8)},
 			],
 		},
 		# --- ACT III: OUTER FORTRESS ---
@@ -287,13 +308,17 @@ func _build_zone_definitions() -> void:
 			"pillars": [],
 			"hazards": [],
 			"enemies": [
-				{"type": "rusher", "variant": "frostbone", "pos": Vector3(-7.0, 0.2, -2.0)},
-				{"type": "rusher", "variant": "ashen", "pos": Vector3(7.0, 0.2, -2.0)},
-				{"type": "spider", "variant": "venomfang", "pos": Vector3(-2.5, 0.2, -5.8)},
-				{"type": "spider", "variant": "cinder", "pos": Vector3(2.5, 0.2, -5.8)},
-				{"type": "cultist", "variant": "storm", "pos": Vector3(-5.8, 0.2, -7.8)},
-				{"type": "cultist", "variant": "plague", "pos": Vector3(5.8, 0.2, -7.8)},
-				{"type": "brute", "variant": "glacier", "pos": Vector3(0.0, 0.2, -0.8)},
+				{"type": "rusher", "variant": "frostbone", "pos": Vector3(-7.5, 0.2, -2.0)},
+				{"type": "rusher", "variant": "ashen", "pos": Vector3(7.5, 0.2, -2.0)},
+				{"type": "rusher", "variant": "frostbone", "pos": Vector3(-4.0, 0.2, -4.0)},
+				{"type": "rusher", "variant": "base", "pos": Vector3(4.0, 0.2, -4.0)},
+				{"type": "spider", "variant": "venomfang", "pos": Vector3(-2.5, 0.2, -6.2)},
+				{"type": "spider", "variant": "cinder", "pos": Vector3(2.5, 0.2, -6.2)},
+				{"type": "cultist", "variant": "storm", "pos": Vector3(-6.2, 0.2, -8.8)},
+				{"type": "cultist", "variant": "plague", "pos": Vector3(6.2, 0.2, -8.8)},
+				{"type": "brute", "variant": "glacier", "pos": Vector3(-3.0, 0.2, -1.2)},
+				{"type": "brute", "variant": "stormforged", "pos": Vector3(3.0, 0.2, -1.2)},
+				{"type": "spider_nest", "variant": "poison", "pos": Vector3(0.0, 0.0, -10.5)},
 			],
 		},
 		{
@@ -315,13 +340,17 @@ func _build_zone_definitions() -> void:
 				{"pos": Vector3(6.2, 0.0, 7.2), "offset": Vector3(-12.4, 0.0, 0.0), "speed": 1.8},
 			],
 			"enemies": [
-				{"type": "spider_nest", "variant": "poison", "pos": Vector3(-7.8, 0.0, -9.2)},
-				{"type": "spider_nest", "variant": "fire", "pos": Vector3(7.8, 0.0, -9.2)},
-				{"type": "rusher", "variant": "ashen", "pos": Vector3(0.0, 0.2, -6.2)},
-				{"type": "brute", "variant": "stormforged", "pos": Vector3(-6.2, 0.2, -2.5)},
-				{"type": "brute", "variant": "base", "pos": Vector3(6.2, 0.2, -2.5)},
-				{"type": "cultist", "variant": "storm", "pos": Vector3(-2.6, 0.2, -11.4)},
-				{"type": "cultist", "variant": "plague", "pos": Vector3(2.6, 0.2, -11.4)},
+				{"type": "spider_nest", "variant": "poison", "pos": Vector3(-8.2, 0.0, -9.2)},
+				{"type": "spider_nest", "variant": "fire", "pos": Vector3(8.2, 0.0, -9.2)},
+				{"type": "cultist_spawner", "pos": Vector3(0.0, 0.0, -11.0)},
+				{"type": "rusher", "variant": "ashen", "pos": Vector3(-4.2, 0.2, -5.8)},
+				{"type": "rusher", "variant": "frostbone", "pos": Vector3(4.2, 0.2, -5.8)},
+				{"type": "rusher", "variant": "ashen", "pos": Vector3(0.0, 0.2, -3.5)},
+				{"type": "brute", "variant": "stormforged", "pos": Vector3(-6.4, 0.2, -2.5)},
+				{"type": "brute", "variant": "glacier", "pos": Vector3(6.4, 0.2, -2.5)},
+				{"type": "brute", "variant": "base", "pos": Vector3(0.0, 0.2, -7.2)},
+				{"type": "cultist", "variant": "storm", "pos": Vector3(-3.2, 0.2, -11.4)},
+				{"type": "cultist", "variant": "plague", "pos": Vector3(3.2, 0.2, -11.4)},
 			],
 		},
 		{
@@ -356,6 +385,8 @@ func _build_zone_definitions() -> void:
 			"hazards": [],
 			"enemies": [
 				{"type": "boss_skeleton", "pos": Vector3(0.0, 0.2, -7.8)},
+				{"type": "rusher", "variant": "frostbone", "pos": Vector3(-6.8, 0.2, -5.2)},
+				{"type": "rusher", "variant": "frostbone", "pos": Vector3(6.8, 0.2, -5.2)},
 			],
 		},
 		# --- ACT IV: INNER CITADEL ---
@@ -375,13 +406,17 @@ func _build_zone_definitions() -> void:
 			"pillars": [],
 			"hazards": [],
 			"enemies": [
-				{"type": "brute", "variant": "stormforged", "pos": Vector3(-3.2, 0.2, -4.2)},
-				{"type": "brute", "variant": "glacier", "pos": Vector3(3.2, 0.2, -4.2)},
+				{"type": "brute", "variant": "stormforged", "pos": Vector3(-4.2, 0.2, -4.2)},
+				{"type": "brute", "variant": "glacier", "pos": Vector3(4.2, 0.2, -4.2)},
+				{"type": "brute", "variant": "stormforged", "pos": Vector3(0.0, 0.2, -1.6)},
 				{"type": "rusher", "variant": "ashen", "pos": Vector3(-10.2, 0.2, -3.2)},
 				{"type": "rusher", "variant": "frostbone", "pos": Vector3(10.2, 0.2, -3.2)},
+				{"type": "rusher", "variant": "ashen", "pos": Vector3(-6.4, 0.2, -1.2)},
+				{"type": "rusher", "variant": "frostbone", "pos": Vector3(6.4, 0.2, -1.2)},
 				{"type": "cultist", "variant": "storm", "pos": Vector3(-9.6, 0.2, -8.6)},
 				{"type": "cultist", "variant": "plague", "pos": Vector3(9.6, 0.2, -8.6)},
-				{"type": "spider_nest", "variant": "fire", "pos": Vector3(0.0, 0.0, -8.8)},
+				{"type": "spider_nest", "variant": "fire", "pos": Vector3(-4.5, 0.0, -9.5)},
+				{"type": "cultist_spawner", "pos": Vector3(4.5, 0.0, -9.5)},
 			],
 		},
 		{
@@ -419,6 +454,8 @@ func _build_zone_definitions() -> void:
 			"hazards": [],
 			"enemies": [
 				{"type": "boss_warden", "pos": Vector3(0.0, 0.2, -7.8)},
+				{"type": "cultist", "variant": "storm", "pos": Vector3(-8.2, 0.2, -5.0)},
+				{"type": "cultist", "variant": "plague", "pos": Vector3(8.2, 0.2, -5.0)},
 			],
 		},
 		# --- ACT V: THE CULTIST SANCTUM (FINALE) ---
@@ -438,13 +475,18 @@ func _build_zone_definitions() -> void:
 			"pillars": [],
 			"hazards": [],
 			"enemies": [
-				{"type": "cultist_spawner", "pos": Vector3(-8.5, 0.0, -8.5)},
-				{"type": "cultist_spawner", "pos": Vector3(8.5, 0.0, -8.5)},
-				{"type": "cultist", "variant": "storm", "pos": Vector3(-4.2, 0.2, -4.5)},
-				{"type": "cultist", "variant": "plague", "pos": Vector3(4.2, 0.2, -4.5)},
-				{"type": "brute", "variant": "stormforged", "pos": Vector3(0.0, 0.2, -3.0)},
-				{"type": "rusher", "variant": "ashen", "pos": Vector3(-7.0, 0.2, -1.5)},
-				{"type": "rusher", "variant": "frostbone", "pos": Vector3(7.0, 0.2, -1.5)},
+				{"type": "cultist_spawner", "pos": Vector3(-9.2, 0.0, -9.2)},
+				{"type": "cultist_spawner", "pos": Vector3(9.2, 0.0, -9.2)},
+				{"type": "cultist_spawner", "pos": Vector3(0.0, 0.0, -11.5)},
+				{"type": "cultist", "variant": "storm", "pos": Vector3(-5.0, 0.2, -5.5)},
+				{"type": "cultist", "variant": "plague", "pos": Vector3(5.0, 0.2, -5.5)},
+				{"type": "cultist", "variant": "base", "pos": Vector3(0.0, 0.2, -7.2)},
+				{"type": "brute", "variant": "stormforged", "pos": Vector3(-3.6, 0.2, -2.8)},
+				{"type": "brute", "variant": "glacier", "pos": Vector3(3.6, 0.2, -2.8)},
+				{"type": "rusher", "variant": "ashen", "pos": Vector3(-8.0, 0.2, -1.5)},
+				{"type": "rusher", "variant": "frostbone", "pos": Vector3(8.0, 0.2, -1.5)},
+				{"type": "rusher", "variant": "ashen", "pos": Vector3(-4.0, 0.2, 0.5)},
+				{"type": "rusher", "variant": "frostbone", "pos": Vector3(4.0, 0.2, 0.5)},
 			],
 		},
 		{
@@ -588,6 +630,27 @@ func _activate_current_chunk(instant_spawn: bool) -> void:
 			GameState.log_event("Entered Room %d/%d: %s — %s.%s" % [_current_zone_index + 1, total_rooms, zone_label, layout_tag, door_tip])
 
 
+func _sweep_remaining_gold_in_chunk(chunk: Node) -> void:
+	if chunk == null or not is_instance_valid(chunk):
+		return
+	var players: Array = GameState.get_all_players()
+	if players.is_empty():
+		return
+	var collector: Player = players[0] as Player
+	if collector == null or not is_instance_valid(collector) or collector.inventory == null:
+		return
+	var swept_gold: int = 0
+	for child in chunk.get_children():
+		if child is LootDrop:
+			var drop: LootDrop = child as LootDrop
+			if drop.loot_kind == "gold" and drop.amount > 0:
+				swept_gold += drop.amount
+				drop.queue_free()
+	if swept_gold > 0:
+		collector.inventory.add_gold(swept_gold)
+		GameState.log_event("Auto-collected +%dg leftover gold from cleared room! (Treasury: %dg)" % [swept_gold, GameState.banked_gold])
+
+
 func _on_player_entered_preloaded_chunk(chunk: DungeonRoomChunk) -> void:
 	if chunk == null or chunk != _preloaded_chunk:
 		return
@@ -598,8 +661,9 @@ func _on_player_entered_preloaded_chunk(chunk: DungeonRoomChunk) -> void:
 	_clear_projectiles()
 	_clear_hazards()
 
-	# Keep old chunk visible for 0.65s while the heavy portcullis finishes closing behind the player
+	# Auto-collect any remaining floor gold before retiring the previous room chunk
 	if _current_chunk != null and is_instance_valid(_current_chunk):
+		_sweep_remaining_gold_in_chunk(_current_chunk)
 		_retiring_chunks.append({"node": _current_chunk, "timer": 0.65})
 
 	_current_chunk = chunk
@@ -674,7 +738,8 @@ func _spawn_enemy_specs(specs: Array) -> void:
 	var loop_hp: float = 1.0 + float(_floor_loop - 1) * 0.35
 	var loop_dmg: float = 1.0 + float(_floor_loop - 1) * 0.25
 	var loop_spd: float = 1.0 + minf(0.35, float(_floor_loop - 1) * 0.06)
-	var hp_mult: float = float(diff["hp_mult"]) * loop_hp
+	# Baseline 1.28x HP pacing stretches full 13-room Adventurer runs closer to ~20 minutes
+	var hp_mult: float = float(diff["hp_mult"]) * loop_hp * 1.28
 	var dmg_mult: float = float(diff["damage_mult"]) * loop_dmg
 	var spd_mult: float = float(diff["speed_mult"]) * loop_spd
 	var chunk_origin: Vector3 = _current_chunk.global_position
@@ -867,63 +932,80 @@ func _spawn_enemy_loot(enemy: EnemyBase) -> void:
 	var tier: int = int(diff["tier"])
 	var pos: Vector3 = enemy.global_position + Vector3(0.0, 0.55, 0.0)
 
-	# Rebalanced gold & gear drops: fewer common/low-tier drops deeper in the dungeon
-	var is_mid_deep: bool = _current_zone_index >= 3
-	var is_deep: bool = _current_zone_index >= 5
-	var gold_min: int = 4
-	var gold_max: int = 8
-	var potion_chance: float = 0.30
-	var gear_chance: float = (0.16 if is_mid_deep else 0.22) + gear_bonus * 0.75
-	var gear_pool: Array = (
-		["knight_plate", "crimson_fang", "hearthstone_amulet", "grounded_talisman", "fury_elixir"]
-		if is_mid_deep
-		else ["crypt_brigandine", "tempered_blade", "ember_signet", "fury_elixir"]
-	)
+	# Generous gold & gear drop pools across all 6 slots & 6 weapon archetypes (including Adventurer!)
+	var is_mid: bool = _current_zone_index >= 4
+	var is_deep: bool = _current_zone_index >= 9
+	var gold_min: int = 6
+	var gold_max: int = 11
+	var potion_chance: float = 0.28
+	var gear_chance: float = minf(0.55, 0.30 + gear_bonus * 0.65)
+	var gear_pool: Array = []
+
+	if is_deep:
+		gear_pool = [
+			"crimson_fang", "obsidian_waraxe", "voidglass_twinblade", "astral_warbow",
+			"voidlord_archstaff", "elder_rift_wand", "knight_plate", "ember_cuirass",
+			"elemental_ward_ring", "soulfire_locket", "berserker_armband", "marrow_sigil",
+		]
+	elif is_mid:
+		gear_pool = [
+			"crimson_fang", "frostbone_battleaxe", "venomfang_daggers", "serpentwood_longbow",
+			"pyre_conduit_staff", "glacier_wand", "knight_plate", "cinder_mail", "glacier_plate",
+			"ember_signet", "stormcoil_ring", "venomloop_ring", "serpent_torc",
+			"hearthstone_amulet", "storm_cuffs", "venom_bangle", "guardian_charm",
+		]
+	else:
+		gear_pool = [
+			"tempered_blade", "cleaver_hatchet", "shadow_dirk", "hunters_shortbow",
+			"oak_spellstaff", "sparkwood_wand", "leather_tunic", "chainmail_vest", "crypt_brigandine",
+			"apprentice_ring", "ember_signet", "fang_pendant", "iron_bracers",
+			"venom_bangle", "grounded_talisman",
+		]
 
 	if enemy is BruteEnemy:
-		gold_min = 12
-		gold_max = 20
-		potion_chance = 0.58
-		gear_chance = minf(0.75, 0.46 + gear_bonus * 0.8)
-		gear_pool = ["knight_plate", "ember_cuirass", "crimson_fang", "guardian_charm", "elemental_ward_ring", "fury_elixir"]
+		gold_min = 16
+		gold_max = 24
+		potion_chance = 0.52
+		gear_chance = minf(0.84, 0.62 + gear_bonus * 0.70)
+		gear_pool.append_array([
+			"frostbone_battleaxe", "crimson_fang", "knight_plate", "ember_cuirass",
+			"berserker_armband", "guardian_charm", "elemental_ward_ring",
+		])
 		if tier >= 3 or is_deep:
-			gear_pool.append("obsidian_reaver")
-			gear_pool.append("prismatic_mantle")
+			gear_pool.append_array(["obsidian_reaver", "obsidian_waraxe", "prismatic_mantle", "celestial_manacles"])
 	elif enemy is CultistEnemy:
-		gold_min = 6
-		gold_max = 12
-		potion_chance = 0.36
-		gear_chance = minf(0.62, (0.22 if is_mid_deep else 0.28) + gear_bonus * 0.75)
-		gear_pool = (
-			["knight_plate", "ember_signet", "guardian_charm", "hearthstone_amulet", "grounded_talisman", "elemental_ward_ring", "fury_elixir"]
-			if is_mid_deep
-			else ["crypt_brigandine", "knight_plate", "ember_signet", "hearthstone_amulet", "grounded_talisman", "fury_elixir"]
-		)
+		gold_min = 9
+		gold_max = 15
+		potion_chance = 0.34
+		gear_chance = minf(0.68, 0.36 + gear_bonus * 0.65)
+		gear_pool.append_array([
+			"oak_spellstaff", "sparkwood_wand", "pyre_conduit_staff", "glacier_wand",
+			"apprentice_ring", "ember_signet", "stormcoil_ring", "serpent_torc",
+			"soulfire_locket", "grounded_talisman",
+		])
+		if is_deep:
+			gear_pool.append_array(["voidlord_archstaff", "elder_rift_wand", "azaroth_void_band", "astral_pendant"])
 	elif enemy is SpiderEnemy:
-		gold_min = 3
-		gold_max = 7
+		gold_min = 5
+		gold_max = 9
 		potion_chance = 0.22
-		gear_chance = minf(0.45, (0.12 if is_mid_deep else 0.16) + gear_bonus * 0.65)
-		gear_pool = (
-			["ember_signet", "grounded_talisman", "hearthstone_amulet", "fury_elixir"]
-			if is_mid_deep
-			else ["crypt_brigandine", "tempered_blade", "ember_signet", "grounded_talisman", "fury_elixir"]
-		)
+		gear_chance = minf(0.52, 0.24 + gear_bonus * 0.60)
+		gear_pool.append_array(["shadow_dirk", "venomfang_daggers", "hunters_shortbow", "fang_pendant", "venom_bangle", "venomloop_ring"])
 
 	match enemy.element_type:
 		"fire":
-			gear_pool.append_array(["cinder_mail", "hearthstone_amulet"])
-			if is_mid_deep:
+			gear_pool.append_array(["cinder_mail", "hearthstone_amulet", "pyre_conduit_staff"])
+			if is_mid or is_deep:
 				gear_pool.append("ember_cuirass")
 		"frost":
-			gear_pool.append_array(["glacier_plate", "hearthstone_amulet"])
+			gear_pool.append_array(["glacier_plate", "hearthstone_amulet", "frostbone_battleaxe", "glacier_wand"])
 		"lightning":
-			gear_pool.append_array(["storm_hauberk", "grounded_talisman"])
-			if is_mid_deep:
+			gear_pool.append_array(["storm_hauberk", "stormcoil_ring", "storm_cuffs", "grounded_talisman"])
+			if is_mid or is_deep:
 				gear_pool.append("elemental_ward_ring")
 		"poison":
-			gear_pool.append_array(["plague_carapace", "grounded_talisman"])
-			if is_mid_deep:
+			gear_pool.append_array(["plague_carapace", "venomloop_ring", "serpentwood_longbow", "grounded_talisman"])
+			if is_mid or is_deep:
 				gear_pool.append("elemental_ward_ring")
 
 	var gold_amt: int = maxi(1, int(round(randi_range(gold_min, gold_max) * reward_mult * _floor_loop)))
@@ -958,29 +1040,38 @@ func _spawn_nest_loot(nest: SpiderNest) -> void:
 	var gear_bonus: float = float(diff["gear_bonus"])
 	var pos: Vector3 = nest.global_position + Vector3(0.0, 0.65, 0.0)
 
-	var gold_amt: int = maxi(1, int(round(randi_range(11, 18) * reward_mult * _floor_loop)))
+	var gold_amt: int = maxi(1, int(round(randi_range(18, 26) * reward_mult * _floor_loop)))
 	var gold_drop: LootDrop = LootDrop.new()
 	parent_node.add_child(gold_drop)
 	gold_drop.global_position = pos
 	gold_drop.configure_gold(gold_amt)
 
-	if randf() <= 0.50:
+	if randf() <= 0.55:
 		var pot_drop: LootDrop = LootDrop.new()
 		parent_node.add_child(pot_drop)
 		pot_drop.global_position = pos
 		pot_drop.configure_item("health_potion", 1)
 
-	var gear_chance: float = minf(0.72, 0.40 + gear_bonus * 0.8)
+	var gear_chance: float = minf(0.82, 0.56 + gear_bonus * 0.70)
 	if randf() <= gear_chance:
 		var pool: Array = (
-			["knight_plate", "crimson_fang", "ember_signet", "guardian_charm", "elemental_ward_ring", "fury_elixir"]
-			if _current_zone_index >= 3
-			else ["crypt_brigandine", "knight_plate", "crimson_fang", "ember_signet", "fury_elixir"]
+			[
+				"venomfang_daggers", "serpentwood_longbow", "frostbone_battleaxe",
+				"pyre_conduit_staff", "glacier_wand", "knight_plate", "ember_signet",
+				"venomloop_ring", "serpent_torc", "venom_bangle", "guardian_charm",
+				"elemental_ward_ring", "arachna_charm",
+			]
+			if _current_zone_index >= 4
+			else [
+				"cleaver_hatchet", "shadow_dirk", "hunters_shortbow", "oak_spellstaff",
+				"sparkwood_wand", "crypt_brigandine", "apprentice_ring", "ember_signet",
+				"fang_pendant", "iron_bracers", "venom_bangle",
+			]
 		)
 		if nest.nest_variant == "poison":
-			pool.append_array(["plague_carapace", "grounded_talisman"])
+			pool.append_array(["plague_carapace", "venomloop_ring", "grounded_talisman"])
 		elif nest.nest_variant == "fire":
-			pool.append_array(["cinder_mail", "hearthstone_amulet"])
+			pool.append_array(["cinder_mail", "hearthstone_amulet", "pyre_conduit_staff"])
 		var item_id: String = pool[randi() % pool.size()]
 		var gear_drop: LootDrop = LootDrop.new()
 		parent_node.add_child(gear_drop)
@@ -996,9 +1087,10 @@ func _spawn_spawner_loot(spawner: CultistSpawner) -> void:
 		return
 	var diff: Dictionary = GameState.get_difficulty_info()
 	var reward_mult: float = float(diff["reward_mult"])
+	var gear_bonus: float = float(diff["gear_bonus"])
 	var pos: Vector3 = spawner.global_position + Vector3(0.0, 0.75, 0.0)
 
-	var gold_amt: int = maxi(1, int(round(randi_range(14, 24) * reward_mult * _floor_loop)))
+	var gold_amt: int = maxi(1, int(round(randi_range(20, 30) * reward_mult * _floor_loop)))
 	var gold_drop: LootDrop = LootDrop.new()
 	parent_node.add_child(gold_drop)
 	gold_drop.global_position = pos
@@ -1010,6 +1102,18 @@ func _spawn_spawner_loot(spawner: CultistSpawner) -> void:
 		parent_node.add_child(pot_drop)
 		pot_drop.global_position = pos
 		pot_drop.configure_item("health_potion", 1)
+
+	if randf() <= minf(0.84, 0.58 + gear_bonus * 0.70):
+		var pool: Array = [
+			"pyre_conduit_staff", "glacier_wand", "voidlord_archstaff", "elder_rift_wand",
+			"stormcoil_ring", "elemental_ward_ring", "azaroth_void_band",
+			"soulfire_locket", "astral_pendant", "storm_cuffs", "celestial_manacles",
+		]
+		var item_id: String = pool[randi() % pool.size()]
+		var gear_drop: LootDrop = LootDrop.new()
+		parent_node.add_child(gear_drop)
+		gear_drop.global_position = pos
+		gear_drop.configure_item(item_id, 1)
 
 
 func _spawn_boss_reward_chest() -> void:
@@ -1086,6 +1190,11 @@ func _on_room_cleared() -> void:
 	if is_last_zone:
 		_last_newly_unlocked_tier = GameState.record_run_completed()
 		GameState.runs_won_this_session += 1
+		var diff: Dictionary = GameState.get_difficulty_info()
+		var conquest_bounty: int = int(round(180.0 * float(diff["reward_mult"]) * float(_floor_loop)))
+		for p_node in GameState.get_all_players():
+			if p_node is Player and (p_node as Player).inventory:
+				(p_node as Player).inventory.add_gold(conquest_bounty)
 		_current_chunk.shift_pillars([], Color.WHITE, Color.GOLD, false)
 		_current_chunk.apply_theme_shift(Color(1.0, 0.86, 0.42, 1.0), 3.6, Color(1.0, 0.86, 0.35, 1.0))
 		_spawn_boss_reward_chest()
@@ -1099,9 +1208,9 @@ func _on_room_cleared() -> void:
 
 		if _last_newly_unlocked_tier > 0:
 			var unlocked_name: String = str(GameState.get_difficulty_info(_last_newly_unlocked_tier)["name"])
-			GameState.log_event("RUN %d COMPLETE! Unlocked %s! Enter the golden gate to keep going (harder!) or return to Main Menu for the Victory Scene!" % [_floor_loop, unlocked_name])
+			GameState.log_event("RUN %d COMPLETE (+%dg Bounty)! Unlocked %s! Open the chest or return to Main Menu!" % [_floor_loop, conquest_bounty, unlocked_name])
 		else:
-			GameState.log_event("RUN %d COMPLETE! Enter the golden gate to keep going (Run %d — harder!) or claim Victory!" % [_floor_loop, _floor_loop + 1])
+			GameState.log_event("RUN %d COMPLETE (+%dg Bounty)! Open the chest, keep going (Run %d), or claim Victory!" % [_floor_loop, conquest_bounty, _floor_loop + 1])
 	else:
 		var next_zone: Dictionary = _zones[_current_zone_index + 1]
 		var next_name: String = str(next_zone["name"])
@@ -1136,6 +1245,7 @@ func _on_north_door_triggered(chunk: DungeonRoomChunk) -> void:
 
 
 func _on_victory_menu_requested() -> void:
+	_sweep_remaining_gold_in_chunk(_current_chunk)
 	var diff_info: Dictionary = GameState.get_difficulty_info()
 	var armor_id: String = ""
 	var weapon_id: String = ""

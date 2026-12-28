@@ -27,6 +27,8 @@ var poison_duration: float = 0.0
 var poison_dps: int = 0
 var shock_duration: float = 0.0
 
+var visual_style: String = ""
+
 var _age: float = 0.0
 var _consumed: bool = false
 
@@ -38,15 +40,17 @@ func _ready() -> void:
 
 
 func setup(spawn_dir: Vector3, proj_team: String, proj_owner_id: int, proj_damage: int = 18, spell_info: Dictionary = {}) -> void:
-	direction = Vector3(spawn_dir.x, 0.0, spawn_dir.z).normalized()
-	if direction.length_squared() < 0.001:
+	if spawn_dir.length_squared() < 0.0001:
 		direction = Vector3.FORWARD
+	else:
+		direction = spawn_dir.normalized()
 	team = proj_team
 	owner_id = proj_owner_id
 	damage = proj_damage
 
 	if not spell_info.is_empty():
 		element_id = str(spell_info.get("id", "arcane"))
+		visual_style = str(spell_info.get("visual_style", ""))
 		speed = float(spell_info.get("speed", speed))
 		lifetime = float(spell_info.get("lifetime", lifetime))
 		knockback_force = float(spell_info.get("knockback", knockback_force))
@@ -69,15 +73,16 @@ func setup(spawn_dir: Vector3, proj_team: String, proj_owner_id: int, proj_damag
 	else:
 		collision_mask = 1 | 2
 
-	look_at(global_position + direction, Vector3.UP)
+	var up_vec: Vector3 = Vector3.FORWARD if absf(direction.dot(Vector3.UP)) > 0.98 else Vector3.UP
+	look_at(global_position + direction, up_vec)
 
 
 func _physics_process(delta: float) -> void:
 	global_position += direction * speed * delta
 	if visual:
-		if element_id == "frost":
-			# Ice Lance spirals cleanly around its own forward spear axis
-			visual.rotate_object_local(Vector3.UP, delta * 11.0)
+		if element_id == "frost" or visual_style == "arrow" or element_id == "arrow":
+			# Ice Lance and Arrows spiral cleanly around their own forward axis
+			visual.rotate_object_local(Vector3.UP, delta * 10.0)
 		else:
 			visual.rotation.z += delta * 7.5
 	_age += delta
@@ -86,47 +91,69 @@ func _physics_process(delta: float) -> void:
 
 
 func _apply_element_visuals(col: Color) -> void:
+	var is_arrow: bool = visual_style == "arrow" or element_id == "arrow"
 	if visual:
-		# Give each elemental projectile a signature low-poly silhouette
-		if element_id == "frost":
-			# Elongated sleek Ice Lance crystal spear pointed forward (-Z after 90° X rotation)
-			var lance_mesh: ArrayMesh = LowPolyMeshes.lathe("proj_ice_lance", [
-				Vector3(0.0, -0.58, 1.12),
-				Vector3(0.14, -0.18, 1.06),
-				Vector3(0.18, 0.08, 1.00),
-				Vector3(0.09, 0.34, 0.90),
-				Vector3(0.0, 0.46, 0.82),
+		if is_arrow:
+			# Sleek low-poly arrow: tapered shaft + barbed arrowhead + bright fletching
+			var arrow_mesh: ArrayMesh = LowPolyMeshes.lathe("proj_bow_arrow", [
+				Vector3(0.0, -0.58, 1.15),
+				Vector3(0.09, -0.40, 1.08),
+				Vector3(0.032, -0.36, 0.96),
+				Vector3(0.032, 0.36, 0.92),
+				Vector3(0.095, 0.48, 1.05),
+				Vector3(0.025, 0.56, 0.95),
+				Vector3(0.0, 0.58, 0.90),
 			], 5, 1.0, 1.0, false, false)
-			LowPolyMeshes.swap_mesh(visual, lance_mesh)
+			LowPolyMeshes.swap_mesh(visual, arrow_mesh)
 			visual.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-		elif element_id == "poison":
-			# Bulbous bubbling toxic glob
-			var acid_mesh: ArrayMesh = LowPolyMeshes.lathe("proj_poison_glob", [
-				Vector3(0.0, -0.26, 0.90),
-				Vector3(0.22, -0.10, 1.05),
-				Vector3(0.25, 0.06, 1.10),
-				Vector3(0.16, 0.22, 1.04),
-				Vector3(0.0, 0.30, 0.98),
-			], 6, 1.04, 0.96, false, false)
-			LowPolyMeshes.swap_mesh(visual, acid_mesh)
-			visual.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+			var wood_mat: StandardMaterial3D = LowPolyMeshes.make_mat(col, 0.25, 0.45, col, 0.95 if element_id in ["fire", "frost", "lightning", "poison"] else 0.35)
+			visual.set_surface_override_material(0, wood_mat)
+		else:
+			# Give each elemental projectile a signature low-poly silhouette
+			if element_id == "frost":
+				# Elongated sleek Ice Lance crystal spear pointed forward (-Z after 90° X rotation)
+				var lance_mesh: ArrayMesh = LowPolyMeshes.lathe("proj_ice_lance", [
+					Vector3(0.0, -0.58, 1.12),
+					Vector3(0.14, -0.18, 1.06),
+					Vector3(0.18, 0.08, 1.00),
+					Vector3(0.09, 0.34, 0.90),
+					Vector3(0.0, 0.46, 0.82),
+				], 5, 1.0, 1.0, false, false)
+				LowPolyMeshes.swap_mesh(visual, lance_mesh)
+				visual.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+			elif element_id == "poison":
+				# Bulbous bubbling toxic glob
+				var acid_mesh: ArrayMesh = LowPolyMeshes.lathe("proj_poison_glob", [
+					Vector3(0.0, -0.26, 0.90),
+					Vector3(0.22, -0.10, 1.05),
+					Vector3(0.25, 0.06, 1.10),
+					Vector3(0.16, 0.22, 1.04),
+					Vector3(0.0, 0.30, 0.98),
+				], 6, 1.04, 0.96, false, false)
+				LowPolyMeshes.swap_mesh(visual, acid_mesh)
+				visual.rotation_degrees = Vector3(90.0, 0.0, 0.0)
 
-		var src: Material = visual.get_surface_override_material(0)
-		if src == null and visual.mesh != null and visual.mesh.get_surface_count() > 0:
-			src = visual.mesh.surface_get_material(0)
-		var mat: StandardMaterial3D = (src as StandardMaterial3D).duplicate() if src is StandardMaterial3D else LowPolyMeshes.make_mat(col)
-		mat.vertex_color_use_as_albedo = true
-		mat.albedo_color = col
-		mat.emission_enabled = true
-		mat.emission = col
-		mat.emission_energy_multiplier = 2.8
-		visual.set_surface_override_material(0, mat)
+			var src: Material = visual.get_surface_override_material(0)
+			if src == null and visual.mesh != null and visual.mesh.get_surface_count() > 0:
+				src = visual.mesh.surface_get_material(0)
+			var mat: StandardMaterial3D = (src as StandardMaterial3D).duplicate() if src is StandardMaterial3D else LowPolyMeshes.make_mat(col)
+			mat.vertex_color_use_as_albedo = true
+			mat.albedo_color = col
+			mat.emission_enabled = true
+			mat.emission = col
+			mat.emission_energy_multiplier = 2.8
+			visual.set_surface_override_material(0, mat)
 
 	if glow_light:
 		glow_light.light_color = col
-		glow_light.light_energy = 2.1 if element_id in ["fire", "lightning", "poison"] else 1.7
+		if is_arrow:
+			glow_light.light_energy = 1.1 if element_id in ["fire", "frost", "lightning", "poison"] else 0.55
+		else:
+			glow_light.light_energy = 2.1 if element_id in ["fire", "lightning", "poison"] else 1.7
 
-	if element_id == "fire":
+	if is_arrow:
+		scale = Vector3(1.0, 1.0, 1.18)
+	elif element_id == "fire":
 		scale = Vector3.ONE * 1.32
 	elif element_id == "frost":
 		scale = Vector3(1.05, 1.05, 1.25)
@@ -137,7 +164,7 @@ func _apply_element_visuals(col: Color) -> void:
 
 	# Attach signature elemental VFX (fire+smoke, snow trail, lightning tendrils, acid drips)
 	if element_id in ["fire", "frost", "lightning", "poison"]:
-		ElementalVFX.attach_element_vfx(self, element_id, 0.24, true, "ProjectileVFX")
+		ElementalVFX.attach_element_vfx(self, element_id, 0.16 if is_arrow else 0.24, true, "ProjectileVFX")
 
 
 func _on_area_entered(area: Area3D) -> void:

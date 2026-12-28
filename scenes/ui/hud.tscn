@@ -157,9 +157,10 @@ layout_mode = 2
 layout_mode = 2
 text = "Controls:
 WASD / Arrows — Move
-Mouse — Aim / Look
-LMB / J — 3-Hit Sword Combo
-RMB / K — Cast Elemental Spell
+Mouse — 3D Aim / Look
+Wheel (Iso) — Aim Up/Down
+LMB / J — Weapon / Bow / Staff
+RMB / K — Special / Ring Spell
 Q — Cycle Unlocked Spells
 Space — Jump (Stamina)
 Shift — Dash i-frames (Stamina)
@@ -167,8 +168,7 @@ H — Drink Health Potion
 I / Tab — Inventory & Armory
 E — Door / Chest / Merchant
 V — Toggle 1st-Person Camera
-Esc / P — Pause Game
-R — Restart Run"
+Esc / P — Pause  |  R — Restart"
 
 [node name="EventMargin" type="MarginContainer" parent="."]
 anchors_preset = 2
@@ -252,7 +252,7 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="InventoryPanel" type="PanelContainer" parent="InventoryOverlay"]
-custom_minimum_size = Vector2(510, 470)
+custom_minimum_size = Vector2(580, 560)
 layout_mode = 2
 
 [node name="InvMargin" type="MarginContainer" parent="InventoryOverlay/InventoryPanel"]
@@ -274,7 +274,7 @@ horizontal_alignment = 1
 
 [node name="InvStatsLabel" type="Label" parent="InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox"]
 layout_mode = 2
-text = "Run: 0g (Treasury: 0g)  |  Sword: 25  |  Spell: 18  |  Def: 0"
+text = "Run: 0g (Treasury: 0g)  |  ATK: 25  |  Spell: 18  |  Def: 0"
 horizontal_alignment = 1
 
 [node name="EquipmentRow" type="HBoxContainer" parent="InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox"]
@@ -303,13 +303,14 @@ theme_override_constants/separation = 8
 
 [node name="EquippedHeader" type="Label" parent="InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/EquipmentRow/EquippedVBox"]
 layout_mode = 2
-text = "Equipped (Hover for stats, Click to unequip):"
+text = "Equipped (6 Slots — Hover for stats, Click to unequip):"
 horizontal_alignment = 1
 
-[node name="EquippedGrid" type="HBoxContainer" parent="InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/EquipmentRow/EquippedVBox"]
+[node name="EquippedGrid" type="GridContainer" parent="InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/EquipmentRow/EquippedVBox"]
 layout_mode = 2
-alignment = 1
-theme_override_constants/separation = 12
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 8
+columns = 3
 
 [node name="BagHeaderLabel" type="Label" parent="InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox"]
 layout_mode = 2
