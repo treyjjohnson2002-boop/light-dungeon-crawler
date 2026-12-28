@@ -16,6 +16,7 @@ var is_open: bool = false
 var _door_width: float = 3.2
 var _door_height: float = 3.0
 var _hinge_pivot: Node3D
+var _leaf_body: StaticBody3D
 var _door_col: CollisionShape3D
 var _lock_mat: StandardMaterial3D
 var _sconce_light: OmniLight3D
@@ -83,17 +84,17 @@ func _build_door(theme_id: String, stone_color: Color, accent_color: Color) -> v
 	_hinge_pivot.position = Vector3(-_door_width * 0.5, 0.0, 0.0)
 	add_child(_hinge_pivot)
 
-	var leaf_body: StaticBody3D = StaticBody3D.new()
-	leaf_body.name = "DoorLeafBody"
-	leaf_body.collision_layer = 1
-	leaf_body.collision_mask = 0
-	leaf_body.position = Vector3(_door_width * 0.5, _door_height * 0.5, 0.0)
-	_hinge_pivot.add_child(leaf_body)
+	_leaf_body = StaticBody3D.new()
+	_leaf_body.name = "DoorLeafBody"
+	_leaf_body.collision_layer = 1
+	_leaf_body.collision_mask = 0
+	_leaf_body.position = Vector3(_door_width * 0.5, _door_height * 0.5, 0.0)
+	_hinge_pivot.add_child(_leaf_body)
 
 	var leaf_w: float = _door_width - 0.10
 	var leaf_h: float = _door_height - 0.06
 	LowPolyMeshes.add_detail(
-		leaf_body, "DoorPlanks",
+		_leaf_body, "DoorPlanks",
 		LowPolyMeshes.beveled_block("chamber_door_leaf_%.1f" % leaf_w, Vector3(leaf_w, leaf_h, 0.30), 0.045),
 		wood_mat
 	)
@@ -101,7 +102,7 @@ func _build_door(theme_id: String, stone_color: Color, accent_color: Color) -> v
 	# Horizontal iron reinforcement bands
 	for band_y in [-leaf_h * 0.30, 0.0, leaf_h * 0.30]:
 		LowPolyMeshes.add_detail(
-			leaf_body, "IronBand_%s" % str(band_y).replace(".", "_").replace("-", "n"),
+			_leaf_body, "IronBand_%s" % str(band_y).replace(".", "_").replace("-", "n"),
 			LowPolyMeshes.beveled_block("chamber_door_band_%.1f" % leaf_w, Vector3(leaf_w + 0.04, 0.16, 0.35), 0.025),
 			iron_mat, Vector3(0.0, band_y, 0.0)
 		)
@@ -109,12 +110,12 @@ func _build_door(theme_id: String, stone_color: Color, accent_color: Color) -> v
 	# Golden ring handles & glowing rune lock emblem on both front and back faces
 	for face_z in [-0.19, 0.19]:
 		LowPolyMeshes.add_detail(
-			leaf_body, "Handle_%s" % ("F" if face_z < 0.0 else "B"),
+			_leaf_body, "Handle_%s" % ("F" if face_z < 0.0 else "B"),
 			LowPolyMeshes.crystal("chamber_door_handle", 0.09, 0.20, 6),
 			gold_mat, Vector3(leaf_w * 0.32, -0.05, face_z), Vector3.ZERO, Vector3(1.0, 1.0, 0.6)
 		)
 		LowPolyMeshes.add_detail(
-			leaf_body, "RuneSeal_%s" % ("F" if face_z < 0.0 else "B"),
+			_leaf_body, "RuneSeal_%s" % ("F" if face_z < 0.0 else "B"),
 			LowPolyMeshes.crystal("chamber_door_seal", 0.18, 0.36, 4),
 			_lock_mat, Vector3(0.0, 0.24, face_z), Vector3.ZERO, Vector3(1.0, 1.0, 0.45)
 		)
@@ -123,7 +124,7 @@ func _build_door(theme_id: String, stone_color: Color, accent_color: Color) -> v
 	col_shape.size = Vector3(_door_width, _door_height, 0.65)
 	_door_col = CollisionShape3D.new()
 	_door_col.shape = col_shape
-	leaf_body.add_child(_door_col)
+	_leaf_body.add_child(_door_col)
 
 	# Warm overhead beacon light
 	_sconce_light = OmniLight3D.new()
@@ -147,6 +148,8 @@ func open_door() -> void:
 	if is_open:
 		return
 	is_open = true
+	if _leaf_body:
+		_leaf_body.set_deferred("collision_layer", 0)
 	if _door_col:
 		_door_col.set_deferred("disabled", true)
 	if _prompt_label:

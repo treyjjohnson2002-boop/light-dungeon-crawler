@@ -12,7 +12,8 @@ signal player_entered_door
 
 var _gate_body: StaticBody3D
 var _gate_collision: CollisionShape3D
-var _backstop_col: CollisionShape3D
+var _backstop_body: StaticBody3D = null
+var _backstop_col: CollisionShape3D = null
 var _portal_mesh: MeshInstance3D
 var _portal_mat: StandardMaterial3D
 var _threshold_mesh: MeshInstance3D
@@ -149,18 +150,19 @@ func _build_doorway() -> void:
 	_status_label.text = "SEALED"
 	add_child(_status_label)
 
-	# Invisible backstop behind portal (disabled in seamless walk-through mode!)
-	var backstop: StaticBody3D = StaticBody3D.new()
-	backstop.collision_layer = 1
-	backstop.collision_mask = 0
-	backstop.position = Vector3(0.0, door_height * 0.5, -0.95)
-	add_child(backstop)
-	var backstop_shape: BoxShape3D = BoxShape3D.new()
-	backstop_shape.size = Vector3(door_width + 1.0, door_height, 0.5)
-	_backstop_col = CollisionShape3D.new()
-	_backstop_col.shape = backstop_shape
-	_backstop_col.disabled = seamless_mode
-	backstop.add_child(_backstop_col)
+	# Invisible backstop behind portal ONLY for non-seamless portal doorways (e.g. Room 8 Victory Gate).
+	# Never spawned in seamless walk-through mode so no invisible wall can ever exist in the corridor!
+	if not seamless_mode:
+		_backstop_body = StaticBody3D.new()
+		_backstop_body.collision_layer = 1
+		_backstop_body.collision_mask = 0
+		_backstop_body.position = Vector3(0.0, door_height * 0.5, -0.95)
+		add_child(_backstop_body)
+		var backstop_shape: BoxShape3D = BoxShape3D.new()
+		backstop_shape.size = Vector3(door_width + 1.0, door_height, 0.5)
+		_backstop_col = CollisionShape3D.new()
+		_backstop_col.shape = backstop_shape
+		_backstop_body.add_child(_backstop_col)
 
 	# Walk-through trigger Area3D (detects player layer 2)
 	_trigger_area = Area3D.new()
@@ -186,8 +188,12 @@ func lock_door(reason_text: String = "SEALED — Defeat all enemies") -> void:
 	_is_victory_portal = false
 	_transition_consumed = false
 	_gate_target_y = door_height * 0.5
+	_gate_body.set_deferred("collision_layer", 1)
 	_gate_collision.set_deferred("disabled", false)
-	_backstop_col.set_deferred("disabled", seamless_mode)
+	if _backstop_body != null and is_instance_valid(_backstop_body):
+		_backstop_body.set_deferred("collision_layer", 0 if seamless_mode else 1)
+	if _backstop_col != null and is_instance_valid(_backstop_col):
+		_backstop_col.set_deferred("disabled", seamless_mode)
 	_trigger_area.set_deferred("monitoring", false)
 	_portal_mesh.visible = false
 	_threshold_mesh.visible = false
@@ -202,10 +208,14 @@ func unlock_door(next_zone_label: String, is_boss_next: bool = false, is_victory
 	_is_victory_portal = is_victory_portal
 	_transition_consumed = false
 	_gate_target_y = -door_height * 0.5 - 0.2
+	_gate_body.set_deferred("collision_layer", 0)
 	_gate_collision.set_deferred("disabled", true)
 
 	var use_portal_curtain: bool = is_victory_portal or not seamless_mode
-	_backstop_col.set_deferred("disabled", not use_portal_curtain)
+	if _backstop_body != null and is_instance_valid(_backstop_body):
+		_backstop_body.set_deferred("collision_layer", 1 if use_portal_curtain else 0)
+	if _backstop_col != null and is_instance_valid(_backstop_col):
+		_backstop_col.set_deferred("disabled", not use_portal_curtain)
 	_trigger_area.set_deferred("monitoring", use_portal_curtain)
 	_portal_mesh.visible = use_portal_curtain
 	_threshold_mesh.visible = not use_portal_curtain
@@ -230,6 +240,10 @@ func unlock_door(next_zone_label: String, is_boss_next: bool = false, is_victory
 func _process(delta: float) -> void:
 	_gate_body.position.y = move_toward(_gate_body.position.y, _gate_target_y, 5.2 * delta)
 	if _is_unlocked:
+		if _gate_body.collision_layer != 0:
+			_gate_body.collision_layer = 0
+		if not _gate_collision.disabled:
+			_gate_collision.disabled = true
 		_pulse_phase += delta * 3.2
 		var pulse: float = 0.5 + 0.5 * sin(_pulse_phase)
 		_portal_mat.emission_energy_multiplier = 2.0 + pulse * 1.4
@@ -246,6 +260,10 @@ func _on_trigger_body_entered(body: Node3D) -> void:
 	if hp is HealthComponent and hp.is_dead:
 		return
 	_transition_consumed = true
+	call_deferred("_emit_player_entered_door")
+
+
+func _emit_player_entered_door() -> void:
 	player_entered_door.emit()
 
 

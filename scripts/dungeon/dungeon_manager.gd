@@ -41,6 +41,7 @@ var _current_zone_index: int = 0
 var _floor_loop: int = 1
 var _zones_cleared_total: int = 0
 var _last_newly_unlocked_tier: int = 0
+var _room_cleared: bool = false
 var _pending_spawn_timer: float = -1.0
 var _pending_zone_data: Dictionary = {}
 var _zones: Array = []
@@ -378,6 +379,7 @@ func _activate_current_chunk(instant_spawn: bool) -> void:
 	_active_nests.clear()
 	_active_chest = null
 	_active_merchant = null
+	_room_cleared = false
 	_sealed_rooms = (layout.get("sub_rooms", {}) as Dictionary).duplicate(true)
 	GameState.sealed_rooms_remaining = _sealed_rooms.size()
 
@@ -541,8 +543,9 @@ func _on_chamber_door_opened(room_id: String, _door: ChamberDoor) -> void:
 	_report_remaining_threats()
 
 	GameState.log_event("Opened %s! %d enemy threat(s) awakened inside!" % [room_title, room_enemies.size()])
-	if _get_remaining_threats() <= 0 and _sealed_rooms.is_empty():
-		_on_room_cleared()
+	if not _room_cleared and _get_remaining_threats() <= 0 and _sealed_rooms.is_empty():
+		_room_cleared = true
+		call_deferred("_on_room_cleared")
 
 
 func _scene_for_enemy_type(enemy_type: String) -> PackedScene:
@@ -601,7 +604,9 @@ func _check_post_defeat() -> void:
 	_report_remaining_threats()
 	if _get_remaining_threats() <= 0:
 		if _sealed_rooms.is_empty():
-			_on_room_cleared()
+			if not _room_cleared:
+				_room_cleared = true
+				call_deferred("_on_room_cleared")
 		else:
 			GameState.log_event("Area clear! Open the remaining %d sealed room door(s) with E!" % _sealed_rooms.size())
 

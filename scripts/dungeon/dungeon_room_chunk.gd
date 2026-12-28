@@ -119,8 +119,8 @@ func _build_outer_shell() -> void:
 	var seg_w: float = maxf(1.2, half_w - DOOR_HALF_W + 0.5)
 	var seg_x: float = DOOR_HALF_W + seg_w * 0.5
 
-	# Floor slab
-	_add_static_box("Floor", Vector3(0.0, -0.25, 0.0), Vector3(room_size.x + 1.2, 0.5, room_size.y + 1.2), _floor_mat)
+	# Floor slab (exact flush Z edges at +/-half_d so it never overlaps ConnectorFloor coplanarly!)
+	_add_static_box("Floor", Vector3(0.0, -0.25, 0.0), Vector3(room_size.x + 1.2, 0.5, room_size.y), _floor_mat)
 
 	# West & East outer walls
 	_add_static_box("WallWest", Vector3(-half_w, wall_height * 0.5, 0.0), Vector3(WALL_THICK, wall_height, room_size.y + 1.0), _wall_mat)
@@ -143,10 +143,11 @@ func _build_outer_shell() -> void:
 func _build_south_entry_gate_and_trigger() -> void:
 	var half_d: float = room_size.y * 0.5
 
-	# Retractable stone portcullis starting recessed underground — rises once the player enters!
+	# Retractable stone portcullis starting recessed underground & completely intangible (layer 0)
+	# until the player walks well inside the room!
 	_south_gate_body = StaticBody3D.new()
 	_south_gate_body.name = "SouthEntryGate"
-	_south_gate_body.collision_layer = 1
+	_south_gate_body.collision_layer = 0
 	_south_gate_body.collision_mask = 0
 	_south_gate_target_y = -DOOR_H * 0.5 - 0.35
 	_south_gate_body.position = Vector3(0.0, _south_gate_target_y, half_d)
@@ -166,22 +167,23 @@ func _build_south_entry_gate_and_trigger() -> void:
 	_south_gate_col.disabled = true
 	_south_gate_body.add_child(_south_gate_col)
 
-	# Room Entry Trigger just inside the south doorway (detects Player on layer 2)
+	# Room Entry Trigger cleanly inside the south doorway (front edge at half_d - 2.0)
 	_entry_trigger = Area3D.new()
 	_entry_trigger.name = "RoomEntryTrigger"
 	_entry_trigger.collision_layer = 16
 	_entry_trigger.collision_mask = 2
-	_entry_trigger.monitoring = true
+	_entry_trigger.monitoring = false
 	_entry_trigger.monitorable = false
-	_entry_trigger.position = Vector3(0.0, 1.4, half_d - 2.3)
+	_entry_trigger.position = Vector3(0.0, 1.4, half_d - 3.2)
 	add_child(_entry_trigger)
 
 	var t_shape: BoxShape3D = BoxShape3D.new()
-	t_shape.size = Vector3(maxf(6.0, room_size.x - 2.4), 3.0, 2.8)
+	t_shape.size = Vector3(maxf(6.0, room_size.x - 2.4), 3.2, 2.4)
 	var t_col: CollisionShape3D = CollisionShape3D.new()
 	t_col.shape = t_shape
 	_entry_trigger.add_child(t_col)
 	_entry_trigger.body_entered.connect(_on_entry_body_entered)
+	_entry_trigger.set_deferred("monitoring", true)
 
 
 func close_south_entry() -> void:
@@ -190,6 +192,7 @@ func close_south_entry() -> void:
 		_entry_trigger.set_deferred("monitoring", false)
 	if _south_gate_body != null and is_instance_valid(_south_gate_body):
 		_south_gate_target_y = DOOR_H * 0.5
+		_south_gate_body.set_deferred("collision_layer", 1)
 	if _south_gate_col != null and is_instance_valid(_south_gate_col):
 		_south_gate_col.set_deferred("disabled", false)
 
@@ -203,6 +206,12 @@ func _on_entry_body_entered(body: Node3D) -> void:
 	if hp is HealthComponent and hp.is_dead:
 		return
 	_entry_triggered = true
+	# Defer signal emission out of PhysicsServer3D query flush so preloading the next
+	# chunk never adds StaticBody3D / Area3D nodes during flushing_queries!
+	call_deferred("_emit_player_entered")
+
+
+func _emit_player_entered() -> void:
 	player_entered_chunk.emit(self)
 
 
@@ -212,8 +221,8 @@ func _build_north_connector_hallway(torch_col: Color) -> void:
 	var hall_w: float = DOOR_HALF_W * 2.0 + 0.4
 	var hall_h: float = 3.85
 
-	# Connector floor slab (generous overlap at both ends so there is never a seam)
-	_add_static_box("ConnectorFloor", Vector3(0.0, -0.25, hall_z), Vector3(hall_w + 1.4, 0.5, CONNECTOR_LEN + 1.4), _floor_mat)
+	# Connector floor slab (flush edge-to-edge with both room floors — zero coplanar overlap!)
+	_add_static_box("ConnectorFloor", Vector3(0.0, -0.25, hall_z), Vector3(hall_w + 1.4, 0.5, CONNECTOR_LEN), _floor_mat)
 
 	# Connector West & East walls (using cutout wall shader so 3rd-person view stays clear!)
 	var side_x: float = DOOR_HALF_W + 0.45

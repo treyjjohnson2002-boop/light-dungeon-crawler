@@ -49,7 +49,7 @@ func rebuild_for_room(
 	var half_d: float = room_size.y * 0.5
 
 	_build_ceiling_and_vaults(room_size, wall_height, theme_id, wall_color, torch_color, accent_color, is_boss, is_entrance_room)
-	_build_architectural_trim(half_w, half_d, wall_height, theme_id, wall_color)
+	_build_architectural_trim(half_w, half_d, wall_height, theme_id, wall_color, has_open_south_entry)
 	_build_south_entrance_arch(half_d, theme_id, wall_color, is_entrance_room, has_open_south_entry)
 	_build_wall_depth_relief(half_w, half_d, wall_height, theme_id, wall_color, accent_color)
 	_build_floor_relief_and_runes(half_w, half_d, theme_id, wall_color, accent_color, is_boss)
@@ -385,7 +385,7 @@ func _spawn_chandelier(anchor_pos: Vector3, theme_id: String, torch_color: Color
 	_chandelier_lights.append(c_light)
 
 
-func _build_architectural_trim(half_w: float, half_d: float, wall_height: float, theme_id: String, wall_color: Color) -> void:
+func _build_architectural_trim(half_w: float, half_d: float, wall_height: float, theme_id: String, wall_color: Color, has_open_south_entry: bool = false) -> void:
 	var trim_tint: Color = wall_color.darkened(0.12).lightened(0.16)
 	var trim_mat: ShaderMaterial = DungeonTextures.create_cutout_wall_material(
 		trim_tint,
@@ -408,10 +408,14 @@ func _build_architectural_trim(half_w: float, half_d: float, wall_height: float,
 		# Floor perimeter stone curb
 		{"pos": Vector3(-half_w + 0.65, 0.14, 0.0), "size": Vector3(0.38, 0.28, room_d - 0.8)},
 		{"pos": Vector3(half_w - 0.65, 0.14, 0.0), "size": Vector3(0.38, 0.28, room_d - 0.8)},
-		{"pos": Vector3(0.0, 0.14, half_d - 0.65), "size": Vector3(room_w - 0.8, 0.28, 0.38)},
 		{"pos": Vector3(-north_seg_x, 0.14, -half_d + 0.65), "size": Vector3(north_seg_w, 0.28, 0.38)},
 		{"pos": Vector3(north_seg_x, 0.14, -half_d + 0.65), "size": Vector3(north_seg_w, 0.28, 0.38)},
 	]
+	if has_open_south_entry:
+		strips.append({"pos": Vector3(-north_seg_x, 0.14, half_d - 0.65), "size": Vector3(north_seg_w, 0.28, 0.38)})
+		strips.append({"pos": Vector3(north_seg_x, 0.14, half_d - 0.65), "size": Vector3(north_seg_w, 0.28, 0.38)})
+	else:
+		strips.append({"pos": Vector3(0.0, 0.14, half_d - 0.65), "size": Vector3(room_w - 0.8, 0.28, 0.38)})
 	for spec in strips:
 		var box: BoxMesh = BoxMesh.new()
 		box.size = spec["size"]
