@@ -11,8 +11,8 @@ extends Camera3D
 @export var south_wall_pull_in: float = 2.2
 @export var side_wall_inward_shift: float = 1.5
 @export var mouse_sensitivity: float = 0.0028
-@export var touch_look_sensitivity: float = 0.0040
-@export var max_touch_rad_per_frame: float = 0.24
+@export var touch_look_sensitivity: float = 0.0036
+@export var max_touch_rad_per_frame: float = 0.18
 @export var fp_eye_height: float = 1.48
 
 var _shake_intensity: float = 0.0
@@ -38,7 +38,7 @@ func _exit_tree() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not GameState.first_person_camera:
+	if not GameState.first_person_camera or GameState.is_touch_controls_active():
 		return
 	if get_tree().paused:
 		return

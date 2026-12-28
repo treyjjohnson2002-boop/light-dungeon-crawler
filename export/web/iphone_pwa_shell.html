@@ -297,6 +297,27 @@
 			updateSafeInsets();
 			updateRotatePrompt();
 
+			// Purge any previously installed cache-first Service Worker so iPhone PWA always loads fresh builds
+			if ('serviceWorker' in navigator) {
+				navigator.serviceWorker.getRegistrations().then(function (regs) {
+					if (regs && regs.length > 0) {
+						Promise.all(regs.map(function (r) { return r.unregister(); })).then(function () {
+							if ('caches' in window) {
+								caches.keys().then(function (keys) {
+									Promise.all(keys.map(function (k) { return caches.delete(k); })).then(function () {
+										if (!sessionStorage.getItem('ldc_sw_purged_v3')) {
+											sessionStorage.setItem('ldc_sw_purged_v3', '1');
+											window.location.reload();
+										}
+									});
+								});
+							}
+						});
+					}
+				}).catch(function () {});
+			}
+
+			const BUILD_TAG = 'v3';
 			const GODOT_CONFIG = $GODOT_CONFIG;
 			const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 			const engine = new Engine(GODOT_CONFIG);
@@ -324,7 +345,7 @@
 					if (current > 0 && total > 0) {
 						const pct = Math.min(100, Math.round((current / total) * 100));
 						progressFill.style.width = Math.max(8, pct) + '%';
-						statusNotice.textContent = 'Loading dungeon assets... ' + pct + '%';
+						statusNotice.textContent = 'Loading dungeon assets (' + BUILD_TAG + ')... ' + pct + '%';
 					}
 				},
 			}).then(function () {

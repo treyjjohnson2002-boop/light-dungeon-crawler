@@ -3,7 +3,7 @@ extends Control
 ## Ergonomic landscape iPhone/mobile touch overlay:
 ## - Left floating virtual thumbstick for 360° analog movement
 ## - Right-side drag-to-look (1st-Person) / drag-to-aim (Isometric)
-## - Action buttons with hold-to-draw bow & twin-stick drag-aim on Attack/Special
+## - Hold & drag ATK / SPELL to continuously auto-attack while steering the camera
 ## - Contextual Interact button (Doors, Merchants, Boss Chests)
 ## - Top-right compact utility bar (Bag, Camera, Pause)
 
@@ -17,21 +17,24 @@ const JOY_MAX_TRAVEL: float = 68.0
 const JOY_DEADZONE: float = 0.12
 const AIM_DRAG_THRESHOLD: float = 14.0
 const AIM_DRAG_MAX: float = 76.0
-const MAX_LOOK_STEP_JUMP: float = 95.0
-const MAX_LOOK_STEP_CLAMP: float = 55.0
+const MAX_LOOK_STEP_JUMP: float = 85.0
+const MAX_LOOK_STEP_CLAMP: float = 48.0
 
 var _top_bar: HBoxContainer = null
 var _bag_btn: Button = null
 var _cam_btn: Button = null
 var _pause_btn: Button = null
 
+# Use explicit active booleans (never -1 sentinels) because iOS Safari Touch.identifier can be negative
 var _joy_default_center: Vector2 = Vector2(140.0, 560.0)
 var _joy_center: Vector2 = Vector2(140.0, 560.0)
 var _joy_knob_offset: Vector2 = Vector2.ZERO
-var _joy_touch_id: int = -1
+var _joy_active: bool = false
+var _joy_touch_id: int = 0
 var _joy_prev_pos: Vector2 = Vector2.ZERO
 
-var _look_touch_id: int = -1
+var _look_active: bool = false
+var _look_touch_id: int = 0
 var _look_origin: Vector2 = Vector2.ZERO
 var _look_current: Vector2 = Vector2.ZERO
 var _look_prev_pos: Vector2 = Vector2.ZERO
@@ -39,7 +42,8 @@ var _has_seen_screen_touch: bool = false
 
 # Action buttons geometry rebuilt whenever viewport resizes
 var _buttons: Dictionary = {}
-var _btn_touch_ids: Dictionary = {} # button_id -> finger index (-1 if idle)
+var _btn_active: Dictionary = {}    # button_id -> bool
+var _btn_touch_ids: Dictionary = {} # button_id -> int finger id
 var _btn_drag_vec: Dictionary = {}  # button_id -> Vector2 normalized aim offset
 var _btn_prev_pos: Dictionary = {}  # button_id -> Vector2 last finger position
 
@@ -144,16 +148,19 @@ func update_status_summary(bag_count: int, max_slots: int, potions: int) -> void
 
 
 func reset_touches() -> void:
-	_joy_touch_id = -1
+	_joy_active = false
+	_joy_touch_id = 0
 	_joy_knob_offset = Vector2.ZERO
 	_joy_center = _joy_default_center
 	_joy_prev_pos = Vector2.ZERO
-	_look_touch_id = -1
+	_look_active = false
+	_look_touch_id = 0
 	_look_origin = Vector2.ZERO
 	_look_current = Vector2.ZERO
 	_look_prev_pos = Vector2.ZERO
-	for key in _btn_touch_ids.keys():
-		_btn_touch_ids[key] = -1
+	for key in _btn_active.keys():
+		_btn_active[key] = false
+		_btn_touch_ids[key] = 0
 		_btn_drag_vec[key] = Vector2.ZERO
 		_btn_prev_pos[key] = Vector2.ZERO
 	if _interact_release_frames > 0:
@@ -180,38 +187,38 @@ func _rebuild_layout() -> void:
 		_top_bar.offset_bottom = pad_t + 46.0
 
 	_joy_default_center = Vector2(pad_l + 114.0, vp_size.y - pad_b - 112.0)
-	if _joy_touch_id == -1:
+	if not _joy_active:
 		_joy_center = _joy_default_center
 
 	var br: Vector2 = Vector2(vp_size.x - pad_r, vp_size.y - pad_b)
 	_buttons = {
 		"atk": {
 			"center": br + Vector2(-92.0, -96.0),
-			"radius": 58.0,
+			"radius": 60.0,
 			"aimable": true,
 		},
 		"ranged": {
-			"center": br + Vector2(-212.0, -158.0),
+			"center": br + Vector2(-214.0, -160.0),
 			"radius": 44.0,
 			"aimable": true,
 		},
 		"dash": {
-			"center": br + Vector2(-224.0, -56.0),
+			"center": br + Vector2(-226.0, -56.0),
 			"radius": 40.0,
 			"aimable": false,
 		},
 		"jump": {
-			"center": br + Vector2(-104.0, -214.0),
+			"center": br + Vector2(-104.0, -216.0),
 			"radius": 36.0,
 			"aimable": false,
 		},
 		"potion": {
-			"center": br + Vector2(-322.0, -68.0),
+			"center": br + Vector2(-324.0, -68.0),
 			"radius": 34.0,
 			"aimable": false,
 		},
 		"swap": {
-			"center": br + Vector2(-312.0, -162.0),
+			"center": br + Vector2(-314.0, -164.0),
 			"radius": 30.0,
 			"aimable": false,
 		},
@@ -222,8 +229,9 @@ func _rebuild_layout() -> void:
 		},
 	}
 	for key in _buttons.keys():
-		if not _btn_touch_ids.has(key):
-			_btn_touch_ids[key] = -1
+		if not _btn_active.has(key):
+			_btn_active[key] = false
+			_btn_touch_ids[key] = 0
 			_btn_drag_vec[key] = Vector2.ZERO
 			_btn_prev_pos[key] = Vector2.ZERO
 	queue_redraw()
@@ -326,7 +334,6 @@ func _poll_nearby_interactables() -> void:
 
 
 func _sync_mobile_aim_vector() -> void:
-	# Priority: active aim drag on ATK button -> RANGED button -> right-side aim pad
 	var atk_vec: Vector2 = _btn_drag_vec.get("atk", Vector2.ZERO)
 	if atk_vec.length_squared() > 0.04:
 		GameState.mobile_aim_vector = atk_vec
@@ -335,7 +342,7 @@ func _sync_mobile_aim_vector() -> void:
 	if rng_vec.length_squared() > 0.04:
 		GameState.mobile_aim_vector = rng_vec
 		return
-	if _look_touch_id != -1 and not GameState.first_person_camera:
+	if _look_active and not GameState.first_person_camera:
 		var delta_v: Vector2 = _look_current - _look_origin
 		if delta_v.length() >= AIM_DRAG_THRESHOLD:
 			GameState.mobile_aim_vector = delta_v.normalized()
@@ -384,10 +391,12 @@ func _input(event: InputEvent) -> void:
 
 
 func _is_pointer_tracked(pointer_id: int) -> bool:
-	if _joy_touch_id == pointer_id or _look_touch_id == pointer_id:
+	if _joy_active and _joy_touch_id == pointer_id:
 		return true
-	for key in _btn_touch_ids.keys():
-		if int(_btn_touch_ids[key]) == pointer_id:
+	if _look_active and _look_touch_id == pointer_id:
+		return true
+	for key in _btn_active.keys():
+		if bool(_btn_active[key]) and int(_btn_touch_ids[key]) == pointer_id:
 			return true
 	return false
 
@@ -412,11 +421,11 @@ func _handle_pointer_down(pointer_id: int, pos: Vector2) -> bool:
 	if _is_in_top_bar(pos):
 		return false
 
-	# Release any stale binding if Safari/Web reused a touch index after a dropped touchend
+	# Release any stale binding if Safari/Web reused a touch id after a dropped touchend
 	if _is_pointer_tracked(pointer_id):
 		_handle_pointer_up(pointer_id)
 
-	# 1. Check action buttons first (exact circle hit with comfortable +10px touch forgiveness)
+	# 1. Check action buttons first (comfortable +10px touch forgiveness)
 	var hit_btn: String = _hit_test_button(pos)
 	if not hit_btn.is_empty():
 		_press_button(hit_btn, pointer_id, pos)
@@ -425,7 +434,8 @@ func _handle_pointer_down(pointer_id: int, pos: Vector2) -> bool:
 	var vp_size: Vector2 = size if size.x > 10.0 else get_viewport_rect().size
 
 	# 2. Left lower zone -> floating virtual movement joystick
-	if _joy_touch_id == -1 and pos.x < vp_size.x * 0.36 and pos.y > vp_size.y * 0.28:
+	if not _joy_active and pos.x < vp_size.x * 0.36 and pos.y > vp_size.y * 0.28:
+		_joy_active = true
 		_joy_touch_id = pointer_id
 		_joy_prev_pos = pos
 		var insets: Dictionary = GameState.get_safe_area_insets(vp_size)
@@ -439,7 +449,8 @@ func _handle_pointer_down(pointer_id: int, pos: Vector2) -> bool:
 		return true
 
 	# 3. Center/right open arena zone -> camera look (1st-Person) or drag-to-aim (Isometric)
-	if _look_touch_id == -1 and pos.x >= vp_size.x * 0.36 and pos.y > 60.0:
+	if not _look_active and pos.x >= vp_size.x * 0.36 and pos.y > 60.0:
+		_look_active = true
 		_look_touch_id = pointer_id
 		_look_origin = pos
 		_look_current = pos
@@ -451,23 +462,24 @@ func _handle_pointer_down(pointer_id: int, pos: Vector2) -> bool:
 
 
 func _handle_pointer_drag(pointer_id: int, pos: Vector2) -> bool:
-	if pointer_id == _joy_touch_id:
+	if _joy_active and pointer_id == _joy_touch_id:
 		var vp_size: Vector2 = size if size.x > 10.0 else get_viewport_rect().size
 		var joy_jump: float = pos.distance_to(_joy_prev_pos)
-		if joy_jump > 200.0 and pos.x > vp_size.x * 0.62:
+		if joy_jump > 180.0 and pos.x > vp_size.x * 0.60:
 			return true
 		_joy_prev_pos = pos
 		_update_joystick(pos)
 		queue_redraw()
 		return true
 
-	for key in _btn_touch_ids.keys():
-		if int(_btn_touch_ids[key]) == pointer_id:
+	for key in _btn_active.keys():
+		if bool(_btn_active[key]) and int(_btn_touch_ids[key]) == pointer_id:
 			var prev_btn_pos: Vector2 = _btn_prev_pos.get(key, pos)
 			var btn_step: Vector2 = pos - prev_btn_pos
 			_btn_prev_pos[key] = pos
 			var cfg: Dictionary = _buttons[key]
 			if bool(cfg.get("aimable", false)):
+				# Hold ATK/SPELL and drag anywhere to steer 1st-Person camera while auto-attacking!
 				if GameState.first_person_camera:
 					_accumulate_fp_look_step(btn_step)
 				else:
@@ -480,7 +492,7 @@ func _handle_pointer_drag(pointer_id: int, pos: Vector2) -> bool:
 				queue_redraw()
 			return true
 
-	if pointer_id == _look_touch_id:
+	if _look_active and pointer_id == _look_touch_id:
 		var step: Vector2 = pos - _look_prev_pos
 		_look_prev_pos = pos
 		_look_current = pos
@@ -495,8 +507,9 @@ func _handle_pointer_drag(pointer_id: int, pos: Vector2) -> bool:
 
 
 func _handle_pointer_up(pointer_id: int) -> bool:
-	if pointer_id == _joy_touch_id:
-		_joy_touch_id = -1
+	if _joy_active and pointer_id == _joy_touch_id:
+		_joy_active = false
+		_joy_touch_id = 0
 		_joy_knob_offset = Vector2.ZERO
 		_joy_center = _joy_default_center
 		_joy_prev_pos = Vector2.ZERO
@@ -504,13 +517,14 @@ func _handle_pointer_up(pointer_id: int) -> bool:
 		queue_redraw()
 		return true
 
-	for key in _btn_touch_ids.keys():
-		if int(_btn_touch_ids[key]) == pointer_id:
+	for key in _btn_active.keys():
+		if bool(_btn_active[key]) and int(_btn_touch_ids[key]) == pointer_id:
 			_release_button(key)
 			return true
 
-	if pointer_id == _look_touch_id:
-		_look_touch_id = -1
+	if _look_active and pointer_id == _look_touch_id:
+		_look_active = false
+		_look_touch_id = 0
 		_look_origin = Vector2.ZERO
 		_look_current = Vector2.ZERO
 		_look_prev_pos = Vector2.ZERO
@@ -527,7 +541,7 @@ func _hit_test_button(pos: Vector2) -> String:
 	for key in _buttons.keys():
 		if key == "interact" and not _interact_active:
 			continue
-		if int(_btn_touch_ids.get(key, -1)) != -1:
+		if bool(_btn_active.get(key, false)):
 			continue
 		var cfg: Dictionary = _buttons[key]
 		var center: Vector2 = cfg["center"]
@@ -540,6 +554,7 @@ func _hit_test_button(pos: Vector2) -> String:
 
 
 func _press_button(key: String, pointer_id: int, pos: Vector2) -> void:
+	_btn_active[key] = true
 	_btn_touch_ids[key] = pointer_id
 	_btn_drag_vec[key] = Vector2.ZERO
 	_btn_prev_pos[key] = pos
@@ -572,7 +587,8 @@ func _press_button(key: String, pointer_id: int, pos: Vector2) -> void:
 
 
 func _release_button(key: String) -> void:
-	_btn_touch_ids[key] = -1
+	_btn_active[key] = false
+	_btn_touch_ids[key] = 0
 	_btn_drag_vec[key] = Vector2.ZERO
 	_btn_prev_pos[key] = Vector2.ZERO
 	match key:
@@ -609,7 +625,7 @@ func _draw() -> void:
 
 
 func _draw_joystick() -> void:
-	var active: bool = (_joy_touch_id != -1)
+	var active: bool = _joy_active
 	var base_alpha: float = 0.52 if active else 0.30
 	var rim_col: Color = Color(0.96, 0.80, 0.38, 0.82 if active else 0.45)
 
@@ -631,11 +647,12 @@ func _draw_joystick() -> void:
 
 
 func _draw_action_buttons(font: Font) -> void:
-	# Primary Attack / Bow button
+	# Primary Attack / Bow button (hold to auto-attack + drag to steer camera / aim!)
+	var atk_sub: String = "DRAW" if _weapon_short == "BOW" else ("DRAG+AIM" if GameState.first_person_camera else "HOLD")
 	_draw_circle_button(
 		"atk",
 		_weapon_short,
-		"HOLD" if _weapon_short == "BOW" else "ATK",
+		atk_sub,
 		Color(1.0, 0.80, 0.30, 1.0),
 		_bow_draw_ratio if _bow_draw_ratio > 0.01 else 1.0,
 		_bow_draw_ratio > 0.01,
@@ -694,19 +711,21 @@ func _draw_circle_button(
 	var cfg: Dictionary = _buttons[key]
 	var center: Vector2 = cfg["center"]
 	var radius: float = float(cfg["radius"])
-	var is_pressed: bool = int(_btn_touch_ids.get(key, -1)) != -1
+	var is_pressed: bool = bool(_btn_active.get(key, false))
 
 	var bg_col: Color = Color(accent.r * 0.30, accent.g * 0.30, accent.b * 0.30, 0.82) if is_pressed else Color(0.06, 0.07, 0.11, 0.62)
 	var border_col: Color = accent if is_pressed else Color(accent.r, accent.g, accent.b, 0.72)
 
 	draw_circle(center, radius, bg_col)
 	draw_arc(center, radius, 0.0, TAU, 40, border_col, 3.0 if is_pressed else 2.2, true)
+	if is_pressed and (key == "atk" or key == "ranged"):
+		draw_arc(center, radius + 7.0, 0.0, TAU, 40, Color(accent.r, accent.g, accent.b, 0.45), 2.5, true)
 
 	if show_progress_arc:
 		var clamped: float = clampf(arc_ratio, 0.0, 1.0)
 		draw_arc(center, radius + 5.0, -PI * 0.5, -PI * 0.5 + TAU * clamped, 36, Color(1.0, 0.94, 0.46, 0.95), 4.0, true)
 
-	# Twin-stick aim direction indicator while dragging on Attack / Special button
+	# Twin-stick aim direction indicator while dragging on Attack / Special button in Isometric mode
 	var drag_dir: Vector2 = _btn_drag_vec.get(key, Vector2.ZERO)
 	if drag_dir.length_squared() > 0.04:
 		var tip: Vector2 = center + drag_dir * (radius + 22.0)
@@ -715,17 +734,17 @@ func _draw_circle_button(
 		draw_circle(tip, 6.0, Color(1.0, 0.94, 0.56, 0.95))
 
 	if font:
-		var text_y: float = center.y + float(font_size) * 0.34 if subtitle.is_empty() else center.y + float(font_size) * 0.10
+		var text_y: float = center.y + float(font_size) * 0.34 if subtitle.is_empty() else center.y + float(font_size) * 0.08
 		var t_size: Vector2 = font.get_string_size(title, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
 		draw_string(font, Vector2(center.x - t_size.x * 0.5, text_y), title, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0.98, 0.98, 1.0, 0.96))
 		if not subtitle.is_empty():
-			var sub_fs: int = maxi(10, font_size - 4)
+			var sub_fs: int = maxi(9, font_size - 6)
 			var s_size: Vector2 = font.get_string_size(subtitle, HORIZONTAL_ALIGNMENT_CENTER, -1, sub_fs)
-			draw_string(font, Vector2(center.x - s_size.x * 0.5, center.y + float(sub_fs) + 6.0), subtitle, HORIZONTAL_ALIGNMENT_LEFT, -1, sub_fs, accent.lerp(Color.WHITE, 0.25))
+			draw_string(font, Vector2(center.x - s_size.x * 0.5, center.y + float(sub_fs) + 8.0), subtitle, HORIZONTAL_ALIGNMENT_LEFT, -1, sub_fs, accent.lerp(Color.WHITE, 0.25))
 
 
 func _draw_isometric_aim_indicator() -> void:
-	if _look_touch_id == -1 or GameState.first_person_camera:
+	if not _look_active or GameState.first_person_camera:
 		return
 	var delta_v: Vector2 = _look_current - _look_origin
 	if delta_v.length() < AIM_DRAG_THRESHOLD:

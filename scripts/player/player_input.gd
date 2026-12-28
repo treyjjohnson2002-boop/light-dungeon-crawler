@@ -37,8 +37,14 @@ func poll_local_input(camera: Camera3D, origin: Vector3) -> void:
 	var raw_move: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	if GameState.mobile_move_vector.length_squared() > 0.001:
 		raw_move = GameState.mobile_move_vector
-	melee_pressed = Input.is_action_pressed("attack_melee") or GameState.mobile_melee_held
-	ranged_pressed = Input.is_action_pressed("attack_ranged") or GameState.mobile_ranged_held
+	if GameState.is_touch_controls_active():
+		# Do not poll mouse-bound attack_melee/attack_ranged when touch is active:
+		# emulate_mouse_from_touch maps every screen touch to MOUSE_BUTTON_LEFT.
+		melee_pressed = GameState.mobile_melee_held or Input.is_key_pressed(KEY_J)
+		ranged_pressed = GameState.mobile_ranged_held or Input.is_key_pressed(KEY_K)
+	else:
+		melee_pressed = Input.is_action_pressed("attack_melee") or GameState.mobile_melee_held
+		ranged_pressed = Input.is_action_pressed("attack_ranged") or GameState.mobile_ranged_held
 	dash_pressed = Input.is_action_just_pressed("dash") or GameState.mobile_dash_queued
 	jump_pressed = Input.is_action_just_pressed("jump") or GameState.mobile_jump_queued
 	cycle_spell_pressed = Input.is_action_just_pressed("cycle_spell") or GameState.mobile_cycle_spell_queued
