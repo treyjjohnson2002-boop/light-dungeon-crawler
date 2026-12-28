@@ -13,6 +13,10 @@ var _rune_mat: StandardMaterial3D
 var _dust_particles: CPUParticles3D
 var _dust_mat: StandardMaterial3D
 var _time: float = 0.0
+var _flair_orbiters: Array = []
+var _flair_lights: Array = []
+var _flair_mats: Array = []
+var _flair_embers: CPUParticles3D
 
 
 func _ready() -> void:
@@ -43,6 +47,10 @@ func rebuild_for_room(
 	_braziers.clear()
 	_flame_mats.clear()
 	_chandelier_lights.clear()
+	_flair_orbiters.clear()
+	_flair_lights.clear()
+	_flair_mats.clear()
+	_flair_embers = null
 	_rune_mat = null
 	_base_torch_energy = torch_energy
 
@@ -56,6 +64,8 @@ func rebuild_for_room(
 	_build_floor_relief_and_runes(half_w, half_d, theme_id, wall_color, accent_color, is_boss)
 	if not boss_theme.is_empty():
 		_build_boss_room_decor(half_w, half_d, wall_height, boss_theme, accent_color)
+	if is_boss or not boss_theme.is_empty():
+		_build_boss_flair(half_w, half_d, wall_height, accent_color, torch_color)
 	if not is_boss and not skip_random_terrain:
 		_build_randomized_terrain_features(half_w, half_d, theme_id, wall_color, accent_color, avoid_points)
 	_build_braziers(half_w, half_d, theme_id, torch_color, torch_energy)
@@ -107,6 +117,23 @@ func _process(delta: float) -> void:
 
 	if _rune_mat:
 		_rune_mat.emission_energy_multiplier = 1.15 + sin(_time * 2.1) * 0.35
+
+	# Boss flair animation
+	for o in _flair_orbiters:
+		var node: Node3D = o["node"]
+		if is_instance_valid(node):
+			var a: float = _time * float(o["speed"]) + float(o["phase"])
+			var r: float = float(o["radius"])
+			node.position = Vector3(cos(a) * r, float(o["height"]) + sin(_time * 1.7 + float(o["phase"])) * 0.35, sin(a) * r)
+			node.rotation.y += delta * 2.2
+			node.rotation.x += delta * 0.9
+	var pulse: float = 0.5 + 0.5 * sin(_time * 2.4)
+	for m in _flair_mats:
+		if m is StandardMaterial3D:
+			m.emission_energy_multiplier = 1.6 + pulse * 2.2
+	for l in _flair_lights:
+		if is_instance_valid(l):
+			l.light_energy = 1.4 + pulse * 1.8
 
 
 func _build_ceiling_and_vaults(
@@ -1162,3 +1189,98 @@ func _build_boss_room_decor(half_w: float, half_d: float, wall_height: float, bo
 					accent_mat, Vector3(sx * (half_w - 3.2), 3.6, -half_d + 3.4)
 				)
 
+
+
+func _build_boss_flair(half_w: float, half_d: float, wall_height: float, accent: Color, torch_color: Color) -> void:
+	## Extra spectacle shared by every boss arena: pulsing rune rings, light beams,
+	## orbiting shards, a glowing accent light and rising embers.
+	var glow_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+		Color(accent.r, accent.g, accent.b, 0.8), 0.1, 0.25, accent, 2.4, true
+	)
+	_flair_mats.append(glow_mat)
+	var beam_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+		Color(accent.r, accent.g, accent.b, 0.14), 0.0, 0.4, accent, 1.6, true
+	)
+	beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var gold_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.9, 0.72, 0.28, 1.0), 0.8, 0.3)
+
+	# Concentric glowing rings on the floor around the arena center
+	var base_r: float = clampf(minf(half_w, half_d) * 0.5, 3.5, 8.0)
+	for ri in range(3):
+		var ring: TorusMesh = TorusMesh.new()
+		var rr: float = base_r * (0.55 + 0.3 * float(ri))
+		ring.inner_radius = rr - 0.07
+		ring.outer_radius = rr + 0.07
+		ring.rings = 48
+		ring.ring_segments = 6
+		ring.material = glow_mat
+		var rmi: MeshInstance3D = MeshInstance3D.new()
+		rmi.mesh = ring
+		rmi.scale = Vector3(1.0, 0.25, 1.0)
+		rmi.position = Vector3(0.0, 0.05, 0.0)
+		_dynamic_root.add_child(rmi)
+
+	# Corner light beams with gilded bases
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var cx: float = sx * (half_w - 2.2)
+			var cz: float = sz * (half_d - 2.2)
+			var beam: CylinderMesh = CylinderMesh.new()
+			beam.top_radius = 0.55
+			beam.bottom_radius = 0.85
+			beam.height = wall_height
+			beam.radial_segments = 10
+			beam.material = beam_mat
+			var bmi: MeshInstance3D = MeshInstance3D.new()
+			bmi.mesh = beam
+			bmi.position = Vector3(cx, wall_height * 0.5, cz)
+			bmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_dynamic_root.add_child(bmi)
+			LowPolyMeshes.add_detail(_dynamic_root, "FlairBase", LowPolyMeshes.beveled_block("boss_flair_base", Vector3(1.5, 0.4, 1.5), 0.08), gold_mat, Vector3(cx, 0.2, cz))
+
+	# Orbiting crystal shards above the arena
+	var shard_mesh: ArrayMesh = LowPolyMeshes.crystal("boss_flair_shard", 0.3, 1.0, 5)
+	for i in range(6):
+		var shard: MeshInstance3D = MeshInstance3D.new()
+		shard.mesh = shard_mesh
+		shard.material_override = glow_mat
+		shard.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_dynamic_root.add_child(shard)
+		_flair_orbiters.append({
+			"node": shard,
+			"radius": base_r * 1.15,
+			"height": 3.2 + float(i % 2) * 0.9,
+			"speed": 0.45 if i % 2 == 0 else -0.35,
+			"phase": TAU / 6.0 * float(i),
+		})
+
+	# Pulsing central accent light
+	var core_light: OmniLight3D = OmniLight3D.new()
+	core_light.light_color = accent.lerp(torch_color, 0.25)
+	core_light.omni_range = maxf(half_w, half_d) * 1.6
+	core_light.position = Vector3(0.0, 4.0, 0.0)
+	core_light.shadow_enabled = false
+	_dynamic_root.add_child(core_light)
+	_flair_lights.append(core_light)
+
+	# Rising embers in the accent color
+	var embers: CPUParticles3D = CPUParticles3D.new()
+	embers.amount = 60
+	embers.lifetime = 5.0
+	embers.preprocess = 3.0
+	embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	embers.emission_box_extents = Vector3(half_w - 1.5, 0.2, half_d - 1.5)
+	embers.direction = Vector3(0.0, 1.0, 0.0)
+	embers.spread = 20.0
+	embers.gravity = Vector3(0.0, 0.3, 0.0)
+	embers.initial_velocity_min = 0.8
+	embers.initial_velocity_max = 1.8
+	var ember_mat: StandardMaterial3D = LowPolyMeshes.make_mat(accent.lightened(0.3), 0.0, 0.3, accent, 3.0)
+	var ember_mesh: BoxMesh = BoxMesh.new()
+	ember_mesh.size = Vector3(0.09, 0.09, 0.09)
+	ember_mesh.material = ember_mat
+	embers.mesh = ember_mesh
+	embers.position = Vector3(0.0, 0.1, 0.0)
+	_dynamic_root.add_child(embers)
+	_flair_embers = embers
