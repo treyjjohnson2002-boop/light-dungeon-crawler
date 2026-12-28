@@ -17,6 +17,8 @@ const JOY_MAX_TRAVEL: float = 68.0
 const JOY_DEADZONE: float = 0.12
 const AIM_DRAG_THRESHOLD: float = 14.0
 const AIM_DRAG_MAX: float = 76.0
+const MAX_LOOK_STEP_JUMP: float = 95.0
+const MAX_LOOK_STEP_CLAMP: float = 55.0
 
 var _top_bar: HBoxContainer = null
 var _bag_btn: Button = null
@@ -27,15 +29,19 @@ var _joy_default_center: Vector2 = Vector2(140.0, 560.0)
 var _joy_center: Vector2 = Vector2(140.0, 560.0)
 var _joy_knob_offset: Vector2 = Vector2.ZERO
 var _joy_touch_id: int = -1
+var _joy_prev_pos: Vector2 = Vector2.ZERO
 
 var _look_touch_id: int = -1
 var _look_origin: Vector2 = Vector2.ZERO
 var _look_current: Vector2 = Vector2.ZERO
+var _look_prev_pos: Vector2 = Vector2.ZERO
+var _has_seen_screen_touch: bool = false
 
 # Action buttons geometry rebuilt whenever viewport resizes
 var _buttons: Dictionary = {}
 var _btn_touch_ids: Dictionary = {} # button_id -> finger index (-1 if idle)
 var _btn_drag_vec: Dictionary = {}  # button_id -> Vector2 normalized aim offset
+var _btn_prev_pos: Dictionary = {}  # button_id -> Vector2 last finger position
 
 var _interact_active: bool = false
 var _interact_label: String = "OPEN"
@@ -141,12 +147,15 @@ func reset_touches() -> void:
 	_joy_touch_id = -1
 	_joy_knob_offset = Vector2.ZERO
 	_joy_center = _joy_default_center
+	_joy_prev_pos = Vector2.ZERO
 	_look_touch_id = -1
 	_look_origin = Vector2.ZERO
 	_look_current = Vector2.ZERO
+	_look_prev_pos = Vector2.ZERO
 	for key in _btn_touch_ids.keys():
 		_btn_touch_ids[key] = -1
 		_btn_drag_vec[key] = Vector2.ZERO
+		_btn_prev_pos[key] = Vector2.ZERO
 	if _interact_release_frames > 0:
 		_interact_release_frames = 0
 		Input.action_release("interact")
@@ -216,6 +225,7 @@ func _rebuild_layout() -> void:
 		if not _btn_touch_ids.has(key):
 			_btn_touch_ids[key] = -1
 			_btn_drag_vec[key] = Vector2.ZERO
+			_btn_prev_pos[key] = Vector2.ZERO
 	queue_redraw()
 
 
@@ -338,8 +348,9 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventScreenTouch:
+		_has_seen_screen_touch = true
 		var st: InputEventScreenTouch = event as InputEventScreenTouch
-		if st.pressed:
+		if st.pressed and not st.canceled:
 			if _handle_pointer_down(st.index, st.position):
 				get_viewport().set_input_as_handled()
 		else:
@@ -348,13 +359,14 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventScreenDrag:
+		_has_seen_screen_touch = true
 		var sd: InputEventScreenDrag = event as InputEventScreenDrag
-		if _handle_pointer_drag(sd.index, sd.position, sd.relative):
+		if _handle_pointer_drag(sd.index, sd.position):
 			get_viewport().set_input_as_handled()
 		return
 
 	# Allow single-pointer mouse testing on desktop only when user explicitly toggles Touch Controls ON
-	if not GameState.is_mobile_platform() and not DisplayServer.is_touchscreen_available():
+	if not _has_seen_screen_touch and not GameState.is_mobile_platform() and not DisplayServer.is_touchscreen_available():
 		if event is InputEventMouseButton:
 			var mb: InputEventMouseButton = event as InputEventMouseButton
 			if mb.button_index == MOUSE_BUTTON_LEFT:
@@ -367,7 +379,7 @@ func _input(event: InputEvent) -> void:
 		elif event is InputEventMouseMotion:
 			var mm: InputEventMouseMotion = event as InputEventMouseMotion
 			if _is_pointer_tracked(99):
-				if _handle_pointer_drag(99, mm.position, mm.relative):
+				if _handle_pointer_drag(99, mm.position):
 					get_viewport().set_input_as_handled()
 
 
@@ -386,9 +398,23 @@ func _is_in_top_bar(pos: Vector2) -> bool:
 	return _top_bar.get_global_rect().grow(8.0).has_point(pos)
 
 
+func _accumulate_fp_look_step(step: Vector2) -> void:
+	var step_len: float = step.length()
+	# Reject impossible single-frame multi-touch jumps (e.g. Safari/Godot Web touch re-indexing)
+	if step_len < 0.05 or step_len > MAX_LOOK_STEP_JUMP:
+		return
+	if step_len > MAX_LOOK_STEP_CLAMP:
+		step = step.normalized() * MAX_LOOK_STEP_CLAMP
+	GameState.mobile_fp_look_delta += step
+
+
 func _handle_pointer_down(pointer_id: int, pos: Vector2) -> bool:
 	if _is_in_top_bar(pos):
 		return false
+
+	# Release any stale binding if Safari/Web reused a touch index after a dropped touchend
+	if _is_pointer_tracked(pointer_id):
+		_handle_pointer_up(pointer_id)
 
 	# 1. Check action buttons first (exact circle hit with comfortable +10px touch forgiveness)
 	var hit_btn: String = _hit_test_button(pos)
@@ -399,11 +425,12 @@ func _handle_pointer_down(pointer_id: int, pos: Vector2) -> bool:
 	var vp_size: Vector2 = size if size.x > 10.0 else get_viewport_rect().size
 
 	# 2. Left lower zone -> floating virtual movement joystick
-	if _joy_touch_id == -1 and pos.x < vp_size.x * 0.44 and pos.y > vp_size.y * 0.28:
+	if _joy_touch_id == -1 and pos.x < vp_size.x * 0.36 and pos.y > vp_size.y * 0.28:
 		_joy_touch_id = pointer_id
+		_joy_prev_pos = pos
 		var insets: Dictionary = GameState.get_safe_area_insets(vp_size)
 		var min_x: float = maxf(24.0, float(insets["left"]) + 16.0) + JOY_RADIUS
-		var max_x: float = vp_size.x * 0.36
+		var max_x: float = vp_size.x * 0.32
 		var min_y: float = vp_size.y * 0.48
 		var max_y: float = vp_size.y - maxf(22.0, float(insets["bottom"]) + 14.0) - JOY_RADIUS
 		_joy_center = Vector2(clampf(pos.x, min_x, max_x), clampf(pos.y, min_y, max_y))
@@ -411,40 +438,54 @@ func _handle_pointer_down(pointer_id: int, pos: Vector2) -> bool:
 		queue_redraw()
 		return true
 
-	# 3. Right / open arena zone -> camera look (1st-Person) or drag-to-aim (Isometric)
-	if _look_touch_id == -1 and pos.x >= vp_size.x * 0.44 and pos.y > 76.0:
+	# 3. Center/right open arena zone -> camera look (1st-Person) or drag-to-aim (Isometric)
+	if _look_touch_id == -1 and pos.x >= vp_size.x * 0.36 and pos.y > 60.0:
 		_look_touch_id = pointer_id
 		_look_origin = pos
 		_look_current = pos
+		_look_prev_pos = pos
 		queue_redraw()
 		return true
 
 	return false
 
 
-func _handle_pointer_drag(pointer_id: int, pos: Vector2, relative: Vector2) -> bool:
+func _handle_pointer_drag(pointer_id: int, pos: Vector2) -> bool:
 	if pointer_id == _joy_touch_id:
+		var vp_size: Vector2 = size if size.x > 10.0 else get_viewport_rect().size
+		var joy_jump: float = pos.distance_to(_joy_prev_pos)
+		if joy_jump > 200.0 and pos.x > vp_size.x * 0.62:
+			return true
+		_joy_prev_pos = pos
 		_update_joystick(pos)
 		queue_redraw()
 		return true
 
 	for key in _btn_touch_ids.keys():
 		if int(_btn_touch_ids[key]) == pointer_id:
+			var prev_btn_pos: Vector2 = _btn_prev_pos.get(key, pos)
+			var btn_step: Vector2 = pos - prev_btn_pos
+			_btn_prev_pos[key] = pos
 			var cfg: Dictionary = _buttons[key]
 			if bool(cfg.get("aimable", false)):
-				var delta_v: Vector2 = pos - (cfg["center"] as Vector2)
-				if delta_v.length() >= AIM_DRAG_THRESHOLD:
-					_btn_drag_vec[key] = delta_v.normalized()
+				if GameState.first_person_camera:
+					_accumulate_fp_look_step(btn_step)
 				else:
-					_btn_drag_vec[key] = Vector2.ZERO
-				_sync_mobile_aim_vector()
+					var delta_v: Vector2 = pos - (cfg["center"] as Vector2)
+					if delta_v.length() >= AIM_DRAG_THRESHOLD:
+						_btn_drag_vec[key] = delta_v.normalized()
+					else:
+						_btn_drag_vec[key] = Vector2.ZERO
+					_sync_mobile_aim_vector()
 				queue_redraw()
 			return true
 
 	if pointer_id == _look_touch_id:
+		var step: Vector2 = pos - _look_prev_pos
+		_look_prev_pos = pos
 		_look_current = pos
 		if GameState.first_person_camera:
-			GameState.mobile_fp_look_delta += relative
+			_accumulate_fp_look_step(step)
 		else:
 			_sync_mobile_aim_vector()
 		queue_redraw()
@@ -458,6 +499,7 @@ func _handle_pointer_up(pointer_id: int) -> bool:
 		_joy_touch_id = -1
 		_joy_knob_offset = Vector2.ZERO
 		_joy_center = _joy_default_center
+		_joy_prev_pos = Vector2.ZERO
 		GameState.mobile_move_vector = Vector2.ZERO
 		queue_redraw()
 		return true
@@ -471,6 +513,7 @@ func _handle_pointer_up(pointer_id: int) -> bool:
 		_look_touch_id = -1
 		_look_origin = Vector2.ZERO
 		_look_current = Vector2.ZERO
+		_look_prev_pos = Vector2.ZERO
 		_sync_mobile_aim_vector()
 		queue_redraw()
 		return true
@@ -499,17 +542,20 @@ func _hit_test_button(pos: Vector2) -> String:
 func _press_button(key: String, pointer_id: int, pos: Vector2) -> void:
 	_btn_touch_ids[key] = pointer_id
 	_btn_drag_vec[key] = Vector2.ZERO
+	_btn_prev_pos[key] = pos
 	match key:
 		"atk":
 			GameState.mobile_melee_held = true
-			var delta_v: Vector2 = pos - (_buttons["atk"]["center"] as Vector2)
-			if delta_v.length() >= AIM_DRAG_THRESHOLD:
-				_btn_drag_vec["atk"] = delta_v.normalized()
+			if not GameState.first_person_camera:
+				var delta_v: Vector2 = pos - (_buttons["atk"]["center"] as Vector2)
+				if delta_v.length() >= AIM_DRAG_THRESHOLD:
+					_btn_drag_vec["atk"] = delta_v.normalized()
 		"ranged":
 			GameState.mobile_ranged_held = true
-			var delta_v: Vector2 = pos - (_buttons["ranged"]["center"] as Vector2)
-			if delta_v.length() >= AIM_DRAG_THRESHOLD:
-				_btn_drag_vec["ranged"] = delta_v.normalized()
+			if not GameState.first_person_camera:
+				var delta_v: Vector2 = pos - (_buttons["ranged"]["center"] as Vector2)
+				if delta_v.length() >= AIM_DRAG_THRESHOLD:
+					_btn_drag_vec["ranged"] = delta_v.normalized()
 		"dash":
 			GameState.mobile_dash_queued = true
 		"jump":
@@ -528,6 +574,7 @@ func _press_button(key: String, pointer_id: int, pos: Vector2) -> void:
 func _release_button(key: String) -> void:
 	_btn_touch_ids[key] = -1
 	_btn_drag_vec[key] = Vector2.ZERO
+	_btn_prev_pos[key] = Vector2.ZERO
 	match key:
 		"atk":
 			GameState.mobile_melee_held = false

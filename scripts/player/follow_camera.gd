@@ -11,7 +11,8 @@ extends Camera3D
 @export var south_wall_pull_in: float = 2.2
 @export var side_wall_inward_shift: float = 1.5
 @export var mouse_sensitivity: float = 0.0028
-@export var touch_look_sensitivity: float = 0.0056
+@export var touch_look_sensitivity: float = 0.0040
+@export var max_touch_rad_per_frame: float = 0.24
 @export var fp_eye_height: float = 1.48
 
 var _shake_intensity: float = 0.0
@@ -48,6 +49,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _on_camera_mode_changed(is_first_person: bool) -> void:
+	GameState.mobile_fp_look_delta = Vector2.ZERO
 	if is_first_person:
 		_fp_pitch = -0.04
 	else:
@@ -108,12 +110,18 @@ func _process(delta: float) -> void:
 
 	if GameState.first_person_camera:
 		if GameState.mobile_fp_look_delta.length_squared() > 0.0001:
-			_fp_yaw -= GameState.mobile_fp_look_delta.x * touch_look_sensitivity
-			_fp_pitch = clampf(
-				_fp_pitch - GameState.mobile_fp_look_delta.y * touch_look_sensitivity,
-				deg_to_rad(-38.0),
-				deg_to_rad(54.0)
+			var yaw_step: float = clampf(
+				GameState.mobile_fp_look_delta.x * touch_look_sensitivity,
+				-max_touch_rad_per_frame,
+				max_touch_rad_per_frame
 			)
+			var pitch_step: float = clampf(
+				GameState.mobile_fp_look_delta.y * touch_look_sensitivity,
+				-max_touch_rad_per_frame,
+				max_touch_rad_per_frame
+			)
+			_fp_yaw -= yaw_step
+			_fp_pitch = clampf(_fp_pitch - pitch_step, deg_to_rad(-38.0), deg_to_rad(54.0))
 			GameState.mobile_fp_look_delta = Vector2.ZERO
 		var local_player: Node3D = active_players[0]
 		fov = lerpf(fov, 74.0, 10.0 * delta)
