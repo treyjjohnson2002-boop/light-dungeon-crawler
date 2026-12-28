@@ -17,7 +17,6 @@ var _flair_orbiters: Array = []
 var _flair_lights: Array = []
 var _flair_mats: Array = []
 var _flair_embers: CPUParticles3D
-var _surreal_floaters: Array = []
 
 
 func _ready() -> void:
@@ -52,7 +51,6 @@ func rebuild_for_room(
 	_flair_lights.clear()
 	_flair_mats.clear()
 	_flair_embers = null
-	_surreal_floaters.clear()
 	_rune_mat = null
 	_base_torch_energy = torch_energy
 
@@ -70,7 +68,6 @@ func rebuild_for_room(
 		_build_boss_flair(half_w, half_d, wall_height, accent_color, torch_color)
 	if not is_boss and not skip_random_terrain:
 		_build_randomized_terrain_features(half_w, half_d, theme_id, wall_color, accent_color, avoid_points)
-	_build_surreal_decor(half_w, half_d, wall_height, accent_color, is_boss)
 	_build_braziers(half_w, half_d, theme_id, torch_color, torch_energy)
 
 	if _dust_particles:
@@ -120,14 +117,6 @@ func _process(delta: float) -> void:
 
 	if _rune_mat:
 		_rune_mat.emission_energy_multiplier = 1.15 + sin(_time * 2.1) * 0.35
-
-	# Surreal floaters: bob, sway and slowly turn
-	for f in _surreal_floaters:
-		var fn: Node3D = f["node"]
-		if is_instance_valid(fn):
-			fn.position.y = float(f["y"]) + sin(_time * float(f["speed"]) + float(f["phase"])) * float(f["amp"])
-			fn.rotation.y += delta * float(f["spin"])
-			fn.rotation.z = sin(_time * 0.6 + float(f["phase"])) * 0.12
 
 	# Boss flair animation
 	for o in _flair_orbiters:
@@ -1295,120 +1284,3 @@ func _build_boss_flair(half_w: float, half_d: float, wall_height: float, accent:
 	embers.position = Vector3(0.0, 0.1, 0.0)
 	_dynamic_root.add_child(embers)
 	_flair_embers = embers
-
-
-func _build_surreal_decor(half_w: float, half_d: float, wall_height: float, accent: Color, is_boss: bool) -> void:
-	## Dreamlike set dressing: watching floating eyes, drooping melted clocks,
-	## and upside-down floating monoliths hovering at impossible angles.
-	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.randomize()
-	var white_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.96, 0.93, 0.88, 1.0), 0.0, 0.25)
-	var iris_mat: StandardMaterial3D = LowPolyMeshes.make_mat(accent, 0.0, 0.2, accent, 1.8)
-	var pupil_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.02, 0.0, 0.04, 1.0), 0.0, 0.1)
-	var brass_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.86, 0.66, 0.3, 1.0), 0.85, 0.3)
-	var face_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.98, 0.9, 0.7, 1.0), 0.0, 0.5)
-	var stone_mat: StandardMaterial3D = LowPolyMeshes.make_mat(accent.darkened(0.55), 0.2, 0.5, accent, 0.5)
-	var count: int = 7 if is_boss else 4
-
-	for i in range(count):
-		var pos: Vector3 = Vector3(
-			rng.randf_range(-half_w + 2.5, half_w - 2.5),
-			rng.randf_range(wall_height * 0.45, wall_height * 0.85),
-			rng.randf_range(-half_d + 2.5, half_d - 2.5)
-		)
-		var root: Node3D = Node3D.new()
-		root.position = pos
-		_dynamic_root.add_child(root)
-		var kind: int = i % 3
-		if kind == 0:
-			# Floating eyeball
-			var eye: SphereMesh = SphereMesh.new()
-			eye.radius = 0.7
-			eye.height = 1.4
-			eye.radial_segments = 16
-			eye.rings = 8
-			eye.material = white_mat
-			var emi: MeshInstance3D = MeshInstance3D.new()
-			emi.mesh = eye
-			root.add_child(emi)
-			var iris: CylinderMesh = CylinderMesh.new()
-			iris.top_radius = 0.34
-			iris.bottom_radius = 0.34
-			iris.height = 0.06
-			iris.material = iris_mat
-			var imi: MeshInstance3D = MeshInstance3D.new()
-			imi.mesh = iris
-			imi.rotation.x = PI * 0.5
-			imi.position = Vector3(0.0, 0.0, 0.66)
-			root.add_child(imi)
-			var pupil: CylinderMesh = CylinderMesh.new()
-			pupil.top_radius = 0.15
-			pupil.bottom_radius = 0.15
-			pupil.height = 0.08
-			pupil.material = pupil_mat
-			var pmi: MeshInstance3D = MeshInstance3D.new()
-			pmi.mesh = pupil
-			pmi.rotation.x = PI * 0.5
-			pmi.position = Vector3(0.0, 0.0, 0.69)
-			root.add_child(pmi)
-			root.rotation.y = atan2(-pos.x, -pos.z)
-		elif kind == 1:
-			# Melted clock: face disc with brass rim, drooping lobe underneath
-			var face: CylinderMesh = CylinderMesh.new()
-			face.top_radius = 0.8
-			face.bottom_radius = 0.8
-			face.height = 0.12
-			face.material = face_mat
-			var fmi: MeshInstance3D = MeshInstance3D.new()
-			fmi.mesh = face
-			fmi.rotation.x = PI * 0.5
-			root.add_child(fmi)
-			var rim: TorusMesh = TorusMesh.new()
-			rim.inner_radius = 0.78
-			rim.outer_radius = 0.92
-			rim.material = brass_mat
-			var rmi: MeshInstance3D = MeshInstance3D.new()
-			rmi.mesh = rim
-			rmi.rotation.x = PI * 0.5
-			root.add_child(rmi)
-			var drip: SphereMesh = SphereMesh.new()
-			drip.radius = 0.55
-			drip.height = 1.9
-			drip.radial_segments = 12
-			drip.rings = 6
-			drip.material = face_mat
-			var dmi: MeshInstance3D = MeshInstance3D.new()
-			dmi.mesh = drip
-			dmi.scale = Vector3(1.0, 1.0, 0.18)
-			dmi.position = Vector3(0.25, -1.1, 0.0)
-			root.add_child(dmi)
-			for h in range(2):
-				var hand: BoxMesh = BoxMesh.new()
-				hand.size = Vector3(0.07, 0.55 + 0.25 * float(h), 0.05)
-				hand.material = pupil_mat
-				var hmi: MeshInstance3D = MeshInstance3D.new()
-				hmi.mesh = hand
-				hmi.position = Vector3(0.0, 0.25, 0.09)
-				hmi.rotation.z = 0.6 + float(h) * 2.4
-				root.add_child(hmi)
-			root.rotation.y = atan2(-pos.x, -pos.z)
-		else:
-			# Inverted floating monolith
-			var mono: BoxMesh = BoxMesh.new()
-			mono.size = Vector3(0.9, 3.2, 0.9)
-			mono.material = stone_mat
-			var mmi: MeshInstance3D = MeshInstance3D.new()
-			mmi.mesh = mono
-			mmi.rotation.z = PI + rng.randf_range(-0.25, 0.25)
-			root.add_child(mmi)
-		_surreal_floaters.append({
-			"node": root,
-			"y": pos.y,
-			"amp": rng.randf_range(0.25, 0.6),
-			"speed": rng.randf_range(0.6, 1.3),
-			"phase": rng.randf_range(0.0, TAU),
-			"spin": rng.randf_range(-0.12, 0.12) if kind == 2 else 0.0,
-		})
-		for c in root.get_children():
-			if c is GeometryInstance3D:
-				c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
