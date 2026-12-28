@@ -6,11 +6,11 @@ extends Node3D
 ## flickering golden braziers, drifting luminous embers, and smooth camera focus!
 
 var _cam: Camera3D
-var _default_cam_pos: Vector3 = Vector3(1.65, 3.05, 7.35)
-var _default_cam_look: Vector3 = Vector3(1.25, 1.48, -1.25)
-var _target_cam_pos: Vector3 = Vector3(1.65, 3.05, 7.35)
-var _target_cam_look: Vector3 = Vector3(1.25, 1.48, -1.25)
-var _current_look: Vector3 = Vector3(1.25, 1.48, -1.25)
+var _default_cam_pos: Vector3 = Vector3(0.35, 3.05, 7.25)
+var _default_cam_look: Vector3 = Vector3(-0.35, 1.50, -1.35)
+var _target_cam_pos: Vector3 = Vector3(0.35, 3.05, 7.25)
+var _target_cam_look: Vector3 = Vector3(-0.35, 1.50, -1.35)
+var _current_look: Vector3 = Vector3(-0.35, 1.50, -1.35)
 
 var _pedestals: Dictionary = {} # boss_id -> {"root", "trophy_pivot", "light", "label", "accent", "pos"}
 var _braziers: Array = []
@@ -316,9 +316,9 @@ func focus_trophy(trophy_id: String = "") -> void:
 	var info: Dictionary = _pedestals[trophy_id]
 	var p: Vector3 = info["pos"]
 	var by: float = float(info["base_y"])
-	# Offset slightly right so the focused pedestal frames on the left half beside the menu panel!
-	_target_cam_look = Vector3(p.x + 0.85, p.y + by + 0.15, p.z)
-	_target_cam_pos = Vector3(p.x + 1.45, p.y + by + 0.85, p.z + 3.65)
+	# Offset slightly right so the focused pedestal centers cleanly in the wide-open left 68% vista
+	_target_cam_look = Vector3(p.x + 0.42, p.y + by + 0.15, p.z)
+	_target_cam_pos = Vector3(p.x + 0.72, p.y + by + 0.80, p.z + 3.55)
 
 
 func _build_boss_trophy_sculpture(parent: Node3D, boss_id: String, unlocked: bool, accent: Color) -> void:

@@ -5,8 +5,8 @@ extends Node3D
 ## rhythmically sharpening their broadsword with a whetstone and flying sparks!
 
 var _cam: Camera3D
-var _cam_base_pos: Vector3 = Vector3(1.15, 2.35, 6.25)
-var _cam_look_at: Vector3 = Vector3(1.10, 1.32, -0.6)
+var _cam_base_pos: Vector3 = Vector3(0.45, 2.28, 6.15)
+var _cam_look_at: Vector3 = Vector3(0.28, 1.32, -0.6)
 
 var _fire_light: OmniLight3D
 var _cave_glow_light: OmniLight3D
