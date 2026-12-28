@@ -417,5 +417,6 @@ func _on_died(_source_id: int) -> void:
 		glow_light.visible = false
 	GameState.request_camera_shake(0.24, 0.18)
 	GameState.grant_xp(xp_reward)
+	GameState.record_kill("spawner")
 	GameState.log_event("%s destroyed! +%d XP" % [nest_name, xp_reward])
 	nest_destroyed.emit(self)

@@ -28,6 +28,7 @@ var _shockwave_mat: StandardMaterial3D
 
 
 func _apply_variant_config() -> void:
+	trophy_category = "brute"
 	if variant_id == "glacier":
 		enemy_name = "Glacier Golem"
 		element_type = "frost"

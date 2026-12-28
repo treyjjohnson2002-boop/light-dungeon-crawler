@@ -87,6 +87,78 @@ static func get_backpack_icon() -> ImageTexture:
 	return tex
 
 
+static func get_trophy_icon(trophy_id: String, unlocked: bool) -> ImageTexture:
+	var key: String = "__trophy_%s_%s" % [trophy_id, "1" if unlocked else "0"]
+	if _icon_cache.has(key):
+		return _icon_cache[key]
+
+	var def: Dictionary = GameState.get_trophy_def(trophy_id)
+	var accent: Color = def.get("color", Color(1.0, 0.84, 0.35, 1.0))
+	var is_boss: bool = bool(def.get("is_boss", false))
+	var size: int = 44
+	var img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var bg: Color = Color(0.10, 0.09, 0.14, 1.0) if unlocked else Color(0.08, 0.08, 0.11, 1.0)
+	img.fill(bg)
+
+	var primary: Color = accent if unlocked else Color(0.32, 0.34, 0.40, 1.0)
+	var trim: Color = Color(1.0, 0.84, 0.32, 1.0) if (unlocked and is_boss) else primary.lightened(0.25)
+	var border: Color = Color(1.0, 0.82, 0.28, 1.0) if (unlocked and is_boss) else (primary if unlocked else Color(0.24, 0.25, 0.30, 1.0))
+
+	if unlocked:
+		_draw_radial_glow(img, 22, 22, 19, accent, 0.36)
+	_draw_rect_outline(img, 0, 0, size, size, border, 2)
+	_draw_rect_outline(img, 2, 2, size - 4, size - 4, border.darkened(0.5), 1)
+
+	match trophy_id:
+		"boss_spider", "spider":
+			_draw_shaded_rect(img, 14, 14, 16, 14, primary.darkened(0.35), primary)
+			for ly in [15, 20, 25]:
+				_fill_rect(img, 6, ly, 8, 2, primary)
+				_fill_rect(img, 30, ly, 8, 2, primary)
+			_fill_rect(img, 17, 17, 3, 3, trim)
+			_fill_rect(img, 24, 17, 3, 3, trim)
+			_fill_rect(img, 17, 28, 3, 7, trim)
+			_fill_rect(img, 24, 28, 3, 7, trim)
+		"boss_serpent":
+			_draw_shaded_rect(img, 10, 11, 24, 18, primary.darkened(0.25), trim)
+			_draw_shaded_rect(img, 16, 13, 12, 18, primary, trim)
+			_fill_rect(img, 18, 16, 3, 3, Color(1.0, 0.88, 0.22, 1.0) if unlocked else trim)
+			_fill_rect(img, 23, 16, 3, 3, Color(1.0, 0.88, 0.22, 1.0) if unlocked else trim)
+			_fill_rect(img, 19, 31, 6, 6, primary.darkened(0.15))
+		"boss_skeleton", "rusher":
+			var bone: Color = Color(0.90, 0.86, 0.76, 1.0) if unlocked else primary
+			_draw_shaded_rect(img, 13, 11, 18, 17, bone, trim)
+			_draw_shaded_rect(img, 16, 27, 12, 7, bone.darkened(0.15), trim)
+			_fill_rect(img, 16, 17, 4, 4, primary if unlocked else bg)
+			_fill_rect(img, 24, 17, 4, 4, primary if unlocked else bg)
+			if trophy_id == "boss_skeleton":
+				_fill_rect(img, 8, 7, 5, 8, trim)
+				_fill_rect(img, 31, 7, 5, 8, trim)
+		"boss_warden", "brute":
+			_draw_shaded_rect(img, 12, 13, 20, 20, Color(0.24, 0.20, 0.28, 1.0) if unlocked else primary.darkened(0.2), trim)
+			_fill_rect(img, 15, 20, 14, 4, primary)
+			_fill_rect(img, 8, 8, 5, 10, trim)
+			_fill_rect(img, 31, 8, 5, 10, trim)
+		"boss_cultist_god":
+			_draw_rect_outline(img, 7, 7, 30, 30, trim, 2)
+			_draw_shaded_rect(img, 14, 13, 16, 20, Color(0.20, 0.08, 0.28, 1.0) if unlocked else primary.darkened(0.25), trim)
+			_fill_rect(img, 17, 19, 3, 3, primary)
+			_fill_rect(img, 24, 19, 3, 3, primary)
+			_fill_rect(img, 20, 14, 4, 4, trim)
+		"cultist":
+			_draw_shaded_rect(img, 13, 10, 18, 24, primary.darkened(0.28), trim)
+			_fill_rect(img, 17, 18, 3, 3, trim)
+			_fill_rect(img, 24, 18, 3, 3, trim)
+		_:
+			# Spawner obelisk crystal
+			_draw_shaded_rect(img, 16, 8, 12, 24, primary, trim)
+			_fill_rect(img, 11, 30, 22, 6, primary.darkened(0.4))
+
+	var tex: ImageTexture = ImageTexture.create_from_image(img)
+	_icon_cache[key] = tex
+	return tex
+
+
 static func get_hero_armor_preview(weapon: Dictionary, armor: Dictionary, relic: Dictionary, cape_id: String = "", aura_id: String = "") -> ImageTexture:
 	var w_id: String = str(weapon.get("id", "none"))
 	var a_id: String = str(armor.get("id", "none"))

@@ -313,7 +313,7 @@ func _open_pause_menu() -> void:
 	var lvl: int = player.progression.level if (player and player.progression) else 1
 	var z_name: String = GameState.current_zone_name if not GameState.current_zone_name.is_empty() else "Hall of Awakening"
 	var diff_name: String = str(GameState.get_difficulty_info()["name"])
-	pause_status_label.text = "Room %d/8: %s [%s]  |  Lv %d  |  Treasury: %dg" % [GameState.current_level_index, z_name, diff_name, lvl, GameState.banked_gold]
+	pause_status_label.text = "Room %d/%d: %s [%s]  |  Lv %d  |  Treasury: %dg" % [GameState.current_level_index, GameState.TOTAL_RUN_ROOMS, z_name, diff_name, lvl, GameState.banked_gold]
 	pause_difficulty_button.text = "Difficulty: %s (Unlocked: %d/4)" % [diff_name, GameState.highest_unlocked_difficulty]
 	_refresh_pause_camera_label()
 	pause_overlay.visible = true
@@ -360,7 +360,7 @@ func _open_difficulty_menu(newly_unlocked_tier: int, can_continue_gear: bool) ->
 		diff_subtitle_label.text = "Continue into Run %d (+%d%% HP, +%d%% DMG, +%d%% SPD) or return to Main Menu for your Victory Scene:" % [next_loop, next_hp_pct, next_dmg_pct, next_spd_pct]
 	else:
 		diff_title_label.text = "DIFFICULTY TIERS (%d / %d Unlocked)" % [GameState.highest_unlocked_difficulty, GameState.DIFFICULTY_TIERS.size()]
-		diff_subtitle_label.text = "Beat an 8-room run to unlock the next Difficulty Tier (starts a fresh run):"
+		diff_subtitle_label.text = "Beat a %d-room run (5 Bosses) to unlock the next Difficulty Tier (starts a fresh run):" % GameState.TOTAL_RUN_ROOMS
 
 	keep_gear_check.visible = can_continue_gear
 	keep_gear_check.button_pressed = can_continue_gear
@@ -1016,17 +1016,20 @@ func _on_room_cleared(_zone_index: int, _zone_name: String, next_zone_name: Stri
 	_show_banner("ROOM CLEARED! NORTH GATE OPEN", Color(0.45, 1.0, 0.75, 1.0), 3.0)
 
 
-func _on_boss_health_changed(boss_name: String, current: int, max_hp: int, phase: int, is_visible: bool) -> void:
+func _on_boss_health_changed(boss_name: String, current: int, max_hp: int, phase: int, is_visible: bool, status_note: String = "") -> void:
 	boss_panel.visible = is_visible
 	if not is_visible:
 		return
 	var phase_suffix: String = "PHASE 2 — ENRAGED" if phase >= 2 else "PHASE 1"
-	boss_name_label.text = "%s — %s (%d / %d)" % [boss_name.to_upper(), phase_suffix, current, max_hp]
+	if not status_note.is_empty():
+		boss_name_label.text = "%s — %s  [%s] (%d / %d)" % [boss_name.to_upper(), phase_suffix, status_note, current, max_hp]
+	else:
+		boss_name_label.text = "%s — %s (%d / %d)" % [boss_name.to_upper(), phase_suffix, current, max_hp]
 	boss_hp_bar.max_value = maxi(1, max_hp)
 	boss_hp_bar.value = current
 	if phase >= 2 and _last_boss_phase < 2:
 		_last_boss_phase = phase
-		_show_banner("PHASE 2 — THE PILLARS ARE SHIFTING!", Color(1.0, 0.35, 0.15, 1.0), 3.2)
+		_show_banner("%s — PHASE 2 ENRAGED!" % boss_name.to_upper(), Color(1.0, 0.35, 0.15, 1.0), 3.2)
 
 
 func _on_victory_reached(zones_cleared: int) -> void:

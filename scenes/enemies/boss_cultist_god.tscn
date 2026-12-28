@@ -1,0 +1,150 @@
+[gd_scene load_steps=16 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemies/boss_cultist_god.gd" id="1_boss"]
+[ext_resource type="Script" path="res://scripts/components/health_component.gd" id="2_health"]
+[ext_resource type="Script" path="res://scripts/components/hurtbox_component.gd" id="3_hurtbox"]
+[ext_resource type="Script" path="res://scripts/components/hitbox_component.gd" id="4_hitbox"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_col"]
+radius = 1.05
+height = 3.6
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_robe"]
+albedo_color = Color(0.14, 0.06, 0.2, 1)
+roughness = 0.72
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_body"]
+material = SubResource("StandardMaterial3D_robe")
+top_radius = 0.65
+bottom_radius = 1.05
+height = 2.5
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_shield"]
+transparency = 1
+cull_mode = 2
+albedo_color = Color(0.78, 0.28, 1, 0.26)
+emission_enabled = true
+emission = Color(0.72, 0.22, 1, 1)
+emission_energy_multiplier = 2.2
+
+[sub_resource type="SphereMesh" id="SphereMesh_shield"]
+material = SubResource("StandardMaterial3D_shield")
+radius = 2.45
+height = 4.9
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_nova"]
+height = 2.2
+radius = 5.6
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_telegraph"]
+transparency = 1
+albedo_color = Color(0.86, 0.24, 1, 0.34)
+emission_enabled = true
+emission = Color(0.8, 0.2, 1, 1)
+emission_energy_multiplier = 2.2
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_telegraph"]
+material = SubResource("StandardMaterial3D_telegraph")
+top_radius = 5.6
+bottom_radius = 5.6
+height = 0.08
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_shock"]
+transparency = 1
+albedo_color = Color(0.92, 0.36, 1, 0.72)
+emission_enabled = true
+emission = Color(0.86, 0.26, 1, 1)
+emission_energy_multiplier = 3.4
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_shock"]
+material = SubResource("StandardMaterial3D_shock")
+top_radius = 5.8
+bottom_radius = 5.8
+height = 0.28
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_hurt"]
+radius = 1.4
+height = 3.9
+
+[node name="BossCultistGod" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 7
+script = ExtResource("1_boss")
+enemy_name = "Azaroth, the Cultist God"
+move_speed = 4.4
+xp_reward = 500
+knockback_resistance = 0.1
+turn_speed = 9.0
+show_hp_label = false
+is_boss = true
+trophy_category = "boss_cultist_god"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.85, 0)
+shape = SubResource("CapsuleShape3D_col")
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="BodyMesh" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.95, 0)
+mesh = SubResource("CylinderMesh_body")
+
+[node name="ShieldDome" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.35, 0)
+visible = false
+cast_shadow = 0
+mesh = SubResource("SphereMesh_shield")
+
+[node name="NovaHitbox" type="Area3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 0)
+collision_layer = 0
+collision_mask = 2
+script = ExtResource("4_hitbox")
+damage = 30
+knockback_force = 13.5
+team = "enemy"
+owner_id = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Visual/NovaHitbox"]
+shape = SubResource("CylinderShape3D_nova")
+
+[node name="TelegraphRing" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
+visible = false
+mesh = SubResource("CylinderMesh_telegraph")
+
+[node name="ShockwaveMesh" type="MeshInstance3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.14, 0)
+visible = false
+mesh = SubResource("CylinderMesh_shock")
+
+[node name="AuraLight" type="OmniLight3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.8, 0)
+light_color = Color(0.84, 0.34, 1, 1)
+light_energy = 3.8
+omni_range = 12.0
+
+[node name="CastMuzzle" type="Marker3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.35, -1.2)
+
+[node name="HpLabel" type="Label3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4.9, 0)
+visible = false
+billboard = 1
+text = "Azaroth, the Cultist God"
+
+[node name="HealthComponent" type="Node" parent="."]
+script = ExtResource("2_health")
+max_health = 620
+invuln_duration = 0.08
+
+[node name="HurtboxComponent" type="Area3D" parent="." node_paths=PackedStringArray("health_component")]
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("3_hurtbox")
+team = "enemy"
+health_component = NodePath("../HealthComponent")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="HurtboxComponent"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.0, 0)
+shape = SubResource("CapsuleShape3D_hurt")

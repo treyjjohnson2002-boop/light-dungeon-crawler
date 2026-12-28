@@ -28,6 +28,7 @@ var _orb_mat: StandardMaterial3D
 
 
 func _apply_variant_config() -> void:
+	trophy_category = "cultist"
 	if variant_id == "storm":
 		enemy_name = "Storm Warlock"
 		element_type = "lightning"

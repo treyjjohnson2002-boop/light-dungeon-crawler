@@ -22,16 +22,18 @@ func _ready() -> void:
 	var summary: Dictionary = GameState.last_victory_summary
 	var cleared_name: String = str(summary.get("cleared_tier_name", GameState.get_difficulty_info()["name"]))
 	var newly_unlocked: int = int(summary.get("newly_unlocked_tier", 0))
-	var zones_cleared: int = int(summary.get("zones_cleared", 8))
+	var zones_cleared: int = int(summary.get("zones_cleared", GameState.TOTAL_RUN_ROOMS))
 	var runs_streak: int = maxi(1, int(summary.get("runs_in_streak", 1)))
 
 	title_label.text = "VICTORY — DUNGEON CONQUERED!"
 	if runs_streak > 1:
-		subtitle_label.text = "You conquered %d consecutive %s runs (%d rooms cleared) and hauled out the hoard!" % [runs_streak, cleared_name, zones_cleared]
+		subtitle_label.text = "You conquered %d consecutive %s runs (%d rooms cleared) and claimed the Cultist God's hoard!" % [runs_streak, cleared_name, zones_cleared]
 	else:
-		subtitle_label.text = "You hauled the Warden's hoard out of the %s depths (%d rooms cleared)!" % [cleared_name, zones_cleared]
-	stats_label.text = "Treasury Gold: %dg   |   Total Runs Won: %d   |   Unlocked Tiers: %d/%d" % [
+		subtitle_label.text = "You vanquished Azaroth and hauled the dungeon's hoard out of the %s depths (%d rooms cleared)!" % [cleared_name, zones_cleared]
+	stats_label.text = "Treasury Gold: %dg   |   Boss Trophies: %d/%d   |   Runs Won: %d   |   Tiers: %d/%d" % [
 		GameState.banked_gold,
+		GameState.get_unique_bosses_slain(),
+		GameState.get_total_boss_types(),
 		GameState.runs_completed,
 		GameState.highest_unlocked_difficulty,
 		GameState.DIFFICULTY_TIERS.size(),

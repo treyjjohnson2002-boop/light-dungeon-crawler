@@ -14,7 +14,7 @@ signal combat_event(message: String)
 signal zone_changed(zone_index: int, total_zones: int, zone_name: String, enemies_remaining: int)
 signal enemies_remaining_changed(remaining: int, total: int)
 signal room_cleared(zone_index: int, zone_name: String, next_zone_name: String)
-signal boss_health_changed(boss_name: String, current: int, max_hp: int, phase: int, is_visible: bool)
+signal boss_health_changed(boss_name: String, current: int, max_hp: int, phase: int, is_visible: bool, status_note: String)
 signal camera_shake_requested(intensity: float, duration: float)
 signal victory_reached(zones_cleared: int)
 signal player_inventory_changed(peer_id: int, snapshot: Dictionary)
@@ -22,11 +22,13 @@ signal difficulty_changed(tier: int, info: Dictionary)
 signal difficulty_select_requested(newly_unlocked_tier: int, can_continue_gear: bool)
 signal run_next_difficulty_chosen(tier: int, keep_gear: bool)
 signal meta_progress_changed
+signal trophy_kill_recorded(category_id: String, new_count: int)
 signal camera_mode_changed(is_first_person: bool)
 signal merchant_open_requested(merchant_name: String)
 signal victory_menu_requested
 
 const PROGRESS_PATH: String = "user://dungeon_progress.json"
+const TOTAL_RUN_ROOMS: int = 13
 const BASE_INVENTORY_SLOTS: int = 12
 const BACKPACK_SLOTS_PER_LEVEL: int = 6
 const BACKPACK_UPGRADE_COSTS: Array = [350, 750]
@@ -224,6 +226,99 @@ const AURA_COSMETICS: Array = [
 	},
 ]
 
+const TROPHY_CATALOG: Array = [
+	{
+		"id": "boss_spider",
+		"name": "Broodmother Arachna",
+		"trophy_name": "Venomfang Brood Crown",
+		"act": "Act I — Brood Hollow",
+		"is_boss": true,
+		"color": Color(0.36, 0.98, 0.42, 1.0),
+		"description": "Colossal venom-queen of the webbed caverns.",
+	},
+	{
+		"id": "boss_serpent",
+		"name": "Ophidius the Abyssal Serpent",
+		"trophy_name": "Jade Hooded Crest",
+		"act": "Act II — Serpent's Basin",
+		"is_boss": true,
+		"color": Color(0.24, 0.92, 0.78, 1.0),
+		"description": "Coiled sovereign of the sunken ruins.",
+	},
+	{
+		"id": "boss_skeleton",
+		"name": "Lord Marrow, Bone Colossus",
+		"trophy_name": "Soulfire Horned Skull",
+		"act": "Act III — The Ossuary",
+		"is_boss": true,
+		"color": Color(0.55, 0.86, 1.0, 1.0),
+		"description": "Towering bone juggernaut wielding a glacial greataxe.",
+	},
+	{
+		"id": "boss_warden",
+		"name": "The Pillar Warden",
+		"trophy_name": "Molten Obsidian Greathelm",
+		"act": "Act IV — The Warden's Keep",
+		"is_boss": true,
+		"color": Color(1.0, 0.46, 0.22, 1.0),
+		"description": "Armored keeper of the Inner Citadel's shifting obelisks.",
+	},
+	{
+		"id": "boss_cultist_god",
+		"name": "Azaroth, the Cultist God",
+		"trophy_name": "Astral Void Halo",
+		"act": "Finale — The Void Altar",
+		"is_boss": true,
+		"color": Color(0.84, 0.42, 1.0, 1.0),
+		"description": "Eldritch deity shielded by Void Ritual Obelisks & acolytes.",
+	},
+	{
+		"id": "rusher",
+		"name": "Skeletons & Stalkers",
+		"trophy_name": "Shattered Skulls",
+		"act": "Dungeon Foe",
+		"is_boss": false,
+		"color": Color(0.86, 0.84, 0.76, 1.0),
+		"description": "Bone rushers, Ashen skeletons & Frostbone stalkers slain.",
+	},
+	{
+		"id": "spider",
+		"name": "Crypt Weavers",
+		"trophy_name": "Venomous Fangs",
+		"act": "Dungeon Foe",
+		"is_boss": false,
+		"color": Color(0.46, 0.94, 0.50, 1.0),
+		"description": "Crypt weavers, Venomfang spiders & Cinder widows slain.",
+	},
+	{
+		"id": "cultist",
+		"name": "Cultists & Warlocks",
+		"trophy_name": "Broken Ritual Masks",
+		"act": "Dungeon Foe",
+		"is_boss": false,
+		"color": Color(0.95, 0.36, 0.68, 1.0),
+		"description": "Crimson cultists, Storm warlocks & Plague acolytes slain.",
+	},
+	{
+		"id": "brute",
+		"name": "Dungeon Brutes",
+		"trophy_name": "Cracked Horned Helms",
+		"act": "Dungeon Foe",
+		"is_boss": false,
+		"color": Color(1.0, 0.64, 0.34, 1.0),
+		"description": "Armored brutes, Glacier & Stormforged juggernauts slain.",
+	},
+	{
+		"id": "spawner",
+		"name": "Nests & Void Obelisks",
+		"trophy_name": "Purged Spawner Shards",
+		"act": "Spawner Destroyed",
+		"is_boss": false,
+		"color": Color(0.72, 0.52, 1.0, 1.0),
+		"description": "Spider brood nests & Cultist Void Ritual Obelisks destroyed.",
+	},
+]
+
 var players: Dictionary = {}
 var current_level_index: int = 1
 var current_zone_name: String = ""
@@ -240,7 +335,7 @@ var runs_won_this_session: int = 0
 var carried_run_state: Dictionary = {}
 var last_victory_summary: Dictionary = {}
 
-# Persistent Main Menu Treasury, Starters, Backpack & Cosmetics
+# Persistent Main Menu Treasury, Starters, Backpack, Cosmetics & Kill Trophies
 var banked_gold: int = 0
 var backpack_level: int = 0
 var first_person_camera: bool = false
@@ -250,6 +345,7 @@ var owned_capes: Array = ["crimson_royal"]
 var owned_auras: Array = ["none"]
 var equipped_cape: String = "crimson_royal"
 var equipped_aura: String = "none"
+var kill_counts: Dictionary = {}
 
 
 func _ready() -> void:
@@ -563,8 +659,67 @@ func report_room_cleared(zone_index: int, zone_name: String, next_zone_name: Str
 	room_cleared.emit(zone_index, zone_name, next_zone_name)
 
 
-func report_boss_health(boss_name: String, current: int, max_hp: int, phase: int = 1, is_visible: bool = true) -> void:
-	boss_health_changed.emit(boss_name, current, max_hp, phase, is_visible)
+func report_boss_health(
+	boss_name: String,
+	current: int,
+	max_hp: int,
+	phase: int = 1,
+	is_visible: bool = true,
+	status_note: String = ""
+) -> void:
+	boss_health_changed.emit(boss_name, current, max_hp, phase, is_visible, status_note)
+
+
+func record_kill(category_id: String, amount: int = 1) -> void:
+	if category_id.is_empty() or amount <= 0:
+		return
+	var next_val: int = maxi(0, int(kill_counts.get(category_id, 0))) + amount
+	kill_counts[category_id] = next_val
+	_save_progress()
+	trophy_kill_recorded.emit(category_id, next_val)
+	meta_progress_changed.emit()
+
+
+func get_kill_count(category_id: String) -> int:
+	return maxi(0, int(kill_counts.get(category_id, 0)))
+
+
+func get_trophy_def(category_id: String) -> Dictionary:
+	for entry in TROPHY_CATALOG:
+		if str(entry["id"]) == category_id:
+			return entry
+	return {}
+
+
+func get_total_kills() -> int:
+	var total: int = 0
+	for k in kill_counts.keys():
+		total += maxi(0, int(kill_counts[k]))
+	return total
+
+
+func get_boss_kills_total() -> int:
+	var total: int = 0
+	for entry in TROPHY_CATALOG:
+		if bool(entry.get("is_boss", false)):
+			total += get_kill_count(str(entry["id"]))
+	return total
+
+
+func get_unique_bosses_slain() -> int:
+	var count: int = 0
+	for entry in TROPHY_CATALOG:
+		if bool(entry.get("is_boss", false)) and get_kill_count(str(entry["id"])) > 0:
+			count += 1
+	return count
+
+
+func get_total_boss_types() -> int:
+	var count: int = 0
+	for entry in TROPHY_CATALOG:
+		if bool(entry.get("is_boss", false)):
+			count += 1
+	return count
 
 
 func request_camera_shake(intensity: float = 0.35, duration: float = 0.25) -> void:
@@ -614,6 +769,7 @@ func _save_progress() -> void:
 		"owned_auras": owned_auras,
 		"equipped_cape": equipped_cape,
 		"equipped_aura": equipped_aura,
+		"kill_counts": kill_counts,
 	}
 	var f: FileAccess = FileAccess.open(PROGRESS_PATH, FileAccess.WRITE)
 	if f:
@@ -650,3 +806,8 @@ func _load_progress() -> void:
 		equipped_aura = str(parsed.get("equipped_aura", "none"))
 		if not owned_auras.has(equipped_aura):
 			equipped_aura = "none"
+		if parsed.get("kill_counts") is Dictionary:
+			kill_counts = {}
+			var loaded_kills: Dictionary = parsed["kill_counts"]
+			for k in loaded_kills.keys():
+				kill_counts[str(k)] = maxi(0, int(loaded_kills[k]))

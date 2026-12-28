@@ -31,7 +31,8 @@ func rebuild_for_room(
 	is_boss: bool = false,
 	is_entrance_room: bool = false,
 	skip_random_terrain: bool = false,
-	has_open_south_entry: bool = false
+	has_open_south_entry: bool = false,
+	boss_theme: String = ""
 ) -> void:
 	if _dynamic_root and is_instance_valid(_dynamic_root):
 		_dynamic_root.queue_free()
@@ -53,6 +54,8 @@ func rebuild_for_room(
 	_build_south_entrance_arch(half_d, theme_id, wall_color, is_entrance_room, has_open_south_entry)
 	_build_wall_depth_relief(half_w, half_d, wall_height, theme_id, wall_color, accent_color)
 	_build_floor_relief_and_runes(half_w, half_d, theme_id, wall_color, accent_color, is_boss)
+	if not boss_theme.is_empty():
+		_build_boss_room_decor(half_w, half_d, wall_height, boss_theme, accent_color)
 	if not is_boss and not skip_random_terrain:
 		_build_randomized_terrain_features(half_w, half_d, theme_id, wall_color, accent_color, avoid_points)
 	_build_braziers(half_w, half_d, theme_id, torch_color, torch_energy)
@@ -956,3 +959,206 @@ func _build_ambient_dust() -> void:
 	mote.material = _dust_mat
 	_dust_particles.mesh = mote
 	add_child(_dust_particles)
+
+
+func _build_boss_room_decor(half_w: float, half_d: float, wall_height: float, boss_theme: String, accent_color: Color) -> void:
+	if _dynamic_root == null:
+		return
+
+	match boss_theme:
+		"spider":
+			# Giant corner silk web drapes, glowing brood egg clusters along walls, and emerald venom floor pools
+			var silk_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.76, 0.84, 0.76, 0.62), 0.0, 0.85, Color.BLACK, 0.0, true)
+			var egg_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+				Color(0.36, 1.0, 0.28, 1.0), 0.08, 0.28,
+				Color(0.24, 0.96, 0.18, 1.0), 2.2
+			)
+			var pool_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+				Color(0.16, 0.64, 0.22, 0.62), 0.12, 0.24,
+				Color(0.20, 0.86, 0.24, 1.0), 1.35, true
+			)
+			var strand_mesh: ArrayMesh = LowPolyMeshes.beveled_block("boss_web_strand", Vector3(0.12, 6.2, 0.08), 0.02)
+			var egg_mesh: ArrayMesh = LowPolyMeshes.lathe("boss_decor_egg", [
+				Vector3(0.0, -0.34, 0.8), Vector3(0.28, -0.05, 1.0), Vector3(0.22, 0.24, 1.08), Vector3(0.0, 0.38, 1.1)
+			], 6)
+			for sx in [-1.0, 1.0]:
+				for sz in [-1.0, 1.0]:
+					var cx: float = sx * (half_w - 3.6)
+					var cz: float = sz * (half_d - 3.6)
+					# Angled corner web struts high above the ground
+					for k in range(3):
+						LowPolyMeshes.add_detail(
+							_dynamic_root, "WebStrand_%s_%s_%d" % [str(sx), str(sz), k],
+							strand_mesh, silk_mat,
+							Vector3(cx - sx * float(k) * 0.7, wall_height - 1.8 - float(k) * 0.4, cz - sz * float(k) * 0.5),
+							Vector3(sz * 38.0, float(k) * 24.0, -sx * 46.0)
+						)
+					# Glowing brood egg cluster near perimeter wall
+					for e in range(3):
+						LowPolyMeshes.add_detail(
+							_dynamic_root, "WallEgg_%s_%s_%d" % [str(sx), str(sz), e],
+							egg_mesh, egg_mat,
+							Vector3(sx * (half_w - 2.3) - sx * float(e) * 0.52, 0.36 + float(e % 2) * 0.14, sz * (half_d - 4.8) - sz * float(e) * 0.45),
+							Vector3(float(e) * 10.0, float(e) * 45.0, -sx * 14.0),
+							Vector3.ONE * (0.9 + float(e) * 0.18)
+						)
+			# Shallow decorative venom floor puddles
+			for p_pos in [Vector3(-6.2, 0.02, -4.5), Vector3(6.2, 0.02, -4.5), Vector3(0.0, 0.02, 4.8)]:
+				var disc: CylinderMesh = CylinderMesh.new()
+				disc.top_radius = 2.4
+				disc.bottom_radius = 2.6
+				disc.height = 0.03
+				disc.radial_segments = 8
+				disc.material = pool_mat
+				var mi: MeshInstance3D = MeshInstance3D.new()
+				mi.mesh = disc
+				mi.position = p_pos
+				_dynamic_root.add_child(mi)
+
+		"serpent":
+			# Sunken jade water basin inlay + 4 sculpted hooded Serpent Idol statues with glowing eyes
+			var jade_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.08, 0.34, 0.30, 1.0), 0.25, 0.42)
+			var gold_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.88, 0.70, 0.24, 1.0), 0.72, 0.32)
+			var water_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+				Color(0.08, 0.42, 0.44, 0.56), 0.18, 0.18,
+				Color(0.14, 0.76, 0.70, 1.0), 0.95, true
+			)
+			var eye_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+				Color(0.28, 1.0, 0.78, 1.0), 0.1, 0.2,
+				Color(0.20, 0.98, 0.72, 1.0), 3.2
+			)
+			# Sunken reflecting basin ring on floor
+			var basin: CylinderMesh = CylinderMesh.new()
+			basin.top_radius = 8.4
+			basin.bottom_radius = 8.6
+			basin.height = 0.028
+			basin.radial_segments = 12
+			basin.material = water_mat
+			var b_mi: MeshInstance3D = MeshInstance3D.new()
+			b_mi.mesh = basin
+			b_mi.position = Vector3(0.0, 0.016, -1.5)
+			_dynamic_root.add_child(b_mi)
+
+			# 4 Perimeter Serpent Idol Statues facing the center
+			for sx in [-1.0, 1.0]:
+				for sz in [-1.0, 1.0]:
+					var idol: Node3D = Node3D.new()
+					var ix: float = sx * (half_w - 3.6)
+					var iz: float = sz * (half_d - 4.2)
+					idol.position = Vector3(ix, 0.0, iz)
+					idol.rotation.y = atan2(-ix, -iz)
+					_dynamic_root.add_child(idol)
+					LowPolyMeshes.add_detail(idol, "Plinth", LowPolyMeshes.beveled_block("serp_idol_base", Vector3(1.8, 0.85, 1.8), 0.1), jade_mat, Vector3(0.0, 0.42, 0.0))
+					LowPolyMeshes.add_detail(idol, "Neck", LowPolyMeshes.beveled_block("serp_idol_neck", Vector3(0.85, 2.4, 0.85), 0.12), jade_mat, Vector3(0.0, 2.0, 0.0))
+					LowPolyMeshes.add_detail(idol, "Hood", LowPolyMeshes.shield("serp_idol_hood", 2.1, 1.7, 0.22), gold_mat, Vector3(0.0, 3.05, 0.18))
+					LowPolyMeshes.add_detail(idol, "Head", LowPolyMeshes.beveled_block("serp_idol_head", Vector3(0.86, 0.62, 1.18), 0.1), jade_mat, Vector3(0.0, 3.35, -0.35))
+					LowPolyMeshes.add_detail(idol, "EyeL", LowPolyMeshes.crystal("serp_idol_eye", 0.09, 0.22, 4), eye_mat, Vector3(-0.24, 3.42, -0.92))
+					LowPolyMeshes.add_detail(idol, "EyeR", LowPolyMeshes.crystal("serp_idol_eye", 0.09, 0.22, 4), eye_mat, Vector3(0.24, 3.42, -0.92))
+
+		"skeleton":
+			# Giant Bone Rib Arches along West & East walls + Ossuary Skull Piles with Soulfire Glow
+			var bone_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.84, 0.80, 0.70, 1.0), 0.08, 0.76)
+			var dark_bone: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.58, 0.54, 0.46, 1.0), 0.10, 0.82)
+			var soul_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+				Color(0.42, 0.90, 1.0, 1.0), 0.1, 0.2,
+				Color(0.32, 0.84, 1.0, 1.0), 3.0
+			)
+			var rib_mesh: ArrayMesh = LowPolyMeshes.curved_horn("ossuary_rib_arch", 5.8, 0.36, 0.12, Vector3(2.2, 1.4, 0.0), 5, 5)
+			var skull_mesh: ArrayMesh = LowPolyMeshes.beveled_block("ossuary_skull", Vector3(0.58, 0.58, 0.62), 0.12)
+			for side in [-1.0, 1.0]:
+				for rz in [-10.0, -3.5, 3.5, 10.0]:
+					LowPolyMeshes.add_detail(
+						_dynamic_root, "RibArch_%s_%s" % [str(side), str(rz)],
+						rib_mesh, bone_mat,
+						Vector3(side * (half_w - 1.15), 0.2, rz),
+						Vector3(0.0, 180.0 if side > 0.0 else 0.0, 0.0)
+					)
+				# Stacked ossuary bone & skull alcoves
+				for oz in [-7.0, 7.0]:
+					for k in range(3):
+						LowPolyMeshes.add_detail(
+							_dynamic_root, "SkullPile_%s_%s_%d" % [str(side), str(oz), k],
+							skull_mesh, bone_mat if k % 2 == 0 else dark_bone,
+							Vector3(side * (half_w - 1.9), 0.32 + float(k) * 0.42, oz + float(k - 1) * 0.42),
+							Vector3(0.0, -side * 90.0 + float(k) * 18.0, 0.0)
+						)
+					LowPolyMeshes.add_detail(
+						_dynamic_root, "SoulFlame_%s_%s" % [str(side), str(oz)],
+						LowPolyMeshes.crystal("ossuary_soul", 0.24, 0.85, 5),
+						soul_mat,
+						Vector3(side * (half_w - 1.9), 1.75, oz)
+					)
+
+		"cultist_god":
+			# Massive glowing 5-pointed Void Ritual Pentagram inlaid across the floor + 4 Altar Monoliths with floating Void Crystals
+			var obsidian_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.12, 0.07, 0.18, 1.0), 0.26, 0.52)
+			var gold_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.92, 0.72, 0.24, 1.0), 0.76, 0.28)
+			var star_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+				Color(0.88, 0.24, 1.0, 0.72), 0.05, 0.2,
+				Color(0.84, 0.18, 1.0, 1.0), 2.8, true
+			)
+			var star_r: float = minf(half_w, half_d) * 0.58
+			# 5-point ritual pentagram star lines on the floor
+			for i in range(5):
+				var a0: float = (TAU / 5.0) * float(i) - PI * 0.5
+				var a1: float = (TAU / 5.0) * float((i + 2) % 5) - PI * 0.5
+				var p0: Vector3 = Vector3(cos(a0) * star_r, 0.032, sin(a0) * star_r)
+				var p1: Vector3 = Vector3(cos(a1) * star_r, 0.032, sin(a1) * star_r)
+				var mid: Vector3 = (p0 + p1) * 0.5
+				var line_len: float = p0.distance_to(p1)
+				var yaw: float = atan2(p1.x - p0.x, p1.z - p0.z)
+				var bar: BoxMesh = BoxMesh.new()
+				bar.size = Vector3(0.22, 0.035, line_len)
+				bar.material = star_mat
+				var mi: MeshInstance3D = MeshInstance3D.new()
+				mi.mesh = bar
+				mi.position = mid
+				mi.rotation.y = yaw
+				_dynamic_root.add_child(mi)
+
+			# Outer 12-segment glowing ritual ring
+			var ring_r: float = star_r + 0.55
+			for i in range(12):
+				var ang: float = (TAU / 12.0) * float(i)
+				var seg: BoxMesh = BoxMesh.new()
+				seg.size = Vector3(ring_r * 0.54, 0.035, 0.22)
+				seg.material = star_mat
+				var mi: MeshInstance3D = MeshInstance3D.new()
+				mi.mesh = seg
+				mi.position = Vector3(sin(ang) * ring_r, 0.032, cos(ang) * ring_r)
+				mi.rotation.y = ang
+				_dynamic_root.add_child(mi)
+
+			# 4 Corner Cultist Altar Monoliths topped with glowing Void Crystals
+			for sx in [-1.0, 1.0]:
+				for sz in [-1.0, 1.0]:
+					var m_pos: Vector3 = Vector3(sx * (half_w - 4.2), 0.0, sz * (half_d - 4.4))
+					LowPolyMeshes.add_detail(
+						_dynamic_root, "VoidMonolith_%s_%s" % [str(sx), str(sz)],
+						LowPolyMeshes.lathe("void_monolith", [
+							Vector3(1.05, 0.0, 0.78), Vector3(0.86, 0.9, 0.9), Vector3(0.54, 3.8, 1.02), Vector3(0.0, 4.4, 1.1)
+						], 6),
+						obsidian_mat, m_pos
+					)
+					LowPolyMeshes.add_detail(
+						_dynamic_root, "VoidTrim_%s_%s" % [str(sx), str(sz)],
+						LowPolyMeshes.beveled_block("void_trim", Vector3(1.45, 0.28, 1.45), 0.04),
+						gold_mat, m_pos + Vector3(0.0, 0.95, 0.0)
+					)
+					LowPolyMeshes.add_detail(
+						_dynamic_root, "VoidCrystal_%s_%s" % [str(sx), str(sz)],
+						LowPolyMeshes.crystal("void_altar_crys", 0.42, 1.35, 6),
+						star_mat, m_pos + Vector3(0.0, 5.15, 0.0)
+					)
+		_:
+			# Warden or default boss accent
+			var accent_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+				accent_color, 0.2, 0.3, accent_color, 2.0
+			)
+			for sx in [-1.0, 1.0]:
+				LowPolyMeshes.add_detail(
+					_dynamic_root, "WardenSconce_%s" % str(sx),
+					LowPolyMeshes.crystal("warden_sconce", 0.35, 1.2, 5),
+					accent_mat, Vector3(sx * (half_w - 3.2), 3.6, -half_d + 3.4)
+				)
+

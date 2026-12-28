@@ -103,7 +103,8 @@ func build_chunk(
 		bool(p_zone_data["is_boss"]),
 		zone_index == 0,
 		not _local_wall_rects.is_empty(),
-		has_south_entry
+		has_south_entry,
+		str(p_zone_data.get("boss_theme", ""))
 	)
 
 
@@ -261,8 +262,9 @@ func _build_north_zone_door(zone: Dictionary) -> void:
 	zone_door.set_theme(theme_id, zone["wall_color"])
 
 	var is_boss: bool = bool(zone.get("is_boss", false))
+	var boss_label: String = str(zone.get("boss_name", "the Boss"))
 	var has_sealed: bool = not (layout_data.get("sub_rooms", {}) as Dictionary).is_empty()
-	var seal_text: String = "SEALED — Defeat The Pillar Warden" if is_boss else (
+	var seal_text: String = "SEALED — Defeat %s" % boss_label if is_boss else (
 		"SEALED — Clear all rooms & doors" if has_sealed else "SEALED — Defeat all enemies"
 	)
 	zone_door.lock_door(seal_text)

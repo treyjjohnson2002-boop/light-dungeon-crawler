@@ -3,7 +3,11 @@ extends Control
 ## Main Menu hub displaying persistent accumulated Treasury gold, difficulty selection,
 ## live hero cosmetic/starter preview, Starter Items Shop, and Cosmetics Shop.
 
+@onready var cave_viewport_container: SubViewportContainer = $CaveViewportContainer
 @onready var cave_scene: MenuCaveScene = $CaveViewportContainer/CaveViewport/MenuCaveScene
+@onready var trophy_viewport_container: SubViewportContainer = $TrophyViewportContainer
+@onready var trophy_hall_scene: MenuTrophyHallScene = $TrophyViewportContainer/TrophyViewport/MenuTrophyHallScene
+@onready var scene_caption_label: Label = $SceneCaption
 @onready var treasury_label: Label = $CenterContainer/MainPanel/MainMargin/RootVBox/HeaderVBox/TreasuryLabel
 @onready var feedback_label: Label = $CenterContainer/MainPanel/MainMargin/RootVBox/HeaderVBox/FeedbackLabel
 
@@ -17,10 +21,12 @@ extends Control
 
 @onready var starter_tab_btn: Button = $CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/RightColumn/ShopTabsRow/StarterTabButton
 @onready var cosmetics_tab_btn: Button = $CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/RightColumn/ShopTabsRow/CosmeticsTabButton
+@onready var trophy_tab_btn: Button = $CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/RightColumn/ShopTabsRow/TrophyTabButton
 @onready var shop_hint_label: Label = $CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/RightColumn/ShopHintLabel
 @onready var shop_list: VBoxContainer = $CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/RightColumn/ShopScroll/ShopList
 
 var _active_tab: String = "starters"
+var _focused_trophy_id: String = ""
 var _reset_confirm_timer: float = 0.0
 
 
@@ -34,6 +40,7 @@ func _ready() -> void:
 	quit_button.pressed.connect(_on_quit_pressed)
 	starter_tab_btn.pressed.connect(func() -> void: _switch_tab("starters"))
 	cosmetics_tab_btn.pressed.connect(func() -> void: _switch_tab("cosmetics"))
+	trophy_tab_btn.pressed.connect(func() -> void: _switch_tab("trophies"))
 	GameState.meta_progress_changed.connect(_refresh_all)
 	_refresh_all()
 
@@ -59,18 +66,40 @@ func _refresh_reset_button() -> void:
 
 func _switch_tab(tab_id: String) -> void:
 	_active_tab = tab_id
+	var showing_trophies: bool = (_active_tab == "trophies")
+	if cave_viewport_container:
+		cave_viewport_container.visible = not showing_trophies
+	if trophy_viewport_container:
+		trophy_viewport_container.visible = showing_trophies
+	if showing_trophies and trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
+		trophy_hall_scene.refresh_trophies()
+		trophy_hall_scene.focus_trophy(_focused_trophy_id)
+	_update_scene_caption()
 	_refresh_shop()
+
+
+func _update_scene_caption() -> void:
+	if scene_caption_label == null:
+		return
+	if _active_tab == "trophies":
+		scene_caption_label.text = "Hall of Trophies — %d/%d Bosses Slain  |  %d Total Kills" % [
+			GameState.get_unique_bosses_slain(),
+			GameState.get_total_boss_types(),
+			GameState.get_total_kills(),
+		]
+	else:
+		scene_caption_label.text = "Preparing at the Whispering Cave Mouth..."
 
 
 func _refresh_all() -> void:
 	var diff_info: Dictionary = GameState.get_difficulty_info()
-	treasury_label.text = "Treasury Gold: %dg   |   Bag Size: %d Slots   |   Runs: %d   |   Difficulty: %s (%d/%d)" % [
+	treasury_label.text = "Treasury Gold: %dg   |   Bag Size: %d Slots   |   Runs: %d   |   Bosses: %d/%d   |   %s" % [
 		GameState.banked_gold,
 		GameState.get_max_inventory_slots(),
 		GameState.runs_completed,
+		GameState.get_unique_bosses_slain(),
+		GameState.get_total_boss_types(),
 		str(diff_info["name"]),
-		GameState.highest_unlocked_difficulty,
-		GameState.DIFFICULTY_TIERS.size(),
 	]
 	treasury_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42, 1.0))
 
@@ -79,6 +108,9 @@ func _refresh_all() -> void:
 
 	if cave_scene != null and is_instance_valid(cave_scene):
 		cave_scene.refresh_hero_look()
+	if trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
+		trophy_hall_scene.refresh_trophies()
+	_update_scene_caption()
 	_refresh_hero_preview()
 	_refresh_difficulty_buttons()
 	_refresh_shop()
@@ -156,6 +188,8 @@ func _refresh_difficulty_buttons() -> void:
 func _refresh_shop() -> void:
 	starter_tab_btn.text = "[ STARTER SHOP ]" if _active_tab == "starters" else "Starter Shop"
 	cosmetics_tab_btn.text = "[ COSMETICS SHOP ]" if _active_tab == "cosmetics" else "Cosmetics Shop"
+	if trophy_tab_btn:
+		trophy_tab_btn.text = "[ TROPHIES ]" if _active_tab == "trophies" else "Trophies"
 
 	for child in shop_list.get_children():
 		child.queue_free()
@@ -163,9 +197,12 @@ func _refresh_shop() -> void:
 	if _active_tab == "starters":
 		shop_hint_label.text = "Upgrade your Backpack size & unlock permanent starter gear with accumulated gold:"
 		_populate_starter_shop()
-	else:
+	elif _active_tab == "cosmetics":
 		shop_hint_label.text = "Customize your knight's Cloak, Helm Crest, Tunic & Hero Aura Glow:"
 		_populate_cosmetics_shop()
+	else:
+		shop_hint_label.text = "Hall of Trophies — Click any Boss Trophy to inspect its illuminated pedestal in 3D:"
+		_populate_trophy_tab()
 
 
 func _populate_starter_shop() -> void:
@@ -273,6 +310,123 @@ func _populate_cosmetics_shop() -> void:
 		var chosen_id: String = a_id
 		btn.pressed.connect(func() -> void: _on_aura_clicked(chosen_id))
 		shop_list.add_child(btn)
+
+
+func _populate_trophy_tab() -> void:
+	var summary_btn: Button = Button.new()
+	summary_btn.custom_minimum_size = Vector2(0, 38)
+	summary_btn.text = "[ HALL OVERVIEW ]  Bosses Claimed: %d/%d (%d Boss Kills)  |  Total Kills: %d" % [
+		GameState.get_unique_bosses_slain(),
+		GameState.get_total_boss_types(),
+		GameState.get_boss_kills_total(),
+		GameState.get_total_kills(),
+	]
+	summary_btn.add_theme_color_override("font_color", Color(1.0, 0.90, 0.45, 1.0))
+	summary_btn.pressed.connect(func() -> void: _on_trophy_card_clicked(""))
+	shop_list.add_child(summary_btn)
+
+	var boss_hdr: Label = Label.new()
+	boss_hdr.text = "— Boss Trophies (Click to Focus 3D Pedestal) —"
+	boss_hdr.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42, 1.0))
+	shop_list.add_child(boss_hdr)
+
+	for entry in GameState.TROPHY_CATALOG:
+		if not bool(entry.get("is_boss", false)):
+			continue
+		var tid: String = str(entry["id"])
+		var kills: int = GameState.get_kill_count(tid)
+		var unlocked: bool = kills > 0
+		var is_focused: bool = (_focused_trophy_id == tid)
+		var accent: Color = entry["color"]
+
+		var btn: Button = Button.new()
+		btn.custom_minimum_size = Vector2(0, 56)
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.icon = InventoryArt.get_trophy_icon(tid, unlocked)
+
+		var focus_tag: String = " [VIEWING]" if is_focused else ""
+		if unlocked:
+			btn.text = "[CLAIMED ★ x%d]%s %s — %s\n%s: %s" % [
+				kills,
+				focus_tag,
+				str(entry["trophy_name"]),
+				str(entry["name"]),
+				str(entry["act"]),
+				str(entry["description"]),
+			]
+			btn.add_theme_color_override("font_color", accent.lerp(Color.WHITE, 0.25))
+		else:
+			btn.text = "[UNCLAIMED]%s %s — %s\n%s: Defeat to ignite pedestal!" % [
+				focus_tag,
+				str(entry["name"]),
+				str(entry["trophy_name"]),
+				str(entry["act"]),
+			]
+			btn.add_theme_color_override("font_color", Color(0.62, 0.64, 0.72, 1.0))
+
+		var chosen_tid: String = tid
+		btn.pressed.connect(func() -> void: _on_trophy_card_clicked(chosen_tid))
+		shop_list.add_child(btn)
+
+	var foe_hdr: Label = Label.new()
+	foe_hdr.text = "— Monster & Spawner Kill Tallies (Displayed on Trophy Hall Floor) —"
+	foe_hdr.add_theme_color_override("font_color", Color(0.75, 0.88, 1.0, 1.0))
+	shop_list.add_child(foe_hdr)
+
+	for entry in GameState.TROPHY_CATALOG:
+		if bool(entry.get("is_boss", false)):
+			continue
+		var tid: String = str(entry["id"])
+		var kills: int = GameState.get_kill_count(tid)
+		var unlocked: bool = kills > 0
+		var rank_str: String = _get_hunter_rank(kills)
+		var accent: Color = entry["color"]
+
+		var btn: Button = Button.new()
+		btn.custom_minimum_size = Vector2(0, 52)
+		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.icon = InventoryArt.get_trophy_icon(tid, unlocked)
+		btn.text = "[%s | %d Kills] %s — %s\n%s" % [
+			rank_str,
+			kills,
+			str(entry["name"]),
+			str(entry["trophy_name"]),
+			str(entry["description"]),
+		]
+		btn.add_theme_color_override("font_color", accent.lerp(Color.WHITE, 0.28) if unlocked else Color(0.58, 0.60, 0.68, 1.0))
+		btn.pressed.connect(func() -> void: _on_trophy_card_clicked(""))
+		shop_list.add_child(btn)
+
+
+func _get_hunter_rank(kills: int) -> String:
+	if kills >= 50:
+		return "LEGEND"
+	if kills >= 25:
+		return "VANQUISHER"
+	if kills >= 10:
+		return "SLAYER"
+	if kills >= 1:
+		return "HUNTER"
+	return "UNPROVEN"
+
+
+func _on_trophy_card_clicked(trophy_id: String) -> void:
+	_focused_trophy_id = "" if (_focused_trophy_id == trophy_id and not trophy_id.is_empty()) else trophy_id
+	if trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
+		trophy_hall_scene.focus_trophy(_focused_trophy_id)
+	if _focused_trophy_id.is_empty():
+		feedback_label.text = "Viewing the full Hall of Trophies."
+		feedback_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.45, 1.0))
+	else:
+		var def: Dictionary = GameState.get_trophy_def(_focused_trophy_id)
+		var kills: int = GameState.get_kill_count(_focused_trophy_id)
+		feedback_label.text = "Inspecting %s (%s) — Slain %d time(s)." % [
+			str(def.get("trophy_name", "Trophy")),
+			str(def.get("name", "")),
+			kills,
+		]
+		feedback_label.add_theme_color_override("font_color", (def.get("color", Color.GOLD) as Color).lerp(Color.WHITE, 0.25))
+	_refresh_shop()
 
 
 func _on_difficulty_clicked(tier: int) -> void:

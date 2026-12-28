@@ -50,6 +50,8 @@ func _upgrade_visual_model() -> void:
 
 
 func _on_enemy_ready() -> void:
+	is_boss = true
+	trophy_category = "boss_warden"
 	cleave_hitbox.damage = cleave_damage
 	cleave_hitbox.knockback_force = 9.0
 	cleave_hitbox.team = "enemy"

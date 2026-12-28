@@ -17,6 +17,8 @@ signal enemy_died(enemy: EnemyBase)
 @export var gravity: float = 24.0
 @export var show_hp_label: bool = true
 @export var drops_loot: bool = true
+@export var is_boss: bool = false
+@export var trophy_category: String = ""
 
 @onready var health: HealthComponent = $HealthComponent
 @onready var hurtbox: HurtboxComponent = $HurtboxComponent
@@ -483,11 +485,13 @@ func _on_died(_source_id: int) -> void:
 		col.set_deferred("disabled", true)
 	if hp_label:
 		hp_label.visible = false
+	if not trophy_category.is_empty():
+		GameState.record_kill(trophy_category)
 	if xp_reward > 0:
 		GameState.grant_xp(xp_reward)
 		GameState.log_event("%s defeated! +%d XP" % [enemy_name, xp_reward])
 	else:
-		GameState.log_event("%s defeated! (No XP — destroy the nest!)" % enemy_name)
+		GameState.log_event("%s defeated! (No XP — destroy the spawner!)" % enemy_name)
 	enemy_died.emit(self)
 
 

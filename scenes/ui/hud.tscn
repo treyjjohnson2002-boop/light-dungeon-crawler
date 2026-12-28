@@ -182,7 +182,7 @@ theme_override_constants/margin_bottom = 16
 
 [node name="EventLabel" type="Label" parent="EventMargin"]
 layout_mode = 2
-text = "Clear all 8 rooms to defeat The Pillar Warden and unlock higher Difficulty Tiers!"
+text = "Clear all 13 rooms & 5 Bosses to vanquish Azaroth and claim Boss Trophies!"
 
 [node name="BannerContainer" type="CenterContainer" parent="."]
 visible = false
@@ -496,7 +496,7 @@ horizontal_alignment = 1
 
 [node name="PauseStatusLabel" type="Label" parent="PauseOverlay/PausePanel/PauseVBox"]
 layout_mode = 2
-text = "Room 1/8 — Lv 1  |  Treasury: 0g"
+text = "Room 1/13 — Lv 1  |  Treasury: 0g"
 horizontal_alignment = 1
 
 [node name="ResumeButton" type="Button" parent="PauseOverlay/PausePanel/PauseVBox"]
@@ -557,7 +557,7 @@ horizontal_alignment = 1
 
 [node name="DiffSubtitleLabel" type="Label" parent="DifficultyOverlay/DifficultyPanel/DifficultyVBox"]
 layout_mode = 2
-text = "Complete an 8-room run to unlock the next Difficulty Tier!"
+text = "Complete a 13-room run (5 Bosses) to unlock the next Difficulty Tier!"
 horizontal_alignment = 1
 
 [node name="KeepGearCheck" type="CheckBox" parent="DifficultyOverlay/DifficultyPanel/DifficultyVBox"]

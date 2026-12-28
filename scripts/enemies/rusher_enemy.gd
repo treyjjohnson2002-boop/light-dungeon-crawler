@@ -28,6 +28,7 @@ var _windup_glow: Color = Color(1.0, 0.22, 0.16)
 
 
 func _apply_variant_config() -> void:
+	trophy_category = "rusher"
 	if variant_id == "ashen":
 		enemy_name = "Ashen Skeleton"
 		element_type = "fire"

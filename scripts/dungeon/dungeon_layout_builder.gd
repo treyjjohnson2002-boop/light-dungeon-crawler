@@ -45,10 +45,24 @@ static func _build_boss_layout(zone: Dictionary, wall_h: float) -> Dictionary:
 				"has_collision": true,
 			})
 
+	var boss_theme: String = str(zone.get("boss_theme", ""))
+	var boss_layout_name: String = "Grand Boss Sanctum"
+	match boss_theme:
+		"spider":
+			boss_layout_name = "Webbed Brood Hollow"
+		"serpent":
+			boss_layout_name = "Sunken Serpent Basin"
+		"skeleton":
+			boss_layout_name = "Ossuary Throne Chamber"
+		"warden":
+			boss_layout_name = "Obsidian Warden's Keep"
+		"cultist_god":
+			boss_layout_name = "The Void Altar Sanctum"
+
 	return {
 		"room_size": base_size,
 		"wall_height": wall_h,
-		"layout_name": "Grand Boss Sanctum",
+		"layout_name": boss_layout_name,
 		"wall_rects": walls,
 		"doors": [],
 		"sub_rooms": {},
@@ -645,9 +659,10 @@ static func _distribute_enemies_to_hall_and_rooms(
 
 	for i in range(enemy_list.size()):
 		var e_type: String = str(enemy_list[i]["type"])
+		var is_spawner: bool = (e_type == "spider_nest" or e_type == "cultist_spawner")
 		var e_variant: String = str(enemy_list[i].get("variant", "normal" if e_type == "spider_nest" else "base"))
-		# Always put Spider Nests inside sealed rooms when rooms exist so they don't hatch before the door opens!
-		var assign_to_room: bool = (e_type == "spider_nest") or (hall_count >= hall_quota)
+		# Always put Spawners inside sealed rooms when rooms exist so they don't summon before the door opens!
+		var assign_to_room: bool = is_spawner or (hall_count >= hall_quota)
 		if not assign_to_room:
 			var hz: float = hall_z_slots[hall_count % hall_z_slots.size()]
 			var hx: float = (-1.8 if (hall_count % 2 == 0) else 1.8)
@@ -659,7 +674,7 @@ static func _distribute_enemies_to_hall_and_rooms(
 			room_cursor += 1
 			var r_info: Dictionary = sub_rooms[rid]
 			var existing_n: int = (r_info["enemies"] as Array).size()
-			var r_pos: Vector3 = _pick_point_in_subroom(r_info, existing_n, e_type == "spider_nest")
+			var r_pos: Vector3 = _pick_point_in_subroom(r_info, existing_n, is_spawner)
 			(r_info["enemies"] as Array).append({"type": e_type, "variant": e_variant, "pos": r_pos})
 
 	# Guarantee every sealed room has at least 1 enemy so opening a door is always exciting!

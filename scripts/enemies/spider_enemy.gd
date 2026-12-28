@@ -35,6 +35,7 @@ var _windup_glow: Color = Color(0.28, 0.96, 0.42)
 
 
 func _apply_variant_config() -> void:
+	trophy_category = "spider"
 	if variant_id == "venomfang":
 		enemy_name = "Venomfang Weaver"
 		element_type = "poison"

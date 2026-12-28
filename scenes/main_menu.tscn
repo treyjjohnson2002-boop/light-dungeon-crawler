@@ -1,7 +1,8 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/main_menu.gd" id="1_menu"]
 [ext_resource type="Script" path="res://scripts/visuals/menu_cave_scene.gd" id="2_cave"]
+[ext_resource type="Script" path="res://scripts/visuals/menu_trophy_hall_scene.gd" id="3_trophy"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
 bg_color = Color(0.055, 0.065, 0.105, 0.78)
@@ -42,6 +43,26 @@ render_target_update_mode = 4
 
 [node name="MenuCaveScene" type="Node3D" parent="CaveViewportContainer/CaveViewport"]
 script = ExtResource("2_cave")
+
+[node name="TrophyViewportContainer" type="SubViewportContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+stretch = true
+
+[node name="TrophyViewport" type="SubViewport" parent="TrophyViewportContainer"]
+own_world_3d = true
+handle_input_locally = false
+msaa_3d = 1
+size = Vector2i(1280, 720)
+render_target_update_mode = 4
+
+[node name="MenuTrophyHallScene" type="Node3D" parent="TrophyViewportContainer/TrophyViewport"]
+script = ExtResource("3_trophy")
 
 [node name="Backdrop" type="ColorRect" parent="."]
 layout_mode = 1
@@ -161,7 +182,7 @@ text = "Camera: Isometric (Press V in-game)"
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 theme_override_font_sizes/font_size = 17
-text = "ENTER DUNGEON (8 ROOMS)"
+text = "ENTER DUNGEON (13 ROOMS)"
 
 [node name="ResetProgressButton" type="Button" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/LeftColumn"]
 custom_minimum_size = Vector2(0, 30)
@@ -194,6 +215,12 @@ custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Cosmetics Shop"
+
+[node name="TrophyTabButton" type="Button" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/RightColumn/ShopTabsRow"]
+custom_minimum_size = Vector2(0, 34)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Trophies"
 
 [node name="ShopHintLabel" type="Label" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/RightColumn"]
 layout_mode = 2

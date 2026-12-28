@@ -11,7 +11,12 @@ const CULTIST_SCENE: PackedScene = preload("res://scenes/enemies/cultist_enemy.t
 const BRUTE_SCENE: PackedScene = preload("res://scenes/enemies/brute_enemy.tscn")
 const SPIDER_SCENE: PackedScene = preload("res://scenes/enemies/spider_enemy.tscn")
 const SPIDER_NEST_SCENE: PackedScene = preload("res://scenes/enemies/spider_nest.tscn")
+const CULTIST_SPAWNER_SCENE: PackedScene = preload("res://scenes/enemies/cultist_spawner.tscn")
+const BOSS_SPIDER_SCENE: PackedScene = preload("res://scenes/enemies/boss_spider.tscn")
+const BOSS_SERPENT_SCENE: PackedScene = preload("res://scenes/enemies/boss_serpent.tscn")
+const BOSS_SKELETON_SCENE: PackedScene = preload("res://scenes/enemies/boss_skeleton.tscn")
 const BOSS_SCENE: PackedScene = preload("res://scenes/enemies/boss_warden.tscn")
+const BOSS_CULTIST_GOD_SCENE: PackedScene = preload("res://scenes/enemies/boss_cultist_god.tscn")
 const HAZARD_ORB_SCENE: PackedScene = preload("res://scenes/enemies/hazard_orb.tscn")
 
 @export var arena_path: NodePath = NodePath("../Arena")
@@ -94,8 +99,14 @@ func _clear_legacy_arena_nodes() -> void:
 
 
 func _build_zone_definitions() -> void:
-	# 8-room progressive journey: Cave Entrance -> Crystal Grotto -> Sunken Ruins -> Outer Fortress -> Inner Citadel Boss
+	# 13-room 5-Act progressive journey:
+	# Act I (Caves) -> Broodmother Arachna
+	# Act II (Sunken Ruins) -> Ophidius the Abyssal Serpent
+	# Act III (Outer Fortress) -> Lord Marrow, Bone Colossus
+	# Act IV (Inner Citadel) -> The Pillar Warden
+	# Act V (Cultist Sanctum Finale) -> Azaroth, the Cultist God (with Shield Ritual Obelisk spawners!)
 	_zones = [
+		# --- ACT I: CAVES ---
 		{
 			"name": "Cave Entrance: Whispering Mouth",
 			"theme": "cave",
@@ -141,6 +152,40 @@ func _build_zone_definitions() -> void:
 				{"type": "cultist", "variant": "storm", "pos": Vector3(6.2, 0.2, -7.8)},
 			],
 		},
+		{
+			"name": "Brood Hollow: Arachna's Lair",
+			"theme": "cave",
+			"boss_theme": "spider",
+			"boss_name": "Broodmother Arachna",
+			"base_size": Vector2(38.0, 36.0),
+			"wall_height": 7.6,
+			"floor_color": Color(0.14, 0.20, 0.15, 1.0),
+			"wall_color": Color(0.20, 0.26, 0.20, 1.0),
+			"torch_color": Color(0.44, 1.0, 0.36, 1.0),
+			"torch_energy": 3.2,
+			"fog_color": Color(0.06, 0.13, 0.08, 1.0),
+			"pillar_color": Color(0.20, 0.25, 0.19, 1.0),
+			"pillar_glow": Color(0.36, 1.0, 0.28, 1.0),
+			"phase2_torch": Color(0.55, 1.0, 0.20, 1.0),
+			"phase2_glow": Color(0.44, 1.0, 0.18, 1.0),
+			"is_boss": true,
+			"pillars": [
+				{"pos": Vector3(-10.5, 0.0, -5.5), "size": Vector3(2.0, 4.8, 2.0)},
+				{"pos": Vector3(10.5, 0.0, -5.5), "size": Vector3(2.0, 4.8, 2.0)},
+				{"pos": Vector3(-10.5, 0.0, 5.5), "size": Vector3(2.0, 4.8, 2.0)},
+				{"pos": Vector3(10.5, 0.0, 5.5), "size": Vector3(2.0, 4.8, 2.0)},
+			],
+			"phase2_pillars": [
+				{"pos": Vector3(-6.2, 0.0, -3.5), "size": Vector3(1.9, 5.0, 1.9)},
+				{"pos": Vector3(6.2, 0.0, -3.5), "size": Vector3(1.9, 5.0, 1.9)},
+				{"pos": Vector3(0.0, 0.0, 6.2), "size": Vector3(2.1, 4.8, 2.1)},
+			],
+			"hazards": [],
+			"enemies": [
+				{"type": "boss_spider", "pos": Vector3(0.0, 0.2, -7.4)},
+			],
+		},
+		# --- ACT II: SUNKEN RUINS ---
 		{
 			"name": "Sunken Ruins: Timber Causeway",
 			"theme": "ruins",
@@ -191,6 +236,41 @@ func _build_zone_definitions() -> void:
 				{"type": "spider_nest", "variant": "fire", "pos": Vector3(0.0, 0.0, -8.8)},
 			],
 		},
+		{
+			"name": "Sunken Sanctum: Serpent's Basin",
+			"theme": "ruins",
+			"boss_theme": "serpent",
+			"boss_name": "Ophidius the Abyssal Serpent",
+			"base_size": Vector2(40.0, 38.0),
+			"wall_height": 7.8,
+			"floor_color": Color(0.14, 0.24, 0.23, 1.0),
+			"wall_color": Color(0.19, 0.30, 0.27, 1.0),
+			"torch_color": Color(0.28, 0.96, 0.78, 1.0),
+			"torch_energy": 3.3,
+			"fog_color": Color(0.06, 0.14, 0.14, 1.0),
+			"pillar_color": Color(0.17, 0.30, 0.27, 1.0),
+			"pillar_glow": Color(0.24, 0.96, 0.76, 1.0),
+			"phase2_torch": Color(0.22, 1.0, 0.90, 1.0),
+			"phase2_glow": Color(0.22, 1.0, 0.88, 1.0),
+			"is_boss": true,
+			"pillars": [
+				{"pos": Vector3(-11.2, 0.0, -6.0), "size": Vector3(2.1, 5.2, 2.1)},
+				{"pos": Vector3(11.2, 0.0, -6.0), "size": Vector3(2.1, 5.2, 2.1)},
+				{"pos": Vector3(-11.2, 0.0, 6.0), "size": Vector3(2.1, 5.2, 2.1)},
+				{"pos": Vector3(11.2, 0.0, 6.0), "size": Vector3(2.1, 5.2, 2.1)},
+			],
+			"phase2_pillars": [
+				{"pos": Vector3(-7.0, 0.0, -4.8), "size": Vector3(2.0, 5.4, 2.0)},
+				{"pos": Vector3(7.0, 0.0, -4.8), "size": Vector3(2.0, 5.4, 2.0)},
+				{"pos": Vector3(-7.0, 0.0, 4.8), "size": Vector3(2.0, 5.4, 2.0)},
+				{"pos": Vector3(7.0, 0.0, 4.8), "size": Vector3(2.0, 5.4, 2.0)},
+			],
+			"hazards": [],
+			"enemies": [
+				{"type": "boss_serpent", "pos": Vector3(0.0, 0.2, -7.8)},
+			],
+		},
+		# --- ACT III: OUTER FORTRESS ---
 		{
 			"name": "Outer Fortress: Iron Bastion",
 			"theme": "fortress",
@@ -245,6 +325,41 @@ func _build_zone_definitions() -> void:
 			],
 		},
 		{
+			"name": "The Ossuary: Throne of Marrow",
+			"theme": "fortress",
+			"boss_theme": "skeleton",
+			"boss_name": "Lord Marrow, Bone Colossus",
+			"base_size": Vector2(40.0, 38.0),
+			"wall_height": 8.0,
+			"floor_color": Color(0.16, 0.20, 0.25, 1.0),
+			"wall_color": Color(0.22, 0.26, 0.32, 1.0),
+			"torch_color": Color(0.45, 0.88, 1.0, 1.0),
+			"torch_energy": 3.4,
+			"fog_color": Color(0.07, 0.12, 0.17, 1.0),
+			"pillar_color": Color(0.26, 0.28, 0.34, 1.0),
+			"pillar_glow": Color(0.42, 0.90, 1.0, 1.0),
+			"phase2_torch": Color(0.36, 0.94, 1.0, 1.0),
+			"phase2_glow": Color(0.46, 0.95, 1.0, 1.0),
+			"is_boss": true,
+			"pillars": [
+				{"pos": Vector3(-11.0, 0.0, -6.4), "size": Vector3(2.2, 5.4, 2.2)},
+				{"pos": Vector3(11.0, 0.0, -6.4), "size": Vector3(2.2, 5.4, 2.2)},
+				{"pos": Vector3(-11.0, 0.0, 6.4), "size": Vector3(2.2, 5.4, 2.2)},
+				{"pos": Vector3(11.0, 0.0, 6.4), "size": Vector3(2.2, 5.4, 2.2)},
+			],
+			"phase2_pillars": [
+				{"pos": Vector3(-6.5, 0.0, -4.6), "size": Vector3(2.1, 5.6, 2.1)},
+				{"pos": Vector3(6.5, 0.0, -4.6), "size": Vector3(2.1, 5.6, 2.1)},
+				{"pos": Vector3(-6.5, 0.0, 5.2), "size": Vector3(2.1, 5.6, 2.1)},
+				{"pos": Vector3(6.5, 0.0, 5.2), "size": Vector3(2.1, 5.6, 2.1)},
+			],
+			"hazards": [],
+			"enemies": [
+				{"type": "boss_skeleton", "pos": Vector3(0.0, 0.2, -7.8)},
+			],
+		},
+		# --- ACT IV: INNER CITADEL ---
+		{
 			"name": "Inner Citadel: Obsidian Antechamber",
 			"theme": "citadel",
 			"base_size": Vector2(40.0, 39.0),
@@ -272,6 +387,8 @@ func _build_zone_definitions() -> void:
 		{
 			"name": "Inner Citadel: The Warden's Keep",
 			"theme": "citadel",
+			"boss_theme": "warden",
+			"boss_name": "The Pillar Warden",
 			"base_size": Vector2(40.0, 38.0),
 			"wall_height": 8.4,
 			"floor_color": Color(0.16, 0.13, 0.17, 1.0),
@@ -281,8 +398,9 @@ func _build_zone_definitions() -> void:
 			"fog_color": Color(0.15, 0.07, 0.08, 1.0),
 			"pillar_color": Color(0.18, 0.15, 0.22, 1.0),
 			"pillar_glow": Color(1.0, 0.38, 0.16, 1.0),
+			"phase2_torch": Color(1.0, 0.18, 0.10, 1.0),
+			"phase2_glow": Color(1.0, 0.25, 0.08, 1.0),
 			"is_boss": true,
-			# Phase 1 boss arena: wide outer ring of 6 tall obsidian pillars
 			"pillars": [
 				{"pos": Vector3(-11.4, 0.0, -6.4), "size": Vector3(2.2, 5.4, 2.2)},
 				{"pos": Vector3(11.4, 0.0, -6.4), "size": Vector3(2.2, 5.4, 2.2)},
@@ -291,7 +409,6 @@ func _build_zone_definitions() -> void:
 				{"pos": Vector3(-5.6, 0.0, -12.0), "size": Vector3(2.2, 5.8, 2.2)},
 				{"pos": Vector3(5.6, 0.0, -12.0), "size": Vector3(2.2, 5.8, 2.2)},
 			],
-			# Phase 2 mid-fight terrain shift: inner cross of molten obelisks for nova cover
 			"phase2_pillars": [
 				{"pos": Vector3(-6.4, 0.0, -4.6), "size": Vector3(2.1, 5.6, 2.1)},
 				{"pos": Vector3(6.4, 0.0, -4.6), "size": Vector3(2.1, 5.6, 2.1)},
@@ -302,6 +419,66 @@ func _build_zone_definitions() -> void:
 			"hazards": [],
 			"enemies": [
 				{"type": "boss_warden", "pos": Vector3(0.0, 0.2, -7.8)},
+			],
+		},
+		# --- ACT V: THE CULTIST SANCTUM (FINALE) ---
+		{
+			"name": "Cultist Sanctum: Hall of Whispers",
+			"theme": "citadel",
+			"base_size": Vector2(40.0, 40.0),
+			"wall_height": 8.0,
+			"floor_color": Color(0.16, 0.11, 0.22, 1.0),
+			"wall_color": Color(0.22, 0.14, 0.30, 1.0),
+			"torch_color": Color(0.88, 0.36, 1.0, 1.0),
+			"torch_energy": 3.5,
+			"fog_color": Color(0.11, 0.06, 0.16, 1.0),
+			"pillar_color": Color(0.20, 0.13, 0.28, 1.0),
+			"pillar_glow": Color(0.86, 0.34, 1.0, 1.0),
+			"is_boss": false,
+			"pillars": [],
+			"hazards": [],
+			"enemies": [
+				{"type": "cultist_spawner", "pos": Vector3(-8.5, 0.0, -8.5)},
+				{"type": "cultist_spawner", "pos": Vector3(8.5, 0.0, -8.5)},
+				{"type": "cultist", "variant": "storm", "pos": Vector3(-4.2, 0.2, -4.5)},
+				{"type": "cultist", "variant": "plague", "pos": Vector3(4.2, 0.2, -4.5)},
+				{"type": "brute", "variant": "stormforged", "pos": Vector3(0.0, 0.2, -3.0)},
+				{"type": "rusher", "variant": "ashen", "pos": Vector3(-7.0, 0.2, -1.5)},
+				{"type": "rusher", "variant": "frostbone", "pos": Vector3(7.0, 0.2, -1.5)},
+			],
+		},
+		{
+			"name": "The Void Altar: Throne of Azaroth",
+			"theme": "citadel",
+			"boss_theme": "cultist_god",
+			"boss_name": "Azaroth, the Cultist God",
+			"base_size": Vector2(42.0, 40.0),
+			"wall_height": 8.8,
+			"floor_color": Color(0.13, 0.08, 0.18, 1.0),
+			"wall_color": Color(0.19, 0.11, 0.25, 1.0),
+			"torch_color": Color(0.86, 0.28, 1.0, 1.0),
+			"torch_energy": 3.8,
+			"fog_color": Color(0.10, 0.04, 0.14, 1.0),
+			"pillar_color": Color(0.16, 0.10, 0.23, 1.0),
+			"pillar_glow": Color(0.88, 0.30, 1.0, 1.0),
+			"phase2_torch": Color(1.0, 0.20, 0.62, 1.0),
+			"phase2_glow": Color(1.0, 0.22, 0.72, 1.0),
+			"is_boss": true,
+			"pillars": [
+				{"pos": Vector3(-12.5, 0.0, -8.2), "size": Vector3(2.2, 5.8, 2.2)},
+				{"pos": Vector3(12.5, 0.0, -8.2), "size": Vector3(2.2, 5.8, 2.2)},
+				{"pos": Vector3(-12.5, 0.0, 8.2), "size": Vector3(2.2, 5.8, 2.2)},
+				{"pos": Vector3(12.5, 0.0, 8.2), "size": Vector3(2.2, 5.8, 2.2)},
+			],
+			"phase2_pillars": [
+				{"pos": Vector3(-6.8, 0.0, -5.2), "size": Vector3(2.0, 6.0, 2.0)},
+				{"pos": Vector3(6.8, 0.0, -5.2), "size": Vector3(2.0, 6.0, 2.0)},
+				{"pos": Vector3(-6.8, 0.0, 5.2), "size": Vector3(2.0, 6.0, 2.0)},
+				{"pos": Vector3(6.8, 0.0, 5.2), "size": Vector3(2.0, 6.0, 2.0)},
+			],
+			"hazards": [],
+			"enemies": [
+				{"type": "boss_cultist_god", "pos": Vector3(0.0, 0.2, -8.5)},
 			],
 		},
 	]
@@ -397,16 +574,18 @@ func _activate_current_chunk(instant_spawn: bool) -> void:
 
 	var layout_tag: String = str(layout.get("layout_name", ""))
 	var door_tip: String = " Open side doors (E) to clear sealed rooms!" if not _sealed_rooms.is_empty() else " Explore branches and defeat all enemies!"
+	var total_rooms: int = _zones.size()
 	if instant_spawn:
 		_spawn_zone_encounters(zone)
-		GameState.log_event("Entered Room 1/8 [%s]: %s — %s.%s" % [str(diff_info["name"]), zone_label, layout_tag, door_tip])
+		GameState.log_event("Entered Room 1/%d [%s]: %s — %s.%s" % [total_rooms, str(diff_info["name"]), zone_label, layout_tag, door_tip])
 	else:
 		_pending_zone_data = zone
 		_pending_spawn_timer = 0.35
 		if bool(zone["is_boss"]):
-			GameState.log_event("FINAL ROOM (8/8): %s — The stone portcullis seals behind you!" % zone_label)
+			var boss_tag: String = "FINAL BOSS ROOM" if _current_zone_index >= total_rooms - 1 else "BOSS ROOM"
+			GameState.log_event("%s (%d/%d): %s — The stone portcullis seals behind you!" % [boss_tag, _current_zone_index + 1, total_rooms, zone_label])
 		else:
-			GameState.log_event("Entered Room %d/8: %s — %s.%s" % [_current_zone_index + 1, zone_label, layout_tag, door_tip])
+			GameState.log_event("Entered Room %d/%d: %s — %s.%s" % [_current_zone_index + 1, total_rooms, zone_label, layout_tag, door_tip])
 
 
 func _on_player_entered_preloaded_chunk(chunk: DungeonRoomChunk) -> void:
@@ -518,16 +697,44 @@ func _spawn_enemy_specs(specs: Array) -> void:
 			enemy.global_position.y = 0.0
 			if not is_equal_approx(hp_mult, 1.0) or not is_equal_approx(dmg_mult, 1.0) or not is_equal_approx(spd_mult, 1.0):
 				enemy.apply_difficulty_scale(hp_mult, dmg_mult, spd_mult)
-			enemy.spider_spawned.connect(_on_nest_spider_spawned)
-			enemy.nest_destroyed.connect(_on_nest_destroyed)
-			_active_nests.append(enemy)
+			_register_spawner_node(enemy)
+		elif enemy is CultistSpawner:
+			enemy.global_position.y = 0.0
+			if not is_equal_approx(hp_mult, 1.0) or not is_equal_approx(dmg_mult, 1.0) or not is_equal_approx(spd_mult, 1.0):
+				enemy.apply_difficulty_scale(hp_mult, dmg_mult, spd_mult)
+			_register_spawner_node(enemy)
 		elif enemy is EnemyBase:
 			if not is_equal_approx(hp_mult, 1.0) or not is_equal_approx(dmg_mult, 1.0) or not is_equal_approx(spd_mult, 1.0):
 				enemy.apply_difficulty_scale(hp_mult, dmg_mult, spd_mult)
 			enemy.enemy_died.connect(_on_enemy_died)
 			_active_enemies.append(enemy)
-		if enemy is BossWarden:
+		if enemy.has_signal("phase_changed"):
 			enemy.phase_changed.connect(_on_boss_phase_changed)
+		if enemy.has_signal("minion_spawned"):
+			enemy.minion_spawned.connect(_on_summoned_minion_spawned)
+		if enemy.has_signal("spawner_spawned"):
+			enemy.spawner_spawned.connect(_on_boss_spawner_spawned)
+
+
+func _register_spawner_node(spawner: Node) -> void:
+	if spawner == null or not is_instance_valid(spawner):
+		return
+	if spawner is SpiderNest:
+		var nest: SpiderNest = spawner as SpiderNest
+		if not nest.spider_spawned.is_connected(_on_nest_spider_spawned):
+			nest.spider_spawned.connect(_on_nest_spider_spawned)
+		if not nest.nest_destroyed.is_connected(_on_nest_destroyed):
+			nest.nest_destroyed.connect(_on_nest_destroyed)
+		if not _active_nests.has(nest):
+			_active_nests.append(nest)
+	elif spawner is CultistSpawner:
+		var obelisk: CultistSpawner = spawner as CultistSpawner
+		if not obelisk.minion_spawned.is_connected(_on_summoned_minion_spawned):
+			obelisk.minion_spawned.connect(_on_summoned_minion_spawned)
+		if not obelisk.spawner_destroyed.is_connected(_on_cultist_spawner_destroyed):
+			obelisk.spawner_destroyed.connect(_on_cultist_spawner_destroyed)
+		if not _active_nests.has(obelisk):
+			_active_nests.append(obelisk)
 
 
 func _on_chamber_door_opened(room_id: String, _door: ChamberDoor) -> void:
@@ -560,8 +767,18 @@ func _scene_for_enemy_type(enemy_type: String) -> PackedScene:
 			return SPIDER_SCENE
 		"spider_nest":
 			return SPIDER_NEST_SCENE
+		"cultist_spawner":
+			return CULTIST_SPAWNER_SCENE
+		"boss_spider":
+			return BOSS_SPIDER_SCENE
+		"boss_serpent":
+			return BOSS_SERPENT_SCENE
+		"boss_skeleton":
+			return BOSS_SKELETON_SCENE
 		"boss_warden":
 			return BOSS_SCENE
+		"boss_cultist_god":
+			return BOSS_CULTIST_GOD_SCENE
 		_:
 			return RUSHER_SCENE
 
@@ -579,10 +796,24 @@ func _report_remaining_threats() -> void:
 
 
 func _on_nest_spider_spawned(spider: SpiderEnemy) -> void:
-	if spider == null or not is_instance_valid(spider):
+	_on_summoned_minion_spawned(spider)
+
+
+func _on_summoned_minion_spawned(minion: EnemyBase) -> void:
+	if minion == null or not is_instance_valid(minion):
 		return
-	spider.enemy_died.connect(_on_enemy_died)
-	_active_enemies.append(spider)
+	if not minion.enemy_died.is_connected(_on_enemy_died):
+		minion.enemy_died.connect(_on_enemy_died)
+	if not _active_enemies.has(minion):
+		_active_enemies.append(minion)
+		_total_zone_enemies += 1
+	_report_remaining_threats()
+
+
+func _on_boss_spawner_spawned(spawner: Node) -> void:
+	if spawner == null or not is_instance_valid(spawner):
+		return
+	_register_spawner_node(spawner)
 	_total_zone_enemies += 1
 	_report_remaining_threats()
 
@@ -590,6 +821,12 @@ func _on_nest_spider_spawned(spider: SpiderEnemy) -> void:
 func _on_nest_destroyed(nest: SpiderNest) -> void:
 	_spawn_nest_loot(nest)
 	_active_nests.erase(nest)
+	_check_post_defeat()
+
+
+func _on_cultist_spawner_destroyed(spawner: CultistSpawner) -> void:
+	_spawn_spawner_loot(spawner)
+	_active_nests.erase(spawner)
 	_check_post_defeat()
 
 
@@ -618,7 +855,7 @@ func _get_room_loot_parent() -> Node:
 
 
 func _spawn_enemy_loot(enemy: EnemyBase) -> void:
-	if enemy == null or enemy is BossWarden or not enemy.drops_loot:
+	if enemy == null or enemy.is_boss or not enemy.drops_loot:
 		return
 	var parent_node: Node = _get_room_loot_parent()
 	if parent_node == null:
@@ -751,6 +988,30 @@ func _spawn_nest_loot(nest: SpiderNest) -> void:
 		gear_drop.configure_item(item_id, 1)
 
 
+func _spawn_spawner_loot(spawner: CultistSpawner) -> void:
+	if spawner == null:
+		return
+	var parent_node: Node = _get_room_loot_parent()
+	if parent_node == null:
+		return
+	var diff: Dictionary = GameState.get_difficulty_info()
+	var reward_mult: float = float(diff["reward_mult"])
+	var pos: Vector3 = spawner.global_position + Vector3(0.0, 0.75, 0.0)
+
+	var gold_amt: int = maxi(1, int(round(randi_range(14, 24) * reward_mult * _floor_loop)))
+	var gold_drop: LootDrop = LootDrop.new()
+	parent_node.add_child(gold_drop)
+	gold_drop.global_position = pos
+	gold_drop.configure_gold(gold_amt)
+
+	# Shield obelisks always drop a health potion to help sustain during Azaroth's fight!
+	if spawner.is_boss_shield_pylon or randf() <= 0.65:
+		var pot_drop: LootDrop = LootDrop.new()
+		parent_node.add_child(pot_drop)
+		pot_drop.global_position = pos
+		pot_drop.configure_item("health_potion", 1)
+
+
 func _spawn_boss_reward_chest() -> void:
 	if _current_chunk == null:
 		return
@@ -798,14 +1059,17 @@ func _on_boss_phase_changed(new_phase: int) -> void:
 	var zone: Dictionary = _zones[_current_zone_index]
 	if not zone.has("phase2_pillars"):
 		return
+	var p2_torch: Color = zone.get("phase2_torch", Color(1.0, 0.18, 0.1, 1.0))
+	var p2_glow: Color = zone.get("phase2_glow", Color(1.0, 0.25, 0.08, 1.0))
+	var p2_stone: Color = (zone.get("pillar_color", Color(0.24, 0.12, 0.14, 1.0)) as Color).lerp(p2_glow.darkened(0.65), 0.35)
 	_current_chunk.shift_pillars(
 		_current_chunk.clamp_pillar_specs(zone["phase2_pillars"]),
-		Color(0.24, 0.12, 0.14, 1.0),
-		Color(1.0, 0.25, 0.08, 1.0),
+		p2_stone,
+		p2_glow,
 		false,
 		0.65
 	)
-	_current_chunk.apply_theme_shift(Color(1.0, 0.18, 0.1, 1.0), 4.2, Color(1.0, 0.25, 0.08, 1.0))
+	_current_chunk.apply_theme_shift(p2_torch, 4.2, p2_glow)
 
 
 func _on_room_cleared() -> void:
@@ -816,6 +1080,8 @@ func _on_room_cleared() -> void:
 
 	var current_zone: Dictionary = _zones[_current_zone_index]
 	var is_last_zone: bool = _current_zone_index >= _zones.size() - 1
+	var was_boss_room: bool = bool(current_zone.get("is_boss", false))
+	var total_rooms: int = _zones.size()
 
 	if is_last_zone:
 		_last_newly_unlocked_tier = GameState.record_run_completed()
@@ -840,11 +1106,20 @@ func _on_room_cleared() -> void:
 		var next_zone: Dictionary = _zones[_current_zone_index + 1]
 		var next_name: String = str(next_zone["name"])
 		var is_boss_next: bool = bool(next_zone["is_boss"])
+		if was_boss_room:
+			_current_chunk.shift_pillars([], Color.WHITE, Color.GOLD, false)
+			_current_chunk.apply_theme_shift(Color(1.0, 0.86, 0.42, 1.0), 3.4, Color(1.0, 0.86, 0.35, 1.0))
+			_spawn_boss_reward_chest()
+			GameState.heal_all_players(45)
 		_spawn_wandering_merchant()
 		if _current_chunk.zone_door:
 			_current_chunk.zone_door.unlock_door(next_name, is_boss_next, false)
 		GameState.report_room_cleared(_current_zone_index + 1, str(current_zone["name"]), next_name)
-		GameState.log_event("Room %d/8 Cleared! The North Gate slides open — walk right through into %s!" % [_current_zone_index + 1, next_name])
+		if was_boss_room:
+			var b_name: String = str(current_zone.get("boss_name", "Boss"))
+			GameState.log_event("%s DEFEATED! Open the Boss Reward Chest, then enter %s!" % [b_name, next_name])
+		else:
+			GameState.log_event("Room %d/%d Cleared! The North Gate slides open — walk right through into %s!" % [_current_zone_index + 1, total_rooms, next_name])
 
 
 func _on_north_door_triggered(chunk: DungeonRoomChunk) -> void:
@@ -854,7 +1129,7 @@ func _on_north_door_triggered(chunk: DungeonRoomChunk) -> void:
 	if next_idx < _zones.size():
 		return
 
-	# Completed all 8 rooms — open the post-run overlay so the player can either:
+	# Completed all 13 rooms — open the post-run overlay so the player can either:
 	# (1) Keep Going into an escalated harder consecutive run, OR
 	# (2) Claim Victory & Return to Main Menu (plays the 3D Cave & Fire Pit Victory Scene)!
 	GameState.request_difficulty_select(_last_newly_unlocked_tier, true)
