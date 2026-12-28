@@ -57,6 +57,7 @@ extends CharacterBody3D
 
 var _facing_dir: Vector3 = Vector3.FORWARD
 var _walk_phase: float = 0.0
+var _idle_phase: float = 0.0
 var _dash_timer: float = 0.0
 var _dash_cooldown_timer: float = 0.0
 var _dash_dir: Vector3 = Vector3.FORWARD
@@ -75,6 +76,13 @@ var _melee_hitbox_start: float = 0.06
 var _melee_hitbox_end: float = 0.24
 var _melee_hitbox_active: bool = false
 var _melee_cooldown_timer: float = 0.0
+var _wind_trail_tint: Color = Color(0.90, 0.96, 1.0, 1.0)
+
+# Articulated arm pivots & sword-tip wind trail
+var _right_arm_rig: Node3D = null
+var _right_elbow_pivot: Node3D = null
+var _left_elbow_pivot: Node3D = null
+var _sword_wind_trail: SwordWindTrail = null
 
 # Casting arm & sword glow state
 var _ranged_cooldown_timer: float = 0.0
@@ -117,9 +125,20 @@ func _ready() -> void:
 	melee_hitbox.owner_id = peer_id
 	melee_hitbox.team = "player"
 	slash_arc.visible = false
-	_cast_arm_rest_pos = cast_arm_pivot.position
 
 	var style_info: Dictionary = LowPolyStylizer.upgrade_player(self)
+	_cast_arm_rest_pos = cast_arm_pivot.position
+	_right_arm_rig = style_info.get("right_arm_rig", null) as Node3D
+	_right_elbow_pivot = style_info.get("right_elbow_pivot", null) as Node3D
+	_left_elbow_pivot = style_info.get("left_elbow_pivot", null) as Node3D
+
+	var tip_m: Node3D = style_info.get("sword_tip_marker", null) as Node3D
+	var inner_m: Node3D = style_info.get("sword_inner_marker", null) as Node3D
+	if tip_m and inner_m:
+		_sword_wind_trail = SwordWindTrail.new()
+		_sword_wind_trail.name = "SwordWindTrail"
+		add_child(_sword_wind_trail)
+		_sword_wind_trail.bind_markers(tip_m, inner_m)
 
 	_base_body_material = _duplicate_mesh_material(body_mesh)
 	_sword_material = _duplicate_mesh_material(sword_mesh)
@@ -626,6 +645,8 @@ func _tick_timers(delta: float) -> void:
 	if status_expired:
 		_sync_status_vfx()
 
+	_idle_phase += delta * 2.3
+
 	if _melee_timer > 0.0:
 		_update_melee_animation(delta)
 	elif _combo_window_timer > 0.0:
@@ -640,7 +661,6 @@ func _tick_timers(delta: float) -> void:
 		_update_cast_arm_animation(delta)
 	else:
 		cast_arm_pivot.position = cast_arm_pivot.position.lerp(_cast_arm_rest_pos, 10.0 * delta)
-		cast_arm_pivot.rotation = cast_arm_pivot.rotation.lerp(Vector3.ZERO, 10.0 * delta)
 		cast_orb_mesh.scale = cast_orb_mesh.scale.lerp(Vector3.ONE, 10.0 * delta)
 	if cast_orb_mesh:
 		cast_orb_mesh.rotation.y += delta * (5.2 if _cast_anim_timer > 0.0 else 1.8)
@@ -723,44 +743,43 @@ func _perform_melee() -> void:
 	var base_dmg: int = get_effective_melee_damage()
 	var step_damage: int = base_dmg
 	var step_knockback: float = 5.5
-	var slash_color: Color = Color(1.0, 0.9, 0.45, 0.55)
-	var slash_scale: Vector3 = Vector3(1.0, 1.0, 1.0)
+	var wind_color: Color = Color(0.88, 0.96, 1.0, 1.0)
 
 	if _combo_step == 1:
 		_melee_duration = 0.28
-		_melee_hitbox_start = 0.06
+		_melee_hitbox_start = 0.05
 		_melee_hitbox_end = 0.23
 		_melee_cooldown_timer = 0.40
 		step_damage = base_dmg
 		step_knockback = 5.5
-		slash_color = Color(1.0, 0.92, 0.5, 0.55)
+		wind_color = Color(0.88, 0.96, 1.0, 1.0)
 	elif _combo_step == 2:
 		_melee_duration = 0.30
-		_melee_hitbox_start = 0.06
+		_melee_hitbox_start = 0.05
 		_melee_hitbox_end = 0.25
 		_melee_cooldown_timer = 0.42
 		step_damage = int(round(base_dmg * 1.2))
 		step_knockback = 6.5
-		slash_color = Color(1.0, 0.72, 0.32, 0.62)
-		slash_scale = Vector3(1.12, 1.0, 1.1)
+		wind_color = Color(0.92, 0.97, 1.0, 1.0)
 	else:
 		# Heavy 3rd-hit finisher with deliberate wind-up
 		_melee_duration = 0.44
-		_melee_hitbox_start = 0.14
+		_melee_hitbox_start = 0.13
 		_melee_hitbox_end = 0.38
 		_melee_cooldown_timer = 0.62
 		step_damage = int(round(base_dmg * 1.75))
 		step_knockback = 9.5
-		slash_color = Color(1.0, 0.48, 0.2, 0.72)
-		slash_scale = Vector3(1.45, 1.3, 1.3)
+		wind_color = Color(1.0, 0.88, 0.56, 1.0)
 
+	if _sword_glow_timer > 0.0 and progression:
+		var sp_col: Color = progression.get_active_spell_info()["color"]
+		wind_color = wind_color.lerp(sp_col, 0.45)
+
+	_wind_trail_tint = wind_color
 	_melee_timer = _melee_duration
 	melee_hitbox.damage = step_damage
 	melee_hitbox.knockback_force = step_knockback
-	slash_arc.scale = slash_scale
-	if _slash_material:
-		_slash_material.albedo_color = slash_color
-		_slash_material.emission = Color(slash_color.r, slash_color.g, slash_color.b, 1.0)
+	slash_arc.visible = false
 
 	# Small forward step into the swing
 	_knockback_velocity += _facing_dir * (3.2 if _combo_step == 3 else 1.6)
@@ -772,18 +791,30 @@ func _update_melee_animation(delta: float) -> void:
 	var t: float = clampf(elapsed / maxf(0.001, _melee_duration), 0.0, 1.0)
 	var smooth_t: float = t * t * (3.0 - 2.0 * t)
 
+	# Fluidly raise shoulder & extend bent elbow into the strike arc
+	if _right_arm_rig:
+		var target_sh: Vector3 = Vector3(0.32, 0.0, -0.18)
+		if _combo_step == 3 and t < 0.32:
+			target_sh = Vector3(0.55, -0.15, -0.28)
+		_right_arm_rig.rotation = _right_arm_rig.rotation.lerp(target_sh, 18.0 * delta)
+	if _right_elbow_pivot:
+		var target_el: Vector3 = Vector3(0.20, 0.0, 0.0)
+		if _combo_step == 3 and t < 0.32:
+			target_el = Vector3(0.45, 0.18, 0.0)
+		_right_elbow_pivot.rotation = _right_elbow_pivot.rotation.lerp(target_el, 18.0 * delta)
+
 	if _combo_step == 1:
 		# Deliberate right-to-left horizontal slash
 		weapon_pivot.rotation = Vector3(
 			0.0,
-			lerpf(-1.35, 1.25, smooth_t),
+			lerpf(-1.32, 1.24, smooth_t),
 			0.18
 		)
 	elif _combo_step == 2:
 		# Left-to-right rising backhand slash
 		weapon_pivot.rotation = Vector3(
-			lerpf(-0.15, 0.2, smooth_t),
-			lerpf(1.35, -1.25, smooth_t),
+			lerpf(-0.15, 0.22, smooth_t),
+			lerpf(1.32, -1.24, smooth_t),
 			-0.28
 		)
 	else:
@@ -807,17 +838,21 @@ func _update_melee_animation(delta: float) -> void:
 	var should_hit: bool = elapsed >= _melee_hitbox_start and elapsed <= _melee_hitbox_end
 	if should_hit and not _melee_hitbox_active:
 		_melee_hitbox_active = true
-		slash_arc.visible = true
 		melee_hitbox.activate()
+		if _sword_wind_trail:
+			_sword_wind_trail.start_swing(_wind_trail_tint, _combo_step == 3)
 	elif not should_hit and _melee_hitbox_active:
 		_melee_hitbox_active = false
-		slash_arc.visible = false
 		melee_hitbox.deactivate()
+		if _sword_wind_trail:
+			_sword_wind_trail.stop_swing()
 
 	if _melee_timer <= 0.0:
 		if _melee_hitbox_active:
 			_melee_hitbox_active = false
 			melee_hitbox.deactivate()
+		if _sword_wind_trail:
+			_sword_wind_trail.stop_swing()
 		slash_arc.visible = false
 
 
@@ -849,11 +884,13 @@ func _perform_ranged() -> void:
 func _update_cast_arm_animation(delta: float) -> void:
 	_cast_anim_timer = maxf(0.0, _cast_anim_timer - delta)
 	var t: float = 1.0 - (_cast_anim_timer / maxf(0.001, cast_anim_duration))
-	# Smooth thrust forward during first 35%, deliberate settle back during rest
+	# Smooth fluid raise & forward spell push from the bent side guard
 	var thrust: float = sin(minf(t * 1.4, 1.0) * PI)
-	cast_arm_pivot.position = _cast_arm_rest_pos + Vector3(0.0, thrust * 0.08, -thrust * 0.32)
-	cast_arm_pivot.rotation = Vector3(thrust * 0.35, 0.0, -thrust * 0.12)
-	cast_orb_mesh.scale = Vector3.ONE * (1.0 + thrust * 0.75)
+	cast_arm_pivot.position = _cast_arm_rest_pos + Vector3(0.0, thrust * 0.05, -thrust * 0.14)
+	cast_arm_pivot.rotation = cast_arm_pivot.rotation.lerp(Vector3(0.10 + thrust * 0.72, 0.0, -0.06 + thrust * 0.12), 16.0 * delta)
+	if _left_elbow_pivot:
+		_left_elbow_pivot.rotation = _left_elbow_pivot.rotation.lerp(Vector3(lerpf(-0.34, 0.14, thrust), lerpf(-0.14, 0.0, thrust), 0.0), 16.0 * delta)
+	cast_orb_mesh.scale = Vector3.ONE * (1.0 + thrust * 0.72)
 
 
 func _sync_active_spell_visuals() -> void:
@@ -912,6 +949,7 @@ func _sync_camera_visibility(is_first_person: bool) -> void:
 
 
 func _update_walk_motion(delta: float) -> void:
+	var breath: float = sin(_idle_phase)
 	if not is_on_floor():
 		visual.position.y = lerpf(visual.position.y, 0.04, 12.0 * delta)
 		var tuck: float = 0.42 if velocity.y > 0.0 else -0.22
@@ -921,6 +959,17 @@ func _update_walk_motion(delta: float) -> void:
 		if cape_pivot:
 			var air_cape: float = -deg_to_rad(42.0) if velocity.y > 0.0 else -deg_to_rad(58.0)
 			cape_pivot.rotation.x = lerpf(cape_pivot.rotation.x, air_cape, 10.0 * delta)
+		if _melee_timer <= 0.0:
+			if _right_arm_rig:
+				var r_air: Vector3 = Vector3(0.18 if velocity.y > 0.0 else 0.34, 0.0, 0.22)
+				_right_arm_rig.rotation = _right_arm_rig.rotation.lerp(r_air, 10.0 * delta)
+			if _right_elbow_pivot:
+				_right_elbow_pivot.rotation = _right_elbow_pivot.rotation.lerp(Vector3(-0.42, 0.14, -0.10), 10.0 * delta)
+		if _cast_anim_timer <= 0.0:
+			var l_air: Vector3 = Vector3(0.22 if velocity.y > 0.0 else 0.38, 0.0, -0.24)
+			cast_arm_pivot.rotation = cast_arm_pivot.rotation.lerp(l_air, 10.0 * delta)
+			if _left_elbow_pivot:
+				_left_elbow_pivot.rotation = _left_elbow_pivot.rotation.lerp(Vector3(-0.44, -0.16, 0.08), 10.0 * delta)
 		return
 
 	var horiz_speed: float = Vector2(velocity.x, velocity.z).length()
@@ -928,14 +977,30 @@ func _update_walk_motion(delta: float) -> void:
 		_walk_phase += delta * clampf(horiz_speed * 1.9, 6.0, 15.0)
 		var bob: float = absf(sin(_walk_phase)) * 0.055
 		var swing: float = sin(_walk_phase) * 0.52
+		var stride_wave: float = sin(_walk_phase)
+		var elbow_wave: float = cos(_walk_phase)
 		visual.position.y = lerpf(visual.position.y, bob, 14.0 * delta)
 		if leg_pivot_l and leg_pivot_r:
 			leg_pivot_l.rotation.x = swing
 			leg_pivot_r.rotation.x = -swing
 		if cape_pivot:
 			# Negative X rotation trails the cape downward & backward (+Z) from the shoulders
-			var target_cape: float = -deg_to_rad(18.0) - clampf(horiz_speed * 0.03, 0.0, 0.3) - absf(sin(_walk_phase)) * 0.14
+			var target_cape: float = -deg_to_rad(18.0) - clampf(horiz_speed * 0.03, 0.0, 0.3) - absf(stride_wave) * 0.14
 			cape_pivot.rotation.x = lerpf(cape_pivot.rotation.x, target_cape, 10.0 * delta)
+		# Fluid opposite-phase arm swing with relaxed elbow bend
+		if _melee_timer <= 0.0:
+			if _right_arm_rig:
+				var r_sh: Vector3 = Vector3(-0.14 + stride_wave * 0.34, 0.0, 0.09 + absf(stride_wave) * 0.05)
+				_right_arm_rig.rotation = _right_arm_rig.rotation.lerp(r_sh, 14.0 * delta)
+			if _right_elbow_pivot:
+				var r_el: Vector3 = Vector3(-0.34 + elbow_wave * 0.12, 0.14, -0.10)
+				_right_elbow_pivot.rotation = _right_elbow_pivot.rotation.lerp(r_el, 14.0 * delta)
+		if _cast_anim_timer <= 0.0:
+			var l_sh: Vector3 = Vector3(-0.12 - stride_wave * 0.42, 0.0, -0.09 - absf(stride_wave) * 0.05)
+			cast_arm_pivot.rotation = cast_arm_pivot.rotation.lerp(l_sh, 14.0 * delta)
+			if _left_elbow_pivot:
+				var l_el: Vector3 = Vector3(-0.40 - elbow_wave * 0.14, -0.16, 0.08)
+				_left_elbow_pivot.rotation = _left_elbow_pivot.rotation.lerp(l_el, 14.0 * delta)
 	else:
 		visual.position.y = lerpf(visual.position.y, 0.0, 12.0 * delta)
 		if leg_pivot_l and leg_pivot_r:
@@ -943,6 +1008,20 @@ func _update_walk_motion(delta: float) -> void:
 			leg_pivot_r.rotation.x = lerpf(leg_pivot_r.rotation.x, 0.0, 12.0 * delta)
 		if cape_pivot:
 			cape_pivot.rotation.x = lerpf(cape_pivot.rotation.x, -deg_to_rad(12.0), 8.0 * delta)
+		# Natural relaxed bent guard with subtle idle breathing sway
+		if _melee_timer <= 0.0:
+			if _right_arm_rig:
+				var r_idle: Vector3 = Vector3(-0.18 + breath * 0.04, 0.0, 0.08 + breath * 0.02)
+				_right_arm_rig.rotation = _right_arm_rig.rotation.lerp(r_idle, 10.0 * delta)
+			if _right_elbow_pivot:
+				var re_idle: Vector3 = Vector3(-0.38 + breath * 0.05, 0.16, -0.10)
+				_right_elbow_pivot.rotation = _right_elbow_pivot.rotation.lerp(re_idle, 10.0 * delta)
+		if _cast_anim_timer <= 0.0:
+			var l_idle: Vector3 = Vector3(-0.15 - breath * 0.04, 0.0, -0.08 - breath * 0.02)
+			cast_arm_pivot.rotation = cast_arm_pivot.rotation.lerp(l_idle, 10.0 * delta)
+			if _left_elbow_pivot:
+				var le_idle: Vector3 = Vector3(-0.44 + breath * 0.05, -0.18, 0.08)
+				_left_elbow_pivot.rotation = _left_elbow_pivot.rotation.lerp(le_idle, 10.0 * delta)
 
 
 func _apply_gravity(delta: float) -> void:
@@ -989,6 +1068,8 @@ func _on_died(_source_id: int) -> void:
 		_status_vfx_node = null
 	_status_vfx_elem = ""
 	melee_hitbox.deactivate()
+	if _sword_wind_trail:
+		_sword_wind_trail.clear_trail()
 	slash_arc.visible = false
 	visual.rotation.x = deg_to_rad(85.0)
 	GameState.report_player_died(peer_id)

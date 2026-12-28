@@ -23,9 +23,13 @@ func _ready() -> void:
 	var cleared_name: String = str(summary.get("cleared_tier_name", GameState.get_difficulty_info()["name"]))
 	var newly_unlocked: int = int(summary.get("newly_unlocked_tier", 0))
 	var zones_cleared: int = int(summary.get("zones_cleared", 8))
+	var runs_streak: int = maxi(1, int(summary.get("runs_in_streak", 1)))
 
 	title_label.text = "VICTORY — DUNGEON CONQUERED!"
-	subtitle_label.text = "You hauled the Warden's hoard out of the %s depths (%d rooms cleared)!" % [cleared_name, zones_cleared]
+	if runs_streak > 1:
+		subtitle_label.text = "You conquered %d consecutive %s runs (%d rooms cleared) and hauled out the hoard!" % [runs_streak, cleared_name, zones_cleared]
+	else:
+		subtitle_label.text = "You hauled the Warden's hoard out of the %s depths (%d rooms cleared)!" % [cleared_name, zones_cleared]
 	stats_label.text = "Treasury Gold: %dg   |   Total Runs Won: %d   |   Unlocked Tiers: %d/%d" % [
 		GameState.banked_gold,
 		GameState.runs_completed,
@@ -79,16 +83,20 @@ func _refresh_difficulty_buttons() -> void:
 		diff_buttons_vbox.add_child(btn)
 
 	var sel_name: String = str(GameState.get_difficulty_info(_selected_tier)["name"])
-	next_run_button.text = "ENTER NEXT RUN (%s)" % sel_name
+	next_run_button.text = "START ANOTHER RUN (%s)" % sel_name
 
 
 func _on_next_run_pressed() -> void:
-	GameState.set_difficulty_tier(_selected_tier)
+	GameState.runs_won_this_session = 0
+	GameState.current_run_loop = 1
+	GameState.set_difficulty(_selected_tier)
 	if not keep_gear_check.visible or not keep_gear_check.button_pressed:
 		GameState.carried_run_state = {}
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
 
 
 func _on_main_menu_pressed() -> void:
+	GameState.runs_won_this_session = 0
+	GameState.current_run_loop = 1
 	GameState.carried_run_state = {}
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")

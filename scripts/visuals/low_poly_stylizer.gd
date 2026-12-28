@@ -218,25 +218,74 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 			a_sigil.rotation_degrees = Vector3(0.0, 0.0, 0.0)
 			a_sigil.scale = Vector3(1.0, 1.0, 0.48)
 
-	# 7. Sword arm & sculpted broadsword (diamond-section blade, winged crossguard, jewel pommel)
+	# 7. Articulated Right Sword Arm (shoulder + bent elbow + forearm + sculpted broadsword)
+	var right_arm_rig: Node3D = null
+	var right_elbow_pivot: Node3D = null
+	var sword_tip_marker: Marker3D = null
+	var sword_inner_marker: Marker3D = null
 	var w_pivot: Node3D = visual.get_node_or_null("WeaponPivot") as Node3D
 	if w_pivot:
+		w_pivot.position = Vector3(0.0, 1.08, 0.0)
+		var arm_sleeve_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.22, 0.38, 0.66, 1.0), 0.10, 0.62)
 		var r_arm: MeshInstance3D = w_pivot.get_node_or_null("RightArmMesh") as MeshInstance3D
 		if r_arm:
+			var existing_arm_mat: Material = r_arm.get_surface_override_material(0)
+			if existing_arm_mat == null and r_arm.mesh != null and r_arm.mesh.get_surface_count() > 0:
+				existing_arm_mat = r_arm.mesh.surface_get_material(0)
+			if existing_arm_mat is StandardMaterial3D:
+				arm_sleeve_mat = (existing_arm_mat as StandardMaterial3D).duplicate()
+
+		right_arm_rig = Node3D.new()
+		right_arm_rig.name = "RightArmRig"
+		right_arm_rig.position = Vector3(0.41, 0.08, 0.02)
+		w_pivot.add_child(right_arm_rig)
+
+		# Upper arm hanging naturally down from the shoulder
+		if r_arm:
+			r_arm.reparent(right_arm_rig, false)
 			LowPolyMeshes.swap_mesh(
 				r_arm,
-				LowPolyMeshes.beveled_block("hero_arm_gauntlet", Vector3(0.19, 0.19, 0.48), 0.035, Vector2(1.0, 1.0), Vector2(0.86, 0.96))
+				LowPolyMeshes.lathe("hero_upper_arm", [
+					Vector3(0.082, -0.15, 0.84),
+					Vector3(0.098, 0.0, 0.98),
+					Vector3(0.108, 0.14, 1.04),
+				], 6),
+				arm_sleeve_mat.duplicate()
 			)
-			LowPolyMeshes.add_detail(
-				r_arm, "GauntletCuff",
-				LowPolyMeshes.beveled_block("hero_gauntlet_cuff", Vector3(0.22, 0.22, 0.11), 0.025),
-				steel_mat, Vector3(0.0, 0.0, -0.18)
-			)
+			r_arm.position = Vector3(0.0, -0.14, 0.02)
+			r_arm.rotation_degrees = Vector3(-10.0, 0.0, 10.0)
+
+		# Articulated Elbow Pivot bent naturally forward (never sticking straight out!)
+		right_elbow_pivot = Node3D.new()
+		right_elbow_pivot.name = "RightElbowPivot"
+		right_elbow_pivot.position = Vector3(0.03, -0.27, 0.04)
+		right_arm_rig.add_child(right_elbow_pivot)
+
+		LowPolyMeshes.add_detail(
+			right_elbow_pivot, "ElbowCapR",
+			LowPolyMeshes.beveled_block("hero_elbow_cap", Vector3(0.15, 0.14, 0.14), 0.035),
+			steel_mat, Vector3(0.0, 0.0, 0.02)
+		)
+		LowPolyMeshes.add_detail(
+			right_elbow_pivot, "RightForearm",
+			LowPolyMeshes.beveled_block("hero_forearm_gauntlet", Vector3(0.155, 0.155, 0.30), 0.03, Vector2(0.95, 0.95), Vector2(0.82, 0.92)),
+			arm_sleeve_mat.duplicate(), Vector3(0.0, 0.0, -0.14)
+		)
+		LowPolyMeshes.add_detail(
+			right_elbow_pivot, "GauntletCuffR",
+			LowPolyMeshes.beveled_block("hero_gauntlet_cuff", Vector3(0.185, 0.185, 0.10), 0.025),
+			steel_mat, Vector3(0.0, 0.0, -0.25)
+		)
+
 		var pommel: MeshInstance3D = w_pivot.get_node_or_null("PommelMesh") as MeshInstance3D
 		if pommel:
+			pommel.reparent(right_elbow_pivot, false)
 			LowPolyMeshes.swap_mesh(pommel, LowPolyMeshes.crystal("hero_pommel", 0.085, 0.16, 6))
+			pommel.position = Vector3(0.0, 0.0, -0.23)
+			pommel.rotation_degrees = Vector3.ZERO
 		var grip: MeshInstance3D = w_pivot.get_node_or_null("GripMesh") as MeshInstance3D
 		if grip:
+			grip.reparent(right_elbow_pivot, false)
 			LowPolyMeshes.swap_mesh(
 				grip,
 				LowPolyMeshes.lathe("hero_grip", [
@@ -245,12 +294,17 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 					Vector3(0.052, 0.13, 1.05),
 				], 6)
 			)
+			grip.position = Vector3(0.0, 0.0, -0.35)
+			grip.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 		var guard: MeshInstance3D = w_pivot.get_node_or_null("CrossguardMesh") as MeshInstance3D
 		if guard:
+			guard.reparent(right_elbow_pivot, false)
 			LowPolyMeshes.swap_mesh(
 				guard,
 				LowPolyMeshes.beveled_block("hero_crossguard", Vector3(0.42, 0.10, 0.12), 0.028, Vector2(1.05, 0.9), Vector2(0.88, 1.0))
 			)
+			guard.position = Vector3(0.0, 0.0, -0.49)
+			guard.rotation_degrees = Vector3.ZERO
 			LowPolyMeshes.add_detail(
 				guard, "GuardWingL",
 				LowPolyMeshes.curved_horn("hero_guard_wing", 0.14, 0.045, 0.015, Vector3(0.0, 0.0, -0.05), 2, 4),
@@ -263,45 +317,102 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 			)
 		var sword: MeshInstance3D = w_pivot.get_node_or_null("SwordMesh") as MeshInstance3D
 		if sword:
+			sword.reparent(right_elbow_pivot, false)
 			LowPolyMeshes.swap_mesh(
 				sword,
 				LowPolyMeshes.sword_blade("hero_broadsword", 1.24, 0.16, 0.065, 0.24, 0.0, 1.18)
 			)
+			sword.position = Vector3(0.0, 0.0, -1.10)
+			sword.rotation_degrees = Vector3.ZERO
 
-	# 8. Casting arm & faceted spinning crystal spell focus
+			# Markers right near the sword tip for the sleek ghost wind crescent trail!
+			sword_tip_marker = Marker3D.new()
+			sword_tip_marker.name = "SwordTipMarker"
+			sword_tip_marker.position = Vector3(0.0, 0.0, -0.62)
+			sword.add_child(sword_tip_marker)
+
+			sword_inner_marker = Marker3D.new()
+			sword_inner_marker.name = "SwordInnerMarker"
+			sword_inner_marker.position = Vector3(0.0, 0.0, -0.34)
+			sword.add_child(sword_inner_marker)
+
+	# 8. Articulated Left Casting Arm (shoulder + bent elbow + wrist cuff + spinning crystal)
+	var left_elbow_pivot: Node3D = null
 	var c_pivot: Node3D = visual.get_node_or_null("CastArmPivot") as Node3D
 	if c_pivot:
+		c_pivot.position = Vector3(-0.41, 1.16, 0.02)
+		var l_sleeve_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.22, 0.38, 0.66, 1.0), 0.10, 0.62)
 		var l_arm: MeshInstance3D = c_pivot.get_node_or_null("LeftArmMesh") as MeshInstance3D
 		if l_arm:
+			var existing_l: Material = l_arm.get_surface_override_material(0)
+			if existing_l == null and l_arm.mesh != null and l_arm.mesh.get_surface_count() > 0:
+				existing_l = l_arm.mesh.surface_get_material(0)
+			if existing_l is StandardMaterial3D:
+				l_sleeve_mat = (existing_l as StandardMaterial3D).duplicate()
 			LowPolyMeshes.swap_mesh(
 				l_arm,
-				LowPolyMeshes.beveled_block("hero_arm_gauntlet", Vector3(0.19, 0.19, 0.48), 0.035, Vector2(1.0, 1.0), Vector2(0.86, 0.96))
+				LowPolyMeshes.lathe("hero_upper_arm", [
+					Vector3(0.082, -0.15, 0.84),
+					Vector3(0.098, 0.0, 0.98),
+					Vector3(0.108, 0.14, 1.04),
+				], 6),
+				l_sleeve_mat.duplicate()
 			)
+			l_arm.position = Vector3(0.0, -0.14, 0.02)
+			l_arm.rotation_degrees = Vector3(-10.0, 0.0, -10.0)
+
+		left_elbow_pivot = Node3D.new()
+		left_elbow_pivot.name = "LeftElbowPivot"
+		left_elbow_pivot.position = Vector3(-0.03, -0.27, 0.04)
+		c_pivot.add_child(left_elbow_pivot)
+
+		LowPolyMeshes.add_detail(
+			left_elbow_pivot, "ElbowCapL",
+			LowPolyMeshes.beveled_block("hero_elbow_cap", Vector3(0.15, 0.14, 0.14), 0.035),
+			steel_mat, Vector3(0.0, 0.0, 0.02)
+		)
+		LowPolyMeshes.add_detail(
+			left_elbow_pivot, "LeftForearm",
+			LowPolyMeshes.beveled_block("hero_forearm_gauntlet", Vector3(0.155, 0.155, 0.30), 0.03, Vector2(0.95, 0.95), Vector2(0.82, 0.92)),
+			l_sleeve_mat.duplicate(), Vector3(0.0, 0.0, -0.14)
+		)
+
 		var cuff: MeshInstance3D = c_pivot.get_node_or_null("CastCuffMesh") as MeshInstance3D
 		if cuff:
+			cuff.reparent(left_elbow_pivot, false)
 			LowPolyMeshes.swap_mesh(
 				cuff,
 				LowPolyMeshes.lathe("hero_cast_cuff", [
-					Vector3(0.115, -0.055, 0.88),
-					Vector3(0.135, 0.0, 1.06),
-					Vector3(0.115, 0.055, 0.95),
+					Vector3(0.10, -0.05, 0.88),
+					Vector3(0.118, 0.0, 1.06),
+					Vector3(0.10, 0.05, 0.95),
 				], 8)
 			)
+			cuff.position = Vector3(0.0, 0.0, -0.27)
+			cuff.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 		var orb: MeshInstance3D = c_pivot.get_node_or_null("CastOrbMesh") as MeshInstance3D
 		if orb:
-			LowPolyMeshes.swap_mesh(orb, LowPolyMeshes.crystal("hero_spell_crystal", 0.16, 0.34, 6))
+			orb.reparent(left_elbow_pivot, false)
+			LowPolyMeshes.swap_mesh(orb, LowPolyMeshes.crystal("hero_spell_crystal", 0.15, 0.30, 6))
+			orb.position = Vector3(0.0, 0.03, -0.45)
+		var muzzle: Marker3D = c_pivot.get_node_or_null("RangedMuzzle") as Marker3D
+		if muzzle:
+			muzzle.reparent(left_elbow_pivot, false)
+			muzzle.position = Vector3(0.0, 0.03, -0.66)
 
-	# 9. Faceted slash arc
+	# 9. Permanently hide the legacy blocky SlashArcMesh (replaced by SwordWindTrail)
 	var slash_arc: MeshInstance3D = visual.get_node_or_null("SlashArcMesh") as MeshInstance3D
 	if slash_arc:
-		LowPolyMeshes.swap_mesh(
-			slash_arc,
-			LowPolyMeshes.beveled_block("hero_slash_arc", Vector3(1.9, 0.08, 1.25), 0.03, Vector2(0.85, 0.72), Vector2(1.0, 1.0))
-		)
+		slash_arc.visible = false
 
 	return {
 		"armor_plate_nodes": armor_plate_nodes,
 		"armor_trim_nodes": armor_trim_nodes,
+		"right_arm_rig": right_arm_rig,
+		"right_elbow_pivot": right_elbow_pivot,
+		"left_elbow_pivot": left_elbow_pivot,
+		"sword_tip_marker": sword_tip_marker,
+		"sword_inner_marker": sword_inner_marker,
 	}
 
 

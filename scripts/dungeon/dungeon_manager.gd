@@ -57,8 +57,10 @@ func _ready() -> void:
 
 	if not GameState.carried_run_state.is_empty():
 		_floor_loop = maxi(1, int(GameState.carried_run_state.get("floor_loop", 1)))
+	GameState.current_run_loop = _floor_loop
 
 	GameState.run_next_difficulty_chosen.connect(_on_next_difficulty_chosen)
+	GameState.victory_menu_requested.connect(_on_victory_menu_requested)
 	call_deferred("_start_fresh_run", 0)
 
 
@@ -462,7 +464,8 @@ func _spawn_zone_encounters(zone: Dictionary) -> void:
 		return
 
 	var diff: Dictionary = GameState.get_difficulty_info()
-	var spd_mult: float = float(diff["speed_mult"])
+	var loop_spd: float = 1.0 + minf(0.35, float(_floor_loop - 1) * 0.06)
+	var spd_mult: float = float(diff["speed_mult"]) * loop_spd
 	var chunk_origin: Vector3 = _current_chunk.global_position
 	var layout: Dictionary = _current_chunk.layout_data
 
@@ -487,11 +490,12 @@ func _spawn_enemy_specs(specs: Array) -> void:
 	if _enemy_container == null or _current_chunk == null:
 		return
 	var diff: Dictionary = GameState.get_difficulty_info()
-	var loop_hp: float = 1.0 + float(_floor_loop - 1) * 0.25
-	var loop_dmg: float = 1.0 + float(_floor_loop - 1) * 0.18
+	var loop_hp: float = 1.0 + float(_floor_loop - 1) * 0.35
+	var loop_dmg: float = 1.0 + float(_floor_loop - 1) * 0.25
+	var loop_spd: float = 1.0 + minf(0.35, float(_floor_loop - 1) * 0.06)
 	var hp_mult: float = float(diff["hp_mult"]) * loop_hp
 	var dmg_mult: float = float(diff["damage_mult"]) * loop_dmg
-	var spd_mult: float = float(diff["speed_mult"])
+	var spd_mult: float = float(diff["speed_mult"]) * loop_spd
 	var chunk_origin: Vector3 = _current_chunk.global_position
 
 	for e_spec in specs:
@@ -810,12 +814,13 @@ func _on_room_cleared() -> void:
 
 	if is_last_zone:
 		_last_newly_unlocked_tier = GameState.record_run_completed()
+		GameState.runs_won_this_session += 1
 		_current_chunk.shift_pillars([], Color.WHITE, Color.GOLD, false)
 		_current_chunk.apply_theme_shift(Color(1.0, 0.86, 0.42, 1.0), 3.6, Color(1.0, 0.86, 0.35, 1.0))
 		_spawn_boss_reward_chest()
 		_spawn_wandering_merchant()
 
-		var portal_label: String = "Claim Victory & Treasure!"
+		var portal_label: String = "Keep Going or Claim Victory"
 		if _current_chunk.zone_door:
 			_current_chunk.zone_door.unlock_door(portal_label, false, true)
 		GameState.report_room_cleared(_current_zone_index + 1, str(current_zone["name"]), portal_label)
@@ -823,9 +828,9 @@ func _on_room_cleared() -> void:
 
 		if _last_newly_unlocked_tier > 0:
 			var unlocked_name: String = str(GameState.get_difficulty_info(_last_newly_unlocked_tier)["name"])
-			GameState.log_event("RUN COMPLETE! Unlocked %s! Open the Chest, visit the Merchant, then exit through the golden gate!" % unlocked_name)
+			GameState.log_event("RUN %d COMPLETE! Unlocked %s! Enter the golden gate to keep going (harder!) or return to Main Menu for the Victory Scene!" % [_floor_loop, unlocked_name])
 		else:
-			GameState.log_event("RUN COMPLETE! Open the Boss Chest, visit the Merchant, then exit through the golden gate!")
+			GameState.log_event("RUN %d COMPLETE! Enter the golden gate to keep going (Run %d — harder!) or claim Victory!" % [_floor_loop, _floor_loop + 1])
 	else:
 		var next_zone: Dictionary = _zones[_current_zone_index + 1]
 		var next_name: String = str(next_zone["name"])
@@ -844,7 +849,13 @@ func _on_north_door_triggered(chunk: DungeonRoomChunk) -> void:
 	if next_idx < _zones.size():
 		return
 
-	# Completed all 8 rooms — snapshot hero gear & transition to the 3D Victory Screen!
+	# Completed all 8 rooms — open the post-run overlay so the player can either:
+	# (1) Keep Going into an escalated harder consecutive run, OR
+	# (2) Claim Victory & Return to Main Menu (plays the 3D Cave & Fire Pit Victory Scene)!
+	GameState.request_difficulty_select(_last_newly_unlocked_tier, true)
+
+
+func _on_victory_menu_requested() -> void:
 	var diff_info: Dictionary = GameState.get_difficulty_info()
 	var armor_id: String = ""
 	var weapon_id: String = ""
@@ -862,6 +873,7 @@ func _on_north_door_triggered(chunk: DungeonRoomChunk) -> void:
 		"newly_unlocked_tier": _last_newly_unlocked_tier,
 		"zones_cleared": _zones_cleared_total,
 		"floor_loop": _floor_loop,
+		"runs_in_streak": maxi(1, GameState.runs_won_this_session),
 		"armor_id": armor_id,
 		"weapon_id": weapon_id,
 	}
@@ -873,12 +885,19 @@ func _on_north_door_triggered(chunk: DungeonRoomChunk) -> void:
 func _on_next_difficulty_chosen(_tier: int, keep_gear: bool) -> void:
 	if not keep_gear:
 		GameState.carried_run_state = {}
+		GameState.current_run_loop = 1
+		GameState.runs_won_this_session = 0
 		get_tree().paused = false
 		get_tree().reload_current_scene()
 		return
 	_floor_loop += 1
+	GameState.current_run_loop = _floor_loop
 	_last_newly_unlocked_tier = 0
 	GameState.heal_all_players(999)
+	var hp_pct: int = (_floor_loop - 1) * 35
+	var dmg_pct: int = (_floor_loop - 1) * 25
+	var spd_pct: int = mini(35, (_floor_loop - 1) * 6)
+	GameState.log_event("ENDLESS RUN %d BEGINS! Enemies escalated (+%d%% HP, +%d%% DMG, +%d%% SPD)!" % [_floor_loop, hp_pct, dmg_pct, spd_pct])
 	_start_fresh_run(0)
 
 

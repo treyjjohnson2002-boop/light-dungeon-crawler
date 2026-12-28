@@ -75,6 +75,7 @@ extends CanvasLayer
 @onready var diff_subtitle_label: Label = $DifficultyOverlay/DifficultyPanel/DifficultyVBox/DiffSubtitleLabel
 @onready var keep_gear_check: CheckBox = $DifficultyOverlay/DifficultyPanel/DifficultyVBox/KeepGearCheck
 @onready var diff_buttons_vbox: VBoxContainer = $DifficultyOverlay/DifficultyPanel/DifficultyVBox/DiffButtonsVBox
+@onready var diff_victory_button: Button = $DifficultyOverlay/DifficultyPanel/DifficultyVBox/DiffVictoryButton
 @onready var diff_cancel_button: Button = $DifficultyOverlay/DifficultyPanel/DifficultyVBox/DiffCancelButton
 
 @onready var game_over_overlay: CenterContainer = $GameOverOverlay
@@ -120,6 +121,7 @@ func _ready() -> void:
 	pause_restart_button.pressed.connect(_on_restart_pressed)
 	pause_main_menu_button.pressed.connect(_on_main_menu_pressed)
 	quit_button.pressed.connect(_on_quit_pressed)
+	diff_victory_button.pressed.connect(_on_diff_victory_pressed)
 	diff_cancel_button.pressed.connect(_close_difficulty_menu)
 	restart_button.pressed.connect(_on_restart_pressed)
 	game_over_main_menu_button.pressed.connect(_on_main_menu_pressed)
@@ -344,22 +346,39 @@ func _open_difficulty_menu(newly_unlocked_tier: int, can_continue_gear: bool) ->
 	merchant_overlay.visible = false
 	pause_overlay.visible = false
 
+	var next_loop: int = GameState.current_run_loop + 1
+	var next_hp_pct: int = (next_loop - 1) * 35
+	var next_dmg_pct: int = (next_loop - 1) * 25
+	var next_spd_pct: int = mini(35, (next_loop - 1) * 6)
+
 	if newly_unlocked_tier > 0:
 		var unlocked_name: String = str(GameState.get_difficulty_info(newly_unlocked_tier)["name"]).to_upper()
-		diff_title_label.text = "RUN COMPLETE! %s DIFFICULTY UNLOCKED!" % unlocked_name
-		diff_subtitle_label.text = "Choose your difficulty tier for the next 8-room run:"
+		diff_title_label.text = "RUN %d COMPLETE! %s DIFFICULTY UNLOCKED!" % [GameState.current_run_loop, unlocked_name]
+		diff_subtitle_label.text = "Keep going into harder Run %d (+%d%% HP, +%d%% DMG, +%d%% SPD) or claim Victory & return to Main Menu!" % [next_loop, next_hp_pct, next_dmg_pct, next_spd_pct]
 	elif can_continue_gear:
-		diff_title_label.text = "RUN COMPLETE — CHOOSE NEXT DIFFICULTY"
-		diff_subtitle_label.text = "Pick any unlocked Difficulty Tier for your next 8-room run:"
+		diff_title_label.text = "RUN %d COMPLETE — KEEP GOING OR CLAIM VICTORY!" % GameState.current_run_loop
+		diff_subtitle_label.text = "Continue into Run %d (+%d%% HP, +%d%% DMG, +%d%% SPD) or return to Main Menu for your Victory Scene:" % [next_loop, next_hp_pct, next_dmg_pct, next_spd_pct]
 	else:
 		diff_title_label.text = "DIFFICULTY TIERS (%d / %d Unlocked)" % [GameState.highest_unlocked_difficulty, GameState.DIFFICULTY_TIERS.size()]
 		diff_subtitle_label.text = "Beat an 8-room run to unlock the next Difficulty Tier (starts a fresh run):"
 
 	keep_gear_check.visible = can_continue_gear
 	keep_gear_check.button_pressed = can_continue_gear
+	diff_victory_button.visible = can_continue_gear
+	diff_cancel_button.text = "Stay in Boss Room" if can_continue_gear else "Cancel"
 
 	for child in diff_buttons_vbox.get_children():
 		child.queue_free()
+
+	if can_continue_gear:
+		var cur_tier: int = GameState.current_difficulty_tier
+		var cur_name: String = str(GameState.get_difficulty_info(cur_tier)["name"])
+		var endless_btn: Button = Button.new()
+		endless_btn.custom_minimum_size = Vector2(0, 48)
+		endless_btn.text = "KEEP GOING — RUN %d (%s | +%d%% HP, +%d%% DMG, +%d%% SPD)" % [next_loop, cur_name, next_hp_pct, next_dmg_pct, next_spd_pct]
+		endless_btn.add_theme_color_override("font_color", Color(0.45, 1.0, 0.62, 1.0))
+		endless_btn.pressed.connect(func() -> void: _select_difficulty_tier(cur_tier, true))
+		diff_buttons_vbox.add_child(endless_btn)
 
 	for tier_info in GameState.DIFFICULTY_TIERS:
 		var t_num: int = int(tier_info["tier"])
@@ -368,7 +387,7 @@ func _open_difficulty_menu(newly_unlocked_tier: int, can_continue_gear: bool) ->
 		var is_unlocked: bool = t_num <= GameState.highest_unlocked_difficulty
 
 		var btn: Button = Button.new()
-		btn.custom_minimum_size = Vector2(0, 44)
+		btn.custom_minimum_size = Vector2(0, 40)
 		btn.disabled = not is_unlocked
 
 		if is_unlocked:
@@ -377,7 +396,8 @@ func _open_difficulty_menu(newly_unlocked_tier: int, can_continue_gear: bool) ->
 				badge = " [NEW!]"
 			elif t_num == GameState.current_difficulty_tier:
 				badge = " [CURRENT]"
-			btn.text = "Tier %d: %s%s — %s" % [t_num, t_name, badge, str(tier_info["summary"])]
+			var prefix: String = "Keep Going on " if can_continue_gear else ""
+			btn.text = "%sTier %d: %s%s — %s" % [prefix, t_num, t_name, badge, str(tier_info["summary"])]
 			btn.add_theme_color_override("font_color", t_col)
 			var chosen_tier: int = t_num
 			var allow_keep: bool = can_continue_gear
@@ -390,6 +410,12 @@ func _open_difficulty_menu(newly_unlocked_tier: int, can_continue_gear: bool) ->
 
 	difficulty_overlay.visible = true
 	get_tree().paused = true
+
+
+func _on_diff_victory_pressed() -> void:
+	difficulty_overlay.visible = false
+	get_tree().paused = false
+	GameState.request_victory_menu()
 
 
 func _select_difficulty_tier(tier: int, allow_keep: bool) -> void:
@@ -1044,6 +1070,9 @@ func _select_choice(index: int) -> void:
 
 
 func _on_restart_pressed() -> void:
+	GameState.current_run_loop = 1
+	GameState.runs_won_this_session = 0
+	GameState.carried_run_state = {}
 	get_tree().paused = false
 	get_tree().reload_current_scene()
 
@@ -1051,6 +1080,9 @@ func _on_restart_pressed() -> void:
 func _on_main_menu_pressed() -> void:
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if GameState.runs_won_this_session > 0:
+		GameState.request_victory_menu()
+		return
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 
 

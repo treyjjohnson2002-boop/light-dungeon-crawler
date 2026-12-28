@@ -24,6 +24,7 @@ signal run_next_difficulty_chosen(tier: int, keep_gear: bool)
 signal meta_progress_changed
 signal camera_mode_changed(is_first_person: bool)
 signal merchant_open_requested(merchant_name: String)
+signal victory_menu_requested
 
 const PROGRESS_PATH: String = "user://dungeon_progress.json"
 const BASE_INVENTORY_SLOTS: int = 12
@@ -234,6 +235,8 @@ var sealed_rooms_remaining: int = 0
 var current_difficulty_tier: int = 1
 var highest_unlocked_difficulty: int = 1
 var runs_completed: int = 0
+var current_run_loop: int = 1
+var runs_won_this_session: int = 0
 var carried_run_state: Dictionary = {}
 var last_victory_summary: Dictionary = {}
 
@@ -467,6 +470,10 @@ func request_difficulty_select(newly_unlocked_tier: int = 0, can_continue_gear: 
 func choose_next_difficulty(tier: int, keep_gear: bool = true) -> void:
 	set_difficulty(tier)
 	run_next_difficulty_chosen.emit(current_difficulty_tier, keep_gear)
+
+
+func request_victory_menu() -> void:
+	victory_menu_requested.emit()
 
 
 var active_merchant_stock: Array = []

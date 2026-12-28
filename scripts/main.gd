@@ -8,5 +8,8 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("restart_level"):
+		GameState.current_run_loop = 1
+		GameState.runs_won_this_session = 0
+		GameState.carried_run_state = {}
 		get_tree().paused = false
 		get_tree().reload_current_scene()
