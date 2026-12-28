@@ -186,3 +186,28 @@ func _pick_element_upgrade() -> String:
 		if not unlocked_elements.has(elem):
 			return elem
 	return ELEMENT_ORDER[level % ELEMENT_ORDER.size()]
+
+
+func export_state() -> Dictionary:
+	return {
+		"level": level,
+		"current_xp": current_xp,
+		"xp_to_next": xp_to_next,
+		"unlocked_elements": unlocked_elements.duplicate(true),
+		"active_element": active_element,
+		"element_levels": element_levels.duplicate(true),
+	}
+
+
+func import_state(data: Dictionary) -> void:
+	if data.is_empty():
+		return
+	level = int(data.get("level", 1))
+	current_xp = int(data.get("current_xp", 0))
+	xp_to_next = int(data.get("xp_to_next", 100))
+	unlocked_elements = (data.get("unlocked_elements", ["arcane"]) as Array).duplicate(true)
+	active_element = str(data.get("active_element", "arcane"))
+	element_levels = (data.get("element_levels", {"arcane": 1}) as Dictionary).duplicate(true)
+	pending_level_ups = 0
+	xp_changed.emit(current_xp, xp_to_next, level)
+	element_changed.emit(active_element, get_active_spell_info())

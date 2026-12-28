@@ -8,11 +8,15 @@ signal player_entered_door
 
 @export var door_width: float = 4.4
 @export var door_height: float = 3.2
+@export var seamless_mode: bool = true
 
 var _gate_body: StaticBody3D
 var _gate_collision: CollisionShape3D
+var _backstop_col: CollisionShape3D
 var _portal_mesh: MeshInstance3D
 var _portal_mat: StandardMaterial3D
+var _threshold_mesh: MeshInstance3D
+var _threshold_mat: StandardMaterial3D
 var _frame_mat: StandardMaterial3D
 var _gate_mat: StandardMaterial3D
 var _beacon_light: OmniLight3D
@@ -20,6 +24,7 @@ var _status_label: Label3D
 var _trigger_area: Area3D
 
 var _is_unlocked: bool = false
+var _is_victory_portal: bool = false
 var _transition_consumed: bool = false
 var _gate_target_y: float = 1.6
 var _pulse_phase: float = 0.0
@@ -94,7 +99,7 @@ func _build_doorway() -> void:
 	_gate_collision.shape = gate_shape
 	_gate_body.add_child(_gate_collision)
 
-	# Glowing portal energy curtain visible when unlocked
+	# Glowing portal energy curtain (used for the Room 8 Victory Portal or non-seamless mode)
 	var portal_box: BoxMesh = BoxMesh.new()
 	portal_box.size = Vector3(door_width - 0.15, door_height - 0.1, 0.18)
 	_portal_mat = StandardMaterial3D.new()
@@ -111,12 +116,29 @@ func _build_doorway() -> void:
 	_portal_mesh.visible = false
 	add_child(_portal_mesh)
 
+	# Glowing floor threshold rune bar (used in seamless_mode so the open corridor is 100% visible!)
+	var thresh_box: BoxMesh = BoxMesh.new()
+	thresh_box.size = Vector3(door_width - 0.2, 0.06, 0.55)
+	_threshold_mat = StandardMaterial3D.new()
+	_threshold_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_threshold_mat.albedo_color = Color(0.28, 0.92, 1.0, 0.72)
+	_threshold_mat.emission_enabled = true
+	_threshold_mat.emission = Color(0.28, 0.92, 1.0, 1.0)
+	_threshold_mat.emission_energy_multiplier = 2.6
+	thresh_box.material = _threshold_mat
+
+	_threshold_mesh = MeshInstance3D.new()
+	_threshold_mesh.mesh = thresh_box
+	_threshold_mesh.position = Vector3(0.0, 0.04, 0.0)
+	_threshold_mesh.visible = false
+	add_child(_threshold_mesh)
+
 	# Overhead beacon light
 	_beacon_light = OmniLight3D.new()
-	_beacon_light.position = Vector3(0.0, 2.4, 1.1)
+	_beacon_light.position = Vector3(0.0, 2.5, 1.1)
 	_beacon_light.light_color = Color(0.85, 0.22, 0.2, 1.0)
 	_beacon_light.light_energy = 1.6
-	_beacon_light.omni_range = 8.5
+	_beacon_light.omni_range = 9.0
 	add_child(_beacon_light)
 
 	# Floating 3D status label above the doorway
@@ -127,7 +149,7 @@ func _build_doorway() -> void:
 	_status_label.text = "SEALED"
 	add_child(_status_label)
 
-	# Invisible backstop behind portal so fast dashing players never clip off the floor
+	# Invisible backstop behind portal (disabled in seamless walk-through mode!)
 	var backstop: StaticBody3D = StaticBody3D.new()
 	backstop.collision_layer = 1
 	backstop.collision_mask = 0
@@ -135,9 +157,10 @@ func _build_doorway() -> void:
 	add_child(backstop)
 	var backstop_shape: BoxShape3D = BoxShape3D.new()
 	backstop_shape.size = Vector3(door_width + 1.0, door_height, 0.5)
-	var backstop_col: CollisionShape3D = CollisionShape3D.new()
-	backstop_col.shape = backstop_shape
-	backstop.add_child(backstop_col)
+	_backstop_col = CollisionShape3D.new()
+	_backstop_col.shape = backstop_shape
+	_backstop_col.disabled = seamless_mode
+	backstop.add_child(_backstop_col)
 
 	# Walk-through trigger Area3D (detects player layer 2)
 	_trigger_area = Area3D.new()
@@ -160,11 +183,14 @@ func _build_doorway() -> void:
 
 func lock_door(reason_text: String = "SEALED — Defeat all enemies") -> void:
 	_is_unlocked = false
+	_is_victory_portal = false
 	_transition_consumed = false
 	_gate_target_y = door_height * 0.5
 	_gate_collision.set_deferred("disabled", false)
+	_backstop_col.set_deferred("disabled", seamless_mode)
 	_trigger_area.set_deferred("monitoring", false)
 	_portal_mesh.visible = false
+	_threshold_mesh.visible = false
 	_beacon_light.light_color = Color(0.85, 0.22, 0.2, 1.0)
 	_beacon_light.light_energy = 1.4
 	_status_label.text = reason_text
@@ -173,11 +199,16 @@ func lock_door(reason_text: String = "SEALED — Defeat all enemies") -> void:
 
 func unlock_door(next_zone_label: String, is_boss_next: bool = false, is_victory_portal: bool = false) -> void:
 	_is_unlocked = true
+	_is_victory_portal = is_victory_portal
 	_transition_consumed = false
 	_gate_target_y = -door_height * 0.5 - 0.2
 	_gate_collision.set_deferred("disabled", true)
-	_trigger_area.set_deferred("monitoring", true)
-	_portal_mesh.visible = true
+
+	var use_portal_curtain: bool = is_victory_portal or not seamless_mode
+	_backstop_col.set_deferred("disabled", not use_portal_curtain)
+	_trigger_area.set_deferred("monitoring", use_portal_curtain)
+	_portal_mesh.visible = use_portal_curtain
+	_threshold_mesh.visible = not use_portal_curtain
 
 	var col: Color = Color(0.28, 0.92, 1.0, 1.0)
 	if is_boss_next:
@@ -187,9 +218,11 @@ func unlock_door(next_zone_label: String, is_boss_next: bool = false, is_victory
 
 	_portal_mat.albedo_color = Color(col.r, col.g, col.b, 0.45)
 	_portal_mat.emission = col
+	_threshold_mat.albedo_color = Color(col.r, col.g, col.b, 0.72)
+	_threshold_mat.emission = col
 	_beacon_light.light_color = col
 	_beacon_light.light_energy = 3.2
-	_status_label.text = "ENTER: %s" % next_zone_label
+	_status_label.text = ("VICTORY EXIT: %s" if is_victory_portal else "OPEN -> %s") % next_zone_label
 	_status_label.modulate = col.lerp(Color.WHITE, 0.3)
 	GameState.request_camera_shake(0.22, 0.35)
 
@@ -200,6 +233,7 @@ func _process(delta: float) -> void:
 		_pulse_phase += delta * 3.2
 		var pulse: float = 0.5 + 0.5 * sin(_pulse_phase)
 		_portal_mat.emission_energy_multiplier = 2.0 + pulse * 1.4
+		_threshold_mat.emission_energy_multiplier = 1.8 + pulse * 1.4
 		_beacon_light.light_energy = 2.6 + pulse * 1.2
 
 

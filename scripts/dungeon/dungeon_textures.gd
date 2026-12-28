@@ -45,7 +45,8 @@ static func apply_cutout_wall_theme(
 	mat.set_shader_parameter("roughness_tex", tex["roughness"])
 	mat.set_shader_parameter("albedo_color", tint)
 	mat.set_shader_parameter("uv_scale", scale_factor)
-	mat.set_shader_parameter("normal_strength", 0.95)
+	mat.set_shader_parameter("normal_strength", 1.55)
+	mat.set_shader_parameter("parallax_depth", 0.048 if theme_id != "cave" else 0.040)
 	mat.set_shader_parameter("metallic_val", metallic)
 	mat.set_shader_parameter("cam_near_fade", cam_near_fade)
 	mat.set_shader_parameter("self_illumination", self_illum)
@@ -78,7 +79,8 @@ static func apply_ceiling_art_theme(
 	mat.set_shader_parameter("roughness_tex", tex["roughness"])
 	mat.set_shader_parameter("albedo_color", tint)
 	mat.set_shader_parameter("uv_scale", scale_factor)
-	mat.set_shader_parameter("normal_strength", 1.05)
+	mat.set_shader_parameter("normal_strength", 1.25)
+	mat.set_shader_parameter("parallax_depth", 0.022)
 	mat.set_shader_parameter("metallic_val", 0.12 if theme_id == "citadel" else 0.04)
 	mat.set_shader_parameter("cam_near_fade", 3.8)
 	mat.set_shader_parameter("self_illumination", 0.16)
@@ -110,10 +112,10 @@ static func apply_floor_texture(mat: StandardMaterial3D, theme_id: String = "for
 	mat.albedo_texture = tex["albedo"]
 	mat.normal_enabled = true
 	mat.normal_texture = tex["normal"]
-	mat.normal_scale = 1.05 if theme_id == "cave" else 0.95
+	mat.normal_scale = 1.45 if theme_id == "cave" else 1.35
 	mat.roughness = 1.0
 	mat.roughness_texture = tex["roughness"]
-	mat.metallic_specular = 0.42 if theme_id == "cave" else 0.58
+	mat.metallic_specular = 0.45 if theme_id == "cave" else 0.62
 	mat.uv1_triplanar = true
 	var scale_val: float = 0.28 if theme_id == "cave" else 0.36
 	mat.uv1_scale = Vector3(scale_val, scale_val, scale_val)
@@ -127,10 +129,10 @@ static func apply_wall_texture(mat: StandardMaterial3D, scale_factor: float = 0.
 	mat.albedo_texture = tex["albedo"]
 	mat.normal_enabled = true
 	mat.normal_texture = tex["normal"]
-	mat.normal_scale = 1.05
+	mat.normal_scale = 1.65
 	mat.roughness = 1.0
 	mat.roughness_texture = tex["roughness"]
-	mat.metallic_specular = 0.48
+	mat.metallic_specular = 0.56
 	mat.uv1_triplanar = true
 	mat.uv1_scale = Vector3(scale_factor, scale_factor, scale_factor)
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -321,37 +323,45 @@ static func _generate_wall_set(theme_id: String) -> Dictionary:
 				var edge_dist: float = minf(edge_x, edge_y)
 
 				var brick_hash: float = _hash2(col, row, 131)
-				var grain: float = (_hash2(x, y, 71) - 0.5) * 0.11 + (_hash2(x / 3, y / 3, 211) - 0.5) * 0.08
+				var brick_protrude: float = 0.78 + brick_hash * 0.22
+				var grain: float = (_hash2(x, y, 71) - 0.5) * 0.11 + (_hash2(x / 3, y / 3, 211) - 0.5) * 0.09
 
 				var h: float
 				var lum: float
 				var rough: float
-				var mortar_w: float = 2.8 if theme_id == "ruins" else 2.2
+				var mortar_w: float = 3.4 if theme_id == "ruins" else 2.8
+				var bevel_w: float = 5.4 if theme_id == "ruins" else 4.8
 				if edge_dist < mortar_w:
-					h = 0.12 + grain * 0.2
-					lum = 0.28 + grain * 0.25
-					rough = 0.98
-				elif edge_dist < mortar_w + 3.0:
-					var bevel_t: float = (edge_dist - mortar_w) / 3.0
-					h = lerpf(0.24, 0.86, bevel_t) + grain * 0.35
-					lum = lerpf(0.54, 0.84 + (brick_hash - 0.5) * 0.2, bevel_t) + grain
-					rough = lerpf(0.92, 0.68, bevel_t)
+					# Deeply recessed dark mortar channel
+					h = 0.02 + absf(grain) * 0.12
+					lum = 0.15 + grain * 0.18
+					rough = 0.99
+				elif edge_dist < mortar_w + bevel_w:
+					# Steep rounded 3D stone shoulder popping out from mortar
+					var bevel_t: float = clampf((edge_dist - mortar_w) / bevel_w, 0.0, 1.0)
+					var pillow: float = sin(bevel_t * PI * 0.5)
+					h = lerpf(0.06, brick_protrude, pillow) + grain * 0.25
+					# Top-edge bevel catches warm light; bottom-edge bevel deepens shadow
+					var top_lip: float = 0.14 if (local_y > row_px - mortar_w - bevel_w) else (-0.11 if local_y < mortar_w + bevel_w else 0.0)
+					lum = lerpf(0.32, 0.88 + (brick_hash - 0.5) * 0.24, pillow) + top_lip * (1.0 - bevel_t * 0.35) + grain
+					rough = lerpf(0.95, 0.62, pillow)
 				else:
-					h = 0.86 + (brick_hash - 0.5) * 0.1 + grain * 0.5
-					lum = 0.84 + (brick_hash - 0.5) * 0.22 + grain
-					rough = (0.58 if theme_id == "citadel" else 0.68) + brick_hash * 0.14 + absf(grain) * 0.28
+					# Protruding chiseled stone face with subtle dome & per-stone depth
+					h = brick_protrude + grain * 0.35
+					lum = 0.86 + (brick_hash - 0.5) * 0.24 + grain
+					rough = (0.54 if theme_id == "citadel" else 0.64) + brick_hash * 0.14 + absf(grain) * 0.28
 
-				lum = clampf(lum, 0.22, 0.98)
-				rough = clampf(rough, 0.45, 0.98)
+				lum = clampf(lum, 0.12, 1.0)
+				rough = clampf(rough, 0.40, 0.99)
 				heights[y * size + x] = clampf(h, 0.0, 1.0)
-				var tint_r: float = lum * (1.0 + (brick_hash - 0.5) * 0.06)
+				var tint_r: float = lum * (1.0 + (brick_hash - 0.5) * 0.07)
 				var tint_g: float = lum * 0.98
 				var tint_b: float = lum * (0.99 - (brick_hash - 0.5) * 0.05)
-				if theme_id == "citadel" and edge_dist >= mortar_w and edge_dist < mortar_w + 1.4:
+				if theme_id == "citadel" and edge_dist >= mortar_w and edge_dist < mortar_w + 1.8:
 					# Subtle gilded trim glint along grand citadel masonry seams
-					tint_r = lerpf(tint_r, 0.95, 0.28)
-					tint_g = lerpf(tint_g, 0.78, 0.24)
-					tint_b = lerpf(tint_b, 0.42, 0.18)
+					tint_r = lerpf(tint_r, 0.96, 0.34)
+					tint_g = lerpf(tint_g, 0.80, 0.28)
+					tint_b = lerpf(tint_b, 0.42, 0.20)
 				albedo_img.set_pixel(x, y, Color(clampf(tint_r, 0.0, 1.0), clampf(tint_g, 0.0, 1.0), clampf(tint_b, 0.0, 1.0), 1.0))
 				rough_img.set_pixel(x, y, Color(rough, rough, rough, 1.0))
 
@@ -360,7 +370,7 @@ static func _generate_wall_set(theme_id: String) -> Dictionary:
 	return {
 		"albedo": ImageTexture.create_from_image(albedo_img),
 		"roughness": ImageTexture.create_from_image(rough_img),
-		"normal": _build_normal_texture(heights, size, 3.6 if theme_id == "cave" else 3.2),
+		"normal": _build_normal_texture(heights, size, 6.0 if theme_id == "cave" else 5.6),
 	}
 
 
@@ -561,7 +571,8 @@ static func _build_normal_texture(heights: PackedFloat32Array, size: int, streng
 			var dx: float = (heights[y * size + xp] - heights[y * size + xm]) * strength
 			var dy: float = (heights[yp * size + x] - heights[ym * size + x]) * strength
 			var n: Vector3 = Vector3(-dx, -dy, 1.0).normalized()
-			normal_img.set_pixel(x, y, Color(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5, 1.0))
+			var h_val: float = clampf(heights[y * size + x], 0.0, 1.0)
+			normal_img.set_pixel(x, y, Color(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5, h_val))
 	normal_img.generate_mipmaps()
 	return ImageTexture.create_from_image(normal_img)
 

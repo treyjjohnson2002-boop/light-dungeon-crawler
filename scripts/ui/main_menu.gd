@@ -3,6 +3,7 @@ extends Control
 ## Main Menu hub displaying persistent accumulated Treasury gold, difficulty selection,
 ## live hero cosmetic/starter preview, Starter Items Shop, and Cosmetics Shop.
 
+@onready var cave_scene: MenuCaveScene = $CaveViewportContainer/CaveViewport/MenuCaveScene
 @onready var treasury_label: Label = $CenterContainer/MainPanel/MainMargin/RootVBox/HeaderVBox/TreasuryLabel
 @onready var feedback_label: Label = $CenterContainer/MainPanel/MainMargin/RootVBox/HeaderVBox/FeedbackLabel
 
@@ -26,6 +27,7 @@ var _reset_confirm_timer: float = 0.0
 func _ready() -> void:
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	GameState.carried_run_state = {}
 	camera_mode_button.pressed.connect(_on_camera_mode_clicked)
 	play_button.pressed.connect(_on_play_pressed)
 	reset_progress_button.pressed.connect(_on_reset_progress_clicked)
@@ -75,6 +77,8 @@ func _refresh_all() -> void:
 	var cam_txt: String = "First-Person" if GameState.first_person_camera else "Isometric"
 	camera_mode_button.text = "Camera: %s (Press V in-game)" % cam_txt
 
+	if cave_scene != null and is_instance_valid(cave_scene):
+		cave_scene.refresh_hero_look()
 	_refresh_hero_preview()
 	_refresh_difficulty_buttons()
 	_refresh_shop()

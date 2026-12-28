@@ -308,16 +308,18 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 			_weave_phase += delta * 4.5
 			var strafe: Vector3 = Vector3(-dir.z, 0.0, dir.x) * (sin(_weave_phase) * 0.32 * _weave_sign)
 			var move_dir: Vector3 = (dir + strafe).normalized() if dist > 3.0 else dir
-			_face_direction(dir, delta * 1.35)
 			if _mandible_l and _mandible_r:
 				_mandible_l.rotation.y = lerpf(_mandible_l.rotation.y, 0.0, 10.0 * delta)
 				_mandible_r.rotation.y = lerpf(_mandible_r.rotation.y, 0.0, 10.0 * delta)
 
 			if dist <= attack_range:
+				_face_direction(dir, delta * 1.35)
 				_start_windup(dir)
 			else:
-				velocity.x = move_dir.x * move_speed * spd_mult
-				velocity.z = move_dir.z * move_speed * spd_mult
+				var steer: Vector3 = compute_avoidance_direction(move_dir, delta, 2.2, 0.40)
+				_face_direction(steer, delta * 1.35)
+				velocity.x = steer.x * move_speed * spd_mult
+				velocity.z = steer.z * move_speed * spd_mult
 
 		State.WINDUP:
 			velocity.x = move_toward(velocity.x, 0.0, 32.0 * delta)

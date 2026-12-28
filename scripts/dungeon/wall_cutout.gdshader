@@ -6,7 +6,8 @@ uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform sampler2D roughness_tex : filter_linear_mipmap, repeat_enable;
 uniform vec4 albedo_color : source_color = vec4(0.35, 0.34, 0.4, 1.0);
 uniform float uv_scale = 0.48;
-uniform float normal_strength = 0.85;
+uniform float normal_strength = 1.45;
+uniform float parallax_depth = 0.042;
 uniform float metallic_val = 0.0;
 
 uniform vec3 cutout_cam_pos = vec3(0.0, 10.0, 17.0);
@@ -46,6 +47,16 @@ float bayer4x4(vec2 p) {
 	if (idx == 13) return 7.0 / 16.0;
 	if (idx == 14) return 13.0 / 16.0;
 	return 5.0 / 16.0;
+}
+
+vec2 parallax_offset(vec2 base_uv, vec2 view_tan, float view_n, float depth) {
+	float denom = max(abs(view_n), 0.35);
+	vec2 dir = (view_tan / denom) * depth;
+	// 2-step iterative parallax relief so stone faces visibly pop off recessed mortar
+	float h1 = texture(normal_tex, base_uv).a;
+	vec2 uv1 = base_uv + dir * (h1 - 0.45) * 0.6;
+	float h2 = texture(normal_tex, uv1).a;
+	return base_uv + dir * (h2 - 0.45);
 }
 
 void fragment() {
@@ -99,14 +110,18 @@ void fragment() {
 		}
 	}
 
-	// Triplanar stone sampling (albedo + roughness + subtle bump shading)
+	// Triplanar stone sampling with 3D parallax relief + steep bevel normals
 	vec3 wn = normalize(v_world_normal);
 	vec3 blend = pow(abs(wn), vec3(4.0));
 	blend /= max(blend.x + blend.y + blend.z, 0.0001);
 
-	vec2 uv_x = v_world_pos.zy * uv_scale;
-	vec2 uv_y = v_world_pos.xz * uv_scale;
-	vec2 uv_z = v_world_pos.xy * uv_scale;
+	vec3 cam_world = INV_VIEW_MATRIX[3].xyz;
+	vec3 view_w = normalize(cam_world - v_world_pos);
+	float p_depth = parallax_depth * (1.0 - ceiling_prop * 0.65);
+
+	vec2 uv_x = parallax_offset(v_world_pos.zy * uv_scale, view_w.zy, wn.x, p_depth);
+	vec2 uv_y = parallax_offset(v_world_pos.xz * uv_scale, view_w.xz, wn.y, p_depth * 0.55);
+	vec2 uv_z = parallax_offset(v_world_pos.xy * uv_scale, view_w.xy, wn.z, p_depth);
 
 	vec3 tex_alb = texture(albedo_tex, uv_x).rgb * blend.x
 		+ texture(albedo_tex, uv_y).rgb * blend.y
@@ -116,23 +131,29 @@ void fragment() {
 		+ texture(roughness_tex, uv_y).r * blend.y
 		+ texture(roughness_tex, uv_z).r * blend.z;
 
-	// World-space triplanar normal perturbation for directional torch sheen
-	vec3 nx = texture(normal_tex, uv_x).rgb * 2.0 - 1.0;
-	vec3 ny = texture(normal_tex, uv_y).rgb * 2.0 - 1.0;
-	vec3 nz = texture(normal_tex, uv_z).rgb * 2.0 - 1.0;
-	vec3 world_bump = normalize(
-		vec3(0.0, nx.y, nx.x) * blend.x
-		+ vec3(ny.x, 0.0, ny.y) * blend.y
-		+ vec3(nz.x, nz.y, 0.0) * blend.z
-		+ wn / max(normal_strength, 0.01)
-	);
-	vec3 final_wn = normalize(mix(wn, world_bump, clamp(normal_strength, 0.0, 1.0)));
+	vec4 nx_s = texture(normal_tex, uv_x);
+	vec4 ny_s = texture(normal_tex, uv_y);
+	vec4 nz_s = texture(normal_tex, uv_z);
 
-	vec3 final_albedo = tex_alb * albedo_color.rgb;
+	float h_tri = nx_s.a * blend.x + ny_s.a * blend.y + nz_s.a * blend.z;
+	// Cavity AO: deeply recessed mortar stays dark while protruding stone faces pop brightly
+	float cavity_ao = mix(0.46, 1.12, smoothstep(0.05, 0.58, h_tri));
+
+	vec3 nx = (nx_s.rgb * 2.0 - 1.0) * vec3(normal_strength, normal_strength, 1.0);
+	vec3 ny = (ny_s.rgb * 2.0 - 1.0) * vec3(normal_strength, normal_strength, 1.0);
+	vec3 nz = (nz_s.rgb * 2.0 - 1.0) * vec3(normal_strength, normal_strength, 1.0);
+
+	// Properly sign-aligned world-space triplanar normal reconstruction
+	vec3 n_x_world = normalize(vec3(wn.x, nx.y, nx.x));
+	vec3 n_y_world = normalize(vec3(ny.x, wn.y, ny.y));
+	vec3 n_z_world = normalize(vec3(nz.x, nz.y, wn.z));
+	vec3 final_wn = normalize(n_x_world * blend.x + n_y_world * blend.y + n_z_world * blend.z);
+
+	vec3 final_albedo = tex_alb * albedo_color.rgb * cavity_ao;
 	ALBEDO = final_albedo;
-	ROUGHNESS = clamp(tex_rough, 0.45, 0.98);
+	ROUGHNESS = clamp(tex_rough, 0.42, 0.99);
 	METALLIC = metallic_val;
-	SPECULAR = 0.5;
+	SPECULAR = mix(0.18, 0.62, smoothstep(0.12, 0.65, h_tri));
 	NORMAL = normalize((VIEW_MATRIX * vec4(final_wn, 0.0)).xyz);
 	vec3 emit_col = final_albedo * self_illumination;
 	if (rim_glow > 0.01) {

@@ -226,6 +226,7 @@ const AURA_COSMETICS: Array = [
 var players: Dictionary = {}
 var current_level_index: int = 1
 var current_zone_name: String = ""
+var current_room_center: Vector3 = Vector3.ZERO
 var current_room_half_size: Vector2 = Vector2(13.0, 13.0)
 var current_room_height: float = 5.6
 var current_wall_rects: Array = []
@@ -233,6 +234,8 @@ var sealed_rooms_remaining: int = 0
 var current_difficulty_tier: int = 1
 var highest_unlocked_difficulty: int = 1
 var runs_completed: int = 0
+var carried_run_state: Dictionary = {}
+var last_victory_summary: Dictionary = {}
 
 # Persistent Main Menu Treasury, Starters, Backpack & Cosmetics
 var banked_gold: int = 0

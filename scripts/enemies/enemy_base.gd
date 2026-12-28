@@ -43,10 +43,17 @@ var _leg_pivot_r: Node3D
 var _cape_pivot: Node3D
 var _status_vfx_node: Node3D = null
 var _status_vfx_elem: String = ""
+var _avoid_sign: float = 1.0
+var _avoid_commit_timer: float = 0.0
+var _stuck_check_timer: float = 0.0
+var _stuck_flank_timer: float = 0.0
+var _last_progress_pos: Vector3 = Vector3.ZERO
 
 
 func _ready() -> void:
 	add_to_group("enemies")
+	_avoid_sign = 1.0 if randf() < 0.5 else -1.0
+	_last_progress_pos = global_position
 	_apply_variant_config()
 	_upgrade_visual_model()
 	_body_material = _duplicate_mesh_material(body_mesh)
@@ -136,6 +143,101 @@ func _update_walk_motion(delta: float) -> void:
 func _tick_ai(_delta: float, _target: Node3D) -> void:
 	velocity.x = 0.0
 	velocity.z = 0.0
+
+
+## Multi-ray whisker obstacle avoidance around dungeon walls, cave rock, pillars,
+## and closed doors (physics layer 1), plus stuck-corner lateral flank recovery.
+func compute_avoidance_direction(desired_dir: Vector3, delta: float, lookahead: float = 2.5, body_radius: float = 0.45) -> Vector3:
+	var flat: Vector3 = Vector3(desired_dir.x, 0.0, desired_dir.z)
+	if flat.length_squared() < 0.0004:
+		return Vector3.ZERO
+	var base_dir: Vector3 = flat.normalized()
+
+	if _avoid_commit_timer > 0.0:
+		_avoid_commit_timer = maxf(0.0, _avoid_commit_timer - delta)
+	if _stuck_flank_timer > 0.0:
+		_stuck_flank_timer = maxf(0.0, _stuck_flank_timer - delta)
+
+	# Monitor real displacement to detect getting snagged on wall corners / pillars
+	_stuck_check_timer += delta
+	if _stuck_check_timer >= 0.28:
+		_stuck_check_timer = 0.0
+		var moved: float = Vector2(global_position.x - _last_progress_pos.x, global_position.z - _last_progress_pos.z).length()
+		_last_progress_pos = global_position
+		if moved < 0.14:
+			if _stuck_flank_timer > 0.0:
+				_avoid_sign = -_avoid_sign
+			_stuck_flank_timer = 0.62
+
+	var world_ref: World3D = get_world_3d()
+	if world_ref == null:
+		return base_dir
+	var space: PhysicsDirectSpaceState3D = world_ref.direct_space_state
+	if space == null:
+		return base_dir
+
+	var origin: Vector3 = global_position + Vector3(0.0, 0.65, 0.0)
+	var side_vec: Vector3 = Vector3(-base_dir.z, 0.0, base_dir.x)
+
+	# Check forward center + left/right shoulder rays
+	var direct_blocked: bool = false
+	var center_hit: Dictionary = _cast_world_ray(space, origin, base_dir, lookahead)
+	if not center_hit.is_empty():
+		direct_blocked = true
+	else:
+		var left_hit: Dictionary = _cast_world_ray(space, origin + side_vec * body_radius, base_dir, lookahead * 0.85)
+		var right_hit: Dictionary = _cast_world_ray(space, origin - side_vec * body_radius, base_dir, lookahead * 0.85)
+		if not left_hit.is_empty() or not right_hit.is_empty():
+			direct_blocked = true
+
+	if not direct_blocked and _stuck_flank_timer <= 0.0:
+		return base_dir
+
+	# Evaluate fanned steering candidates (prefer open clearance + alignment + sticky side)
+	var candidate_angles: Array = [28.0, -28.0, 56.0, -56.0, 86.0, -86.0, 118.0, -118.0]
+	var probe_dist: float = lookahead * 1.18
+	var best_dir: Vector3 = base_dir
+	var best_score: float = -999.0
+	var best_sign: float = _avoid_sign
+
+	for deg_val in candidate_angles:
+		var ang_deg: float = float(deg_val)
+		var cand_dir: Vector3 = base_dir.rotated(Vector3.UP, deg_to_rad(ang_deg))
+		var cand_side: float = 1.0 if ang_deg >= 0.0 else -1.0
+		var hit: Dictionary = _cast_world_ray(space, origin, cand_dir, probe_dist)
+		var clear_ratio: float = 1.0
+		if not hit.is_empty():
+			var hit_dist: float = origin.distance_to(hit["position"])
+			clear_ratio = clampf(hit_dist / probe_dist, 0.0, 1.0)
+		var align_score: float = maxf(-0.2, cand_dir.dot(base_dir))
+		var sticky_bonus: float = 0.24 if (cand_side == _avoid_sign and (_avoid_commit_timer > 0.0 or _stuck_flank_timer > 0.0)) else 0.0
+		var flank_bonus: float = 0.35 if (_stuck_flank_timer > 0.0 and absf(ang_deg) >= 50.0 and absf(ang_deg) <= 95.0) else 0.0
+		var score: float = clear_ratio * 2.1 + align_score * 0.85 + sticky_bonus + flank_bonus
+		if score > best_score:
+			best_score = score
+			best_dir = cand_dir
+			best_sign = cand_side
+
+	if best_score > 0.35:
+		_avoid_sign = best_sign
+		_avoid_commit_timer = 0.36
+		return best_dir.normalized()
+
+	# Last resort: slide perpendicular to the wall normal if wedged head-on
+	if not center_hit.is_empty():
+		var n: Vector3 = center_hit["normal"]
+		n.y = 0.0
+		if n.length_squared() > 0.001:
+			var tangent: Vector3 = Vector3(-n.z, 0.0, n.x).normalized() * _avoid_sign
+			return tangent
+	return base_dir
+
+
+func _cast_world_ray(space: PhysicsDirectSpaceState3D, origin: Vector3, dir: Vector3, max_dist: float) -> Dictionary:
+	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(origin, origin + dir * max_dist, 1)
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	return space.intersect_ray(query)
 
 
 func get_speed_multiplier() -> float:

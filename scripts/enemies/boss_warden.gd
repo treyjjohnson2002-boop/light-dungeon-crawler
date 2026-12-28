@@ -152,11 +152,12 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 				_start_nova_charge()
 
 		State.CHASE:
-			_face_direction(dir, delta)
+			var steer: Vector3 = compute_avoidance_direction(dir, delta, 3.2, 0.85)
+			_face_direction(steer, delta)
 			weapon_pivot.rotation = weapon_pivot.rotation.lerp(Vector3.ZERO, 8.0 * delta)
 			core_mesh.scale = core_mesh.scale.lerp(Vector3.ONE, 8.0 * delta)
-			velocity.x = dir.x * move_speed * spd_mult
-			velocity.z = dir.z * move_speed * spd_mult
+			velocity.x = steer.x * move_speed * spd_mult
+			velocity.z = steer.z * move_speed * spd_mult
 
 			_decision_cooldown -= delta * spd_mult * tempo
 			if _decision_cooldown <= 0.0:

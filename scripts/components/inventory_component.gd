@@ -25,7 +25,7 @@ const ITEM_DB: Dictionary = {
 		"description": "Restore 45 HP",
 		"heal": 45,
 		"buy_price": 25,
-		"sell_value": 12,
+		"sell_value": 7,
 	},
 	"fury_elixir": {
 		"id": "fury_elixir",
@@ -38,7 +38,7 @@ const ITEM_DB: Dictionary = {
 		"buff_mult": 1.45,
 		"buff_duration": 15.0,
 		"buy_price": 60,
-		"sell_value": 28,
+		"sell_value": 16,
 	},
 	"tempered_blade": {
 		"id": "tempered_blade",
@@ -50,7 +50,7 @@ const ITEM_DB: Dictionary = {
 		"description": "+6 Sword Damage",
 		"melee_bonus": 6,
 		"buy_price": 52,
-		"sell_value": 24,
+		"sell_value": 13,
 	},
 	"crimson_fang": {
 		"id": "crimson_fang",
@@ -63,7 +63,7 @@ const ITEM_DB: Dictionary = {
 		"melee_bonus": 12,
 		"spell_bonus": 4,
 		"buy_price": 120,
-		"sell_value": 55,
+		"sell_value": 32,
 	},
 	"obsidian_reaver": {
 		"id": "obsidian_reaver",
@@ -76,7 +76,7 @@ const ITEM_DB: Dictionary = {
 		"melee_bonus": 22,
 		"spell_bonus": 8,
 		"buy_price": 240,
-		"sell_value": 115,
+		"sell_value": 68,
 	},
 	"crypt_brigandine": {
 		"id": "crypt_brigandine",
@@ -89,7 +89,7 @@ const ITEM_DB: Dictionary = {
 		"defense_bonus": 3,
 		"max_hp_bonus": 15,
 		"buy_price": 55,
-		"sell_value": 26,
+		"sell_value": 14,
 	},
 	"knight_plate": {
 		"id": "knight_plate",
@@ -102,7 +102,7 @@ const ITEM_DB: Dictionary = {
 		"defense_bonus": 6,
 		"max_hp_bonus": 30,
 		"buy_price": 125,
-		"sell_value": 60,
+		"sell_value": 35,
 	},
 	"cinder_mail": {
 		"id": "cinder_mail",
@@ -116,7 +116,7 @@ const ITEM_DB: Dictionary = {
 		"max_hp_bonus": 25,
 		"fire_res": 35,
 		"buy_price": 95,
-		"sell_value": 48,
+		"sell_value": 28,
 	},
 	"glacier_plate": {
 		"id": "glacier_plate",
@@ -130,7 +130,7 @@ const ITEM_DB: Dictionary = {
 		"max_hp_bonus": 30,
 		"frost_res": 35,
 		"buy_price": 105,
-		"sell_value": 54,
+		"sell_value": 32,
 	},
 	"ember_cuirass": {
 		"id": "ember_cuirass",
@@ -144,7 +144,7 @@ const ITEM_DB: Dictionary = {
 		"max_hp_bonus": 45,
 		"fire_res": 25,
 		"buy_price": 220,
-		"sell_value": 110,
+		"sell_value": 64,
 	},
 	"storm_hauberk": {
 		"id": "storm_hauberk",
@@ -158,7 +158,7 @@ const ITEM_DB: Dictionary = {
 		"max_hp_bonus": 40,
 		"lightning_res": 40,
 		"buy_price": 165,
-		"sell_value": 85,
+		"sell_value": 50,
 	},
 	"plague_carapace": {
 		"id": "plague_carapace",
@@ -172,7 +172,7 @@ const ITEM_DB: Dictionary = {
 		"max_hp_bonus": 40,
 		"poison_res": 40,
 		"buy_price": 165,
-		"sell_value": 85,
+		"sell_value": 50,
 	},
 	"prismatic_mantle": {
 		"id": "prismatic_mantle",
@@ -189,7 +189,7 @@ const ITEM_DB: Dictionary = {
 		"lightning_res": 25,
 		"poison_res": 25,
 		"buy_price": 290,
-		"sell_value": 155,
+		"sell_value": 92,
 	},
 	"warden_aegis": {
 		"id": "warden_aegis",
@@ -206,7 +206,7 @@ const ITEM_DB: Dictionary = {
 		"lightning_res": 15,
 		"poison_res": 15,
 		"buy_price": 360,
-		"sell_value": 185,
+		"sell_value": 112,
 	},
 	"ember_signet": {
 		"id": "ember_signet",
@@ -219,7 +219,7 @@ const ITEM_DB: Dictionary = {
 		"spell_bonus": 10,
 		"fire_res": 15,
 		"buy_price": 110,
-		"sell_value": 52,
+		"sell_value": 30,
 	},
 	"guardian_charm": {
 		"id": "guardian_charm",
@@ -232,7 +232,7 @@ const ITEM_DB: Dictionary = {
 		"max_hp_bonus": 35,
 		"defense_bonus": 2,
 		"buy_price": 120,
-		"sell_value": 58,
+		"sell_value": 34,
 	},
 	"hearthstone_amulet": {
 		"id": "hearthstone_amulet",
@@ -246,7 +246,7 @@ const ITEM_DB: Dictionary = {
 		"fire_res": 30,
 		"frost_res": 30,
 		"buy_price": 110,
-		"sell_value": 55,
+		"sell_value": 32,
 	},
 	"grounded_talisman": {
 		"id": "grounded_talisman",
@@ -260,7 +260,7 @@ const ITEM_DB: Dictionary = {
 		"lightning_res": 30,
 		"poison_res": 30,
 		"buy_price": 115,
-		"sell_value": 58,
+		"sell_value": 34,
 	},
 	"elemental_ward_ring": {
 		"id": "elemental_ward_ring",
@@ -277,7 +277,7 @@ const ITEM_DB: Dictionary = {
 		"lightning_res": 25,
 		"poison_res": 25,
 		"buy_price": 195,
-		"sell_value": 98,
+		"sell_value": 58,
 	},
 	"warden_crown": {
 		"id": "warden_crown",
@@ -291,7 +291,7 @@ const ITEM_DB: Dictionary = {
 		"max_hp_bonus": 45,
 		"speed_bonus": 1.0,
 		"buy_price": 380,
-		"sell_value": 195,
+		"sell_value": 118,
 	},
 }
 
@@ -639,6 +639,17 @@ func get_snapshot() -> Dictionary:
 		"relic": equipped_relic.duplicate(true),
 		"bonuses": get_stat_bonuses(),
 	}
+
+
+func import_snapshot(snap: Dictionary) -> void:
+	if snap.is_empty():
+		return
+	gold = int(snap.get("gold", 0))
+	bag = (snap.get("bag", []) as Array).duplicate(true)
+	equipped_weapon = (snap.get("weapon", {}) as Dictionary).duplicate(true)
+	equipped_armor = (snap.get("armor", {}) as Dictionary).duplicate(true)
+	equipped_relic = (snap.get("relic", {}) as Dictionary).duplicate(true)
+	_emit_snapshot()
 
 
 func _make_entry(def: Dictionary, qty: int) -> Dictionary:

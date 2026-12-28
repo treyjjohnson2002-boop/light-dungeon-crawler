@@ -9,6 +9,7 @@ extends CanvasLayer
 @onready var hp_label: Label = $MarginContainer/VBoxContainer/StatsPanel/StatsVBox/HpLabel
 @onready var xp_label: Label = $MarginContainer/VBoxContainer/StatsPanel/StatsVBox/XpLabel
 @onready var xp_bar: ProgressBar = $MarginContainer/VBoxContainer/StatsPanel/StatsVBox/XpBar
+@onready var dash_label: Label = $MarginContainer/VBoxContainer/StatsPanel/StatsVBox/DashLabel
 @onready var dash_bar: ProgressBar = $MarginContainer/VBoxContainer/StatsPanel/StatsVBox/DashBar
 @onready var ranged_label: Label = $MarginContainer/VBoxContainer/StatsPanel/StatsVBox/RangedLabel
 @onready var ranged_bar: ProgressBar = $MarginContainer/VBoxContainer/StatsPanel/StatsVBox/RangedBar
@@ -149,13 +150,37 @@ func _ready() -> void:
 			_on_player_element_changed(player.peer_id, str(spell["id"]), str(spell["label"]), spell["color"])
 		if player.inventory:
 			_on_player_inventory_changed(player.peer_id, player.inventory.get_snapshot())
+	_style_stamina_bar()
 	_sync_crosshair()
+
+
+func _style_stamina_bar() -> void:
+	var bg_sb := StyleBoxFlat.new()
+	bg_sb.bg_color = Color(0.08, 0.11, 0.14, 0.92)
+	bg_sb.set_border_width_all(1)
+	bg_sb.border_color = Color(0.28, 0.36, 0.42, 0.7)
+	bg_sb.set_corner_radius_all(3)
+	dash_bar.add_theme_stylebox_override("background", bg_sb)
+
+	var fill_sb := StyleBoxFlat.new()
+	fill_sb.bg_color = Color(0.24, 0.84, 0.62, 1.0)
+	fill_sb.set_corner_radius_all(3)
+	dash_bar.add_theme_stylebox_override("fill", fill_sb)
 
 
 func _process(delta: float) -> void:
 	var player: Player = _get_local_player()
 	if player:
-		dash_bar.value = player.get_dash_ready_ratio() * 100.0
+		var stam_cur: float = player.get_stamina()
+		var stam_max: float = player.get_max_stamina()
+		dash_bar.value = player.get_stamina_ratio() * 100.0
+		dash_label.text = "Stamina: %d / %d (Shift Dash | Space Jump)" % [int(round(stam_cur)), int(round(stam_max))]
+		if player.is_stamina_flashing():
+			dash_label.add_theme_color_override("font_color", Color(1.0, 0.34, 0.30, 1.0))
+		elif stam_cur < player.dash_stamina_cost:
+			dash_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.36, 1.0))
+		else:
+			dash_label.add_theme_color_override("font_color", Color(0.76, 0.96, 0.88, 1.0))
 		ranged_bar.value = player.get_ranged_ready_ratio() * 100.0
 		var status_parts: Array = []
 		var status_col: Color = Color(1.0, 0.65, 0.2, 1.0)

@@ -1,6 +1,19 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/main_menu.gd" id="1_menu"]
+[ext_resource type="Script" path="res://scripts/visuals/menu_cave_scene.gd" id="2_cave"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+bg_color = Color(0.055, 0.065, 0.105, 0.78)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.72, 0.58, 0.28, 0.55)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
 
 [node name="MainMenu" type="Control"]
 layout_mode = 3
@@ -11,6 +24,25 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_menu")
 
+[node name="CaveViewportContainer" type="SubViewportContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+stretch = true
+
+[node name="CaveViewport" type="SubViewport" parent="CaveViewportContainer"]
+own_world_3d = true
+handle_input_locally = false
+msaa_3d = 1
+size = Vector2i(1280, 720)
+render_target_update_mode = 4
+
+[node name="MenuCaveScene" type="Node3D" parent="CaveViewportContainer/CaveViewport"]
+script = ExtResource("2_cave")
+
 [node name="Backdrop" type="ColorRect" parent="."]
 layout_mode = 1
 anchors_preset = 15
@@ -18,9 +50,24 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.05, 0.05, 0.09, 1)
+mouse_filter = 2
+color = Color(0.02, 0.03, 0.06, 0.16)
 
-[node name="CenterContainer" type="CenterContainer" parent="."]
+[node name="SceneCaption" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 22.0
+offset_top = -42.0
+offset_right = 460.0
+offset_bottom = -14.0
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.95, 0.86, 0.62, 0.88)
+theme_override_font_sizes/font_size = 15
+text = "Preparing at the Whispering Cave Mouth..."
+
+[node name="CenterContainer" type="Control" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -29,58 +76,69 @@ grow_horizontal = 2
 grow_vertical = 2
 
 [node name="MainPanel" type="PanelContainer" parent="CenterContainer"]
-custom_minimum_size = Vector2(980, 610)
-layout_mode = 2
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.42
+anchor_top = 0.035
+anchor_right = 0.982
+anchor_bottom = 0.965
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
 
 [node name="MainMargin" type="MarginContainer" parent="CenterContainer/MainPanel"]
 layout_mode = 2
-theme_override_constants/margin_left = 20
-theme_override_constants/margin_top = 18
-theme_override_constants/margin_right = 20
-theme_override_constants/margin_bottom = 18
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_bottom = 16
 
 [node name="RootVBox" type="VBoxContainer" parent="CenterContainer/MainPanel/MainMargin"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 10
 
 [node name="HeaderVBox" type="VBoxContainer" parent="CenterContainer/MainPanel/MainMargin/RootVBox"]
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 3
 
 [node name="TitleLabel" type="Label" parent="CenterContainer/MainPanel/MainMargin/RootVBox/HeaderVBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 32
+theme_override_colors/font_color = Color(1, 0.92, 0.68, 1)
+theme_override_font_sizes/font_size = 28
 text = "LIGHT DUNGEON CRAWLER"
 horizontal_alignment = 1
 
 [node name="TreasuryLabel" type="Label" parent="CenterContainer/MainPanel/MainMargin/RootVBox/HeaderVBox"]
 layout_mode = 2
-theme_override_font_sizes/font_size = 17
+theme_override_font_sizes/font_size = 15
 text = "Treasury Gold: 0g   |   Runs Completed: 0   |   Difficulty: Adventurer (1/4 Unlocked)"
 horizontal_alignment = 1
 
 [node name="FeedbackLabel" type="Label" parent="CenterContainer/MainPanel/MainMargin/RootVBox/HeaderVBox"]
 layout_mode = 2
+theme_override_font_sizes/font_size = 13
 text = "Gold earned in dungeon runs accumulates here! Unlock starter items & hero cosmetics."
 horizontal_alignment = 1
+autowrap_mode = 3
 
 [node name="BodyHBox" type="HBoxContainer" parent="CenterContainer/MainPanel/MainMargin/RootVBox"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 20
+theme_override_constants/separation = 14
 
 [node name="LeftColumn" type="VBoxContainer" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox"]
-custom_minimum_size = Vector2(310, 0)
+custom_minimum_size = Vector2(256, 0)
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
 [node name="HeroPreviewRect" type="TextureRect" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/LeftColumn"]
-custom_minimum_size = Vector2(156, 156)
+custom_minimum_size = Vector2(118, 118)
 layout_mode = 2
 stretch_mode = 5
 
 [node name="LoadoutSummaryLabel" type="Label" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/LeftColumn"]
 layout_mode = 2
+theme_override_font_sizes/font_size = 12
 text = "Cloak: Royal Crimson  |  Aura: Torchlit Steel"
 horizontal_alignment = 1
 autowrap_mode = 3
@@ -92,27 +150,27 @@ horizontal_alignment = 1
 
 [node name="DifficultyBox" type="VBoxContainer" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/LeftColumn"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 5
 
 [node name="CameraModeButton" type="Button" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/LeftColumn"]
-custom_minimum_size = Vector2(0, 34)
+custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
 text = "Camera: Isometric (Press V in-game)"
 
 [node name="PlayButton" type="Button" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/LeftColumn"]
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
-theme_override_font_sizes/font_size = 18
+theme_override_font_sizes/font_size = 17
 text = "ENTER DUNGEON (8 ROOMS)"
 
 [node name="ResetProgressButton" type="Button" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/LeftColumn"]
-custom_minimum_size = Vector2(0, 32)
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.52, 0.46, 1)
 text = "Reset Gold & Shop Items"
 
 [node name="QuitButton" type="Button" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/LeftColumn"]
-custom_minimum_size = Vector2(0, 34)
+custom_minimum_size = Vector2(0, 30)
 layout_mode = 2
 text = "Quit Game"
 
@@ -123,22 +181,23 @@ theme_override_constants/separation = 8
 
 [node name="ShopTabsRow" type="HBoxContainer" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/RightColumn"]
 layout_mode = 2
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
 [node name="StarterTabButton" type="Button" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/RightColumn/ShopTabsRow"]
-custom_minimum_size = Vector2(0, 38)
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "[ STARTER SHOP ]"
 
 [node name="CosmeticsTabButton" type="Button" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/RightColumn/ShopTabsRow"]
-custom_minimum_size = Vector2(0, 38)
+custom_minimum_size = Vector2(0, 34)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Cosmetics Shop"
 
 [node name="ShopHintLabel" type="Label" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/RightColumn"]
 layout_mode = 2
+theme_override_font_sizes/font_size = 13
 text = "Buy permanent starter supplies & gear with accumulated gold:"
 autowrap_mode = 3
 
@@ -149,4 +208,4 @@ size_flags_vertical = 3
 [node name="ShopList" type="VBoxContainer" parent="CenterContainer/MainPanel/MainMargin/RootVBox/BodyHBox/RightColumn/ShopScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 8
+theme_override_constants/separation = 7

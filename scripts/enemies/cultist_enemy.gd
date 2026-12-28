@@ -74,16 +74,20 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 	match _state:
 		State.REPOSITION, State.COOLDOWN:
 			var move_dir: Vector3 = Vector3.ZERO
+			var move_scale: float = 1.0
 			if dist > preferred_max_range:
 				move_dir = dir
 			elif dist < preferred_min_range:
-				move_dir = -dir * 0.85
+				move_dir = -dir
+				move_scale = 0.85
 			else:
 				var strafe: Vector3 = Vector3(-dir.z, 0.0, dir.x) * _strafe_sign
-				move_dir = strafe * 0.6
+				move_dir = strafe
+				move_scale = 0.6
 
-			velocity.x = move_dir.x * move_speed * spd_mult
-			velocity.z = move_dir.z * move_speed * spd_mult
+			var steer: Vector3 = compute_avoidance_direction(move_dir, delta, 2.3, 0.42)
+			velocity.x = steer.x * move_speed * move_scale * spd_mult
+			velocity.z = steer.z * move_speed * move_scale * spd_mult
 			staff_orb.scale = staff_orb.scale.lerp(Vector3.ONE, 8.0 * delta)
 			staff_pivot.rotation = staff_pivot.rotation.lerp(Vector3.ZERO, 8.0 * delta)
 

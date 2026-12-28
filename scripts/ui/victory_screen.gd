@@ -1,0 +1,94 @@
+class_name VictoryScreen
+extends Control
+## Post-run 3D Victory Screen displaying the Hero dragging their gilded treasure chest
+## out of the cave mouth beside a roaring fire pit, with Next Difficulty & Keep Gear options.
+
+@onready var title_label: Label = $PanelRoot/VictoryPanel/Margin/VBox/TitleLabel
+@onready var subtitle_label: Label = $PanelRoot/VictoryPanel/Margin/VBox/SubtitleLabel
+@onready var stats_label: Label = $PanelRoot/VictoryPanel/Margin/VBox/StatsLabel
+@onready var unlock_label: Label = $PanelRoot/VictoryPanel/Margin/VBox/UnlockLabel
+@onready var diff_buttons_vbox: VBoxContainer = $PanelRoot/VictoryPanel/Margin/VBox/DiffButtonsVBox
+@onready var keep_gear_check: CheckBox = $PanelRoot/VictoryPanel/Margin/VBox/KeepGearCheck
+@onready var next_run_button: Button = $PanelRoot/VictoryPanel/Margin/VBox/NextRunButton
+@onready var main_menu_button: Button = $PanelRoot/VictoryPanel/Margin/VBox/MainMenuButton
+
+var _selected_tier: int = 1
+
+
+func _ready() -> void:
+	get_tree().paused = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+	var summary: Dictionary = GameState.last_victory_summary
+	var cleared_name: String = str(summary.get("cleared_tier_name", GameState.get_difficulty_info()["name"]))
+	var newly_unlocked: int = int(summary.get("newly_unlocked_tier", 0))
+	var zones_cleared: int = int(summary.get("zones_cleared", 8))
+
+	title_label.text = "VICTORY — DUNGEON CONQUERED!"
+	subtitle_label.text = "You hauled the Warden's hoard out of the %s depths (%d rooms cleared)!" % [cleared_name, zones_cleared]
+	stats_label.text = "Treasury Gold: %dg   |   Total Runs Won: %d   |   Unlocked Tiers: %d/%d" % [
+		GameState.banked_gold,
+		GameState.runs_completed,
+		GameState.highest_unlocked_difficulty,
+		GameState.DIFFICULTY_TIERS.size(),
+	]
+
+	if newly_unlocked > 0:
+		var u_info: Dictionary = GameState.get_difficulty_info(newly_unlocked)
+		unlock_label.visible = true
+		unlock_label.text = "NEW DIFFICULTY UNLOCKED: Tier %d — %s!" % [newly_unlocked, str(u_info["name"])]
+		unlock_label.add_theme_color_override("font_color", u_info["color"])
+		_selected_tier = newly_unlocked
+	else:
+		unlock_label.visible = false
+		_selected_tier = GameState.current_difficulty_tier
+
+	var has_carried: bool = not GameState.carried_run_state.is_empty()
+	keep_gear_check.visible = has_carried
+	keep_gear_check.button_pressed = has_carried
+
+	next_run_button.pressed.connect(_on_next_run_pressed)
+	main_menu_button.pressed.connect(_on_main_menu_pressed)
+	_refresh_difficulty_buttons()
+
+
+func _refresh_difficulty_buttons() -> void:
+	for child in diff_buttons_vbox.get_children():
+		child.queue_free()
+
+	for tier_info in GameState.DIFFICULTY_TIERS:
+		var t_num: int = int(tier_info["tier"])
+		var t_name: String = str(tier_info["name"])
+		var is_unlocked: bool = t_num <= GameState.highest_unlocked_difficulty
+		var is_selected: bool = t_num == _selected_tier
+
+		var btn: Button = Button.new()
+		btn.custom_minimum_size = Vector2(0, 44)
+		btn.disabled = not is_unlocked
+		if is_unlocked:
+			var tag: String = "[SELECTED] " if is_selected else ""
+			btn.text = "%sTier %d: %s — %s" % [tag, t_num, t_name, str(tier_info["summary"])]
+			btn.add_theme_color_override("font_color", tier_info["color"])
+			var chosen: int = t_num
+			btn.pressed.connect(func() -> void:
+				_selected_tier = chosen
+				_refresh_difficulty_buttons()
+			)
+		else:
+			btn.text = "Tier %d: %s [LOCKED — Beat Tier %d]" % [t_num, t_name, t_num - 1]
+		diff_buttons_vbox.add_child(btn)
+
+	var sel_name: String = str(GameState.get_difficulty_info(_selected_tier)["name"])
+	next_run_button.text = "ENTER NEXT RUN (%s)" % sel_name
+
+
+func _on_next_run_pressed() -> void:
+	GameState.set_difficulty_tier(_selected_tier)
+	if not keep_gear_check.visible or not keep_gear_check.button_pressed:
+		GameState.carried_run_state = {}
+	get_tree().change_scene_to_file("res://scenes/main.tscn")
+
+
+func _on_main_menu_pressed() -> void:
+	GameState.carried_run_state = {}
+	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")

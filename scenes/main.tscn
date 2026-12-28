@@ -22,7 +22,7 @@ glow_strength = 0.95
 glow_bloom = 0.22
 fog_enabled = true
 fog_light_color = Color(0.11, 0.11, 0.17, 1)
-fog_density = 0.012
+fog_density = 0.0085
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_floor"]
 albedo_color = Color(0.22, 0.23, 0.27, 1)

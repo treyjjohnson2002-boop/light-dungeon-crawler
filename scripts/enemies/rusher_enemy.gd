@@ -93,13 +93,15 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 
 	match _state:
 		State.CHASE:
-			_face_direction(dir, delta)
 			weapon_pivot.rotation = weapon_pivot.rotation.lerp(Vector3.ZERO, 10.0 * delta)
 			if dist <= attack_range:
+				_face_direction(dir, delta)
 				_start_windup(dir)
 			else:
-				velocity.x = dir.x * move_speed * spd_mult
-				velocity.z = dir.z * move_speed * spd_mult
+				var steer: Vector3 = compute_avoidance_direction(dir, delta, 2.5, 0.44)
+				_face_direction(steer, delta)
+				velocity.x = steer.x * move_speed * spd_mult
+				velocity.z = steer.z * move_speed * spd_mult
 
 		State.WINDUP:
 			velocity.x = move_toward(velocity.x, 0.0, 28.0 * delta)

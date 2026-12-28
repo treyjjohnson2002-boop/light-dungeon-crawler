@@ -62,10 +62,10 @@ show_percentage = false
 
 [node name="DashLabel" type="Label" parent="MarginContainer/VBoxContainer/StatsPanel/StatsVBox"]
 layout_mode = 2
-text = "Dash (Space)"
+text = "Stamina: 100 / 100 (Shift Dash | Space Jump)"
 
 [node name="DashBar" type="ProgressBar" parent="MarginContainer/VBoxContainer/StatsPanel/StatsVBox"]
-custom_minimum_size = Vector2(268, 10)
+custom_minimum_size = Vector2(268, 13)
 layout_mode = 2
 value = 100.0
 show_percentage = false
@@ -161,7 +161,8 @@ Mouse — Aim / Look
 LMB / J — 3-Hit Sword Combo
 RMB / K — Cast Elemental Spell
 Q — Cycle Unlocked Spells
-Space / Shift — Dash (i-frames)
+Space — Jump (Stamina)
+Shift — Dash i-frames (Stamina)
 H — Drink Health Potion
 I / Tab — Inventory & Armory
 E — Door / Chest / Merchant

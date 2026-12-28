@@ -30,7 +30,8 @@ func rebuild_for_room(
 	avoid_points: Array,
 	is_boss: bool = false,
 	is_entrance_room: bool = false,
-	skip_random_terrain: bool = false
+	skip_random_terrain: bool = false,
+	has_open_south_entry: bool = false
 ) -> void:
 	if _dynamic_root and is_instance_valid(_dynamic_root):
 		_dynamic_root.queue_free()
@@ -49,7 +50,7 @@ func rebuild_for_room(
 
 	_build_ceiling_and_vaults(room_size, wall_height, theme_id, wall_color, torch_color, accent_color, is_boss, is_entrance_room)
 	_build_architectural_trim(half_w, half_d, wall_height, theme_id, wall_color)
-	_build_south_entrance_arch(half_d, theme_id, wall_color, is_entrance_room)
+	_build_south_entrance_arch(half_d, theme_id, wall_color, is_entrance_room, has_open_south_entry)
 	_build_wall_depth_relief(half_w, half_d, wall_height, theme_id, wall_color, accent_color)
 	_build_floor_relief_and_runes(half_w, half_d, theme_id, wall_color, accent_color, is_boss)
 	if not is_boss and not skip_random_terrain:
@@ -421,8 +422,8 @@ func _build_architectural_trim(half_w: float, half_d: float, wall_height: float,
 		_dynamic_root.add_child(inst)
 
 
-func _build_south_entrance_arch(half_d: float, theme_id: String, wall_color: Color, is_entrance_room: bool) -> void:
-	# Decorative sealed entrance archway behind the player spawn so looking back in FP feels grounded
+func _build_south_entrance_arch(half_d: float, theme_id: String, wall_color: Color, is_entrance_room: bool, has_open_south_entry: bool = false) -> void:
+	# Decorative entrance archway framing the south wall (left open when connected to a stone hallway!)
 	var arch_mat: ShaderMaterial = DungeonTextures.create_cutout_wall_material(wall_color.lightened(0.08), 0.54, 0.1, theme_id)
 	var recess_mat: StandardMaterial3D = StandardMaterial3D.new()
 	recess_mat.albedo_color = Color(0.18, 0.26, 0.34, 1.0) if is_entrance_room else Color(0.04, 0.04, 0.06, 1.0)
@@ -449,13 +450,14 @@ func _build_south_entrance_arch(half_d: float, theme_id: String, wall_color: Col
 	l_inst.position = Vector3(0.0, 3.65, z_pos)
 	_dynamic_root.add_child(l_inst)
 
-	var backing: BoxMesh = BoxMesh.new()
-	backing.size = Vector3(3.8, 3.3, 0.18)
-	backing.material = recess_mat
-	var b_inst: MeshInstance3D = MeshInstance3D.new()
-	b_inst.mesh = backing
-	b_inst.position = Vector3(0.0, 1.65, half_d - 0.56)
-	_dynamic_root.add_child(b_inst)
+	if not has_open_south_entry:
+		var backing: BoxMesh = BoxMesh.new()
+		backing.size = Vector3(3.8, 3.3, 0.18)
+		backing.material = recess_mat
+		var b_inst: MeshInstance3D = MeshInstance3D.new()
+		b_inst.mesh = backing
+		b_inst.position = Vector3(0.0, 1.65, half_d - 0.56)
+		_dynamic_root.add_child(b_inst)
 
 
 func _build_wall_depth_relief(

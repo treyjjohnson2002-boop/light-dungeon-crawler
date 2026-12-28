@@ -120,15 +120,16 @@ func _process(delta: float) -> void:
 			max_spread = maxf(max_spread, focus.distance_to(player.global_position))
 		extra_zoom = minf(max_extra_zoom, max_spread * coop_zoom_factor)
 
+	var local_focus: Vector3 = focus - GameState.current_room_center
 	var half_w: float = maxf(8.0, GameState.current_room_half_size.x)
 	var half_d: float = maxf(8.0, GameState.current_room_half_size.y)
 	var south_start: float = maxf(1.0, half_d - 6.8)
-	var south_t: float = clampf((focus.z - south_start) / 5.5, 0.0, 1.0)
+	var south_t: float = clampf((local_focus.z - south_start) / 5.5, 0.0, 1.0)
 	var side_start: float = maxf(2.0, half_w - 5.2)
 	var side_x_bias: float = 0.0
-	if absf(focus.x) > side_start:
-		var side_t: float = clampf((absf(focus.x) - side_start) / 4.2, 0.0, 1.0)
-		side_x_bias = -signf(focus.x) * side_t * side_wall_inward_shift
+	if absf(local_focus.x) > side_start:
+		var side_t: float = clampf((absf(local_focus.x) - side_start) / 4.2, 0.0, 1.0)
+		side_x_bias = -signf(local_focus.x) * side_t * side_wall_inward_shift
 
 	var adaptive_offset: Vector3 = camera_offset + Vector3(
 		side_x_bias,

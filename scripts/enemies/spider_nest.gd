@@ -299,6 +299,7 @@ func _hatch_spider() -> void:
 	var is_extra_respawn: bool = _total_spawned > max_rewarded_spawns
 
 	# Pick a safe spawn offset around the nest, clear of outer & interior walls
+	var room_c: Vector3 = GameState.current_room_center
 	var clamp_x: float = maxf(2.0, GameState.current_room_half_size.x - 1.8)
 	var clamp_z: float = maxf(2.0, GameState.current_room_half_size.y - 2.0)
 	var spawn_pos: Vector3 = Vector3(global_position.x, 0.2, global_position.z)
@@ -306,8 +307,8 @@ func _hatch_spider() -> void:
 	for attempt in range(8):
 		var ang: float = base_ang + (TAU / 8.0) * float(attempt)
 		var cand: Vector3 = global_position + Vector3(cos(ang) * spawn_radius, 0.2, sin(ang) * spawn_radius)
-		cand.x = clampf(cand.x, -clamp_x, clamp_x)
-		cand.z = clampf(cand.z, -clamp_z, clamp_z)
+		cand.x = clampf(cand.x, room_c.x - clamp_x, room_c.x + clamp_x)
+		cand.z = clampf(cand.z, room_c.z - clamp_z, room_c.z + clamp_z)
 		var blocked: bool = false
 		for w in GameState.current_wall_rects:
 			var wp: Vector3 = w["pos"]

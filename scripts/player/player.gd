@@ -12,6 +12,13 @@ extends CharacterBody3D
 @export var dash_speed: float = 17.5
 @export var dash_duration: float = 0.18
 @export var dash_cooldown: float = 0.9
+@export var dash_lockout: float = 0.28
+@export var jump_velocity: float = 9.4
+@export var max_stamina: float = 100.0
+@export var stamina_regen_rate: float = 28.0
+@export var stamina_regen_delay: float = 0.50
+@export var dash_stamina_cost: float = 35.0
+@export var jump_stamina_cost: float = 18.0
 
 @export var melee_damage: int = 25
 @export var combo_reset_window: float = 0.95
@@ -53,6 +60,11 @@ var _walk_phase: float = 0.0
 var _dash_timer: float = 0.0
 var _dash_cooldown_timer: float = 0.0
 var _dash_dir: Vector3 = Vector3.FORWARD
+var _stamina: float = 100.0
+var _stamina_regen_timer: float = 0.0
+var _coyote_timer: float = 0.0
+var _jump_buffer_timer: float = 0.0
+var _low_stamina_flash: float = 0.0
 
 # 3-hit melee combo state
 var _combo_step: int = 0
@@ -100,6 +112,7 @@ var _armor_trim_material: StandardMaterial3D
 
 func _ready() -> void:
 	_base_max_health = health.max_health
+	_stamina = max_stamina
 	melee_hitbox.damage = melee_damage
 	melee_hitbox.owner_id = peer_id
 	melee_hitbox.team = "player"
@@ -138,6 +151,15 @@ func _ready() -> void:
 
 	GameState.register_player(peer_id, self)
 	GameState.camera_mode_changed.connect(_on_camera_mode_changed)
+	if not GameState.carried_run_state.is_empty():
+		var carried: Dictionary = GameState.carried_run_state
+		melee_damage = int(carried.get("melee_damage", melee_damage))
+		ranged_damage = int(carried.get("ranged_damage", ranged_damage))
+		_base_max_health = int(carried.get("base_max_health", _base_max_health))
+		if progression and carried.has("progression"):
+			progression.import_state(carried["progression"])
+		if inventory and carried.has("inventory"):
+			inventory.import_snapshot(carried["inventory"])
 	GameState.report_player_health(peer_id, health.current_health, health.max_health)
 	GameState.report_player_xp(peer_id, progression.current_xp, progression.xp_to_next, progression.level)
 	GameState.report_player_inventory(peer_id, inventory.get_snapshot())
@@ -145,6 +167,17 @@ func _ready() -> void:
 	_sync_equipment_stats(true)
 	_sync_active_spell_visuals()
 	_sync_camera_visibility(GameState.first_person_camera)
+
+
+func export_run_state(floor_loop: int) -> Dictionary:
+	return {
+		"floor_loop": floor_loop,
+		"melee_damage": melee_damage,
+		"ranged_damage": ranged_damage,
+		"base_max_health": _base_max_health,
+		"progression": progression.export_state() if progression else {},
+		"inventory": inventory.get_snapshot() if inventory else {},
+	}
 
 
 func _exit_tree() -> void:
@@ -164,6 +197,16 @@ func _physics_process(delta: float) -> void:
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	player_input.poll_local_input(cam, global_position)
 
+	if is_on_floor():
+		_coyote_timer = 0.10
+	elif _coyote_timer > 0.0:
+		_coyote_timer = maxf(0.0, _coyote_timer - delta)
+
+	if player_input.jump_pressed:
+		_jump_buffer_timer = 0.10
+	elif _jump_buffer_timer > 0.0:
+		_jump_buffer_timer = maxf(0.0, _jump_buffer_timer - delta)
+
 	if player_input.cycle_spell_pressed:
 		var info: Dictionary = progression.cycle_element()
 		GameState.log_event("Active Spell: %s (Lv %d)" % [info["label"], int(info["spell_level"])])
@@ -171,8 +214,11 @@ func _physics_process(delta: float) -> void:
 	if player_input.use_potion_pressed:
 		use_quick_potion()
 
+	if _jump_buffer_timer > 0.0 and _coyote_timer > 0.0 and _dash_timer <= 0.0:
+		_try_jump()
+
 	if player_input.dash_pressed and _dash_cooldown_timer <= 0.0 and _dash_timer <= 0.0:
-		_start_dash()
+		_try_start_dash()
 
 	if _dash_timer > 0.0:
 		velocity.x = _dash_dir.x * dash_speed
@@ -503,10 +549,26 @@ func apply_upgrade(choice: Dictionary) -> void:
 	progression.consume_level_up()
 
 
-func get_dash_ready_ratio() -> float:
-	if dash_cooldown <= 0.0:
+func get_stamina() -> float:
+	return _stamina
+
+
+func get_max_stamina() -> float:
+	return max_stamina
+
+
+func get_stamina_ratio() -> float:
+	if max_stamina <= 0.0:
 		return 1.0
-	return clampf(1.0 - (_dash_cooldown_timer / dash_cooldown), 0.0, 1.0)
+	return clampf(_stamina / max_stamina, 0.0, 1.0)
+
+
+func is_stamina_flashing() -> bool:
+	return _low_stamina_flash > 0.0
+
+
+func get_dash_ready_ratio() -> float:
+	return get_stamina_ratio()
 
 
 func get_ranged_ready_ratio() -> float:
@@ -522,6 +584,12 @@ func _tick_timers(delta: float) -> void:
 			health.external_invulnerable = false
 	if _dash_cooldown_timer > 0.0:
 		_dash_cooldown_timer = maxf(0.0, _dash_cooldown_timer - delta)
+	if _stamina_regen_timer > 0.0:
+		_stamina_regen_timer = maxf(0.0, _stamina_regen_timer - delta)
+	elif _dash_timer <= 0.0 and not health.is_dead and _stamina < max_stamina:
+		_stamina = minf(max_stamina, _stamina + stamina_regen_rate * delta)
+	if _low_stamina_flash > 0.0:
+		_low_stamina_flash = maxf(0.0, _low_stamina_flash - delta)
 	if _melee_cooldown_timer > 0.0:
 		_melee_cooldown_timer = maxf(0.0, _melee_cooldown_timer - delta)
 	if _ranged_cooldown_timer > 0.0:
@@ -610,6 +678,29 @@ func _handle_combat() -> void:
 		_perform_ranged()
 
 
+func _consume_stamina(cost: float) -> bool:
+	if _stamina < cost - 0.01:
+		_low_stamina_flash = 0.34
+		return false
+	_stamina = maxf(0.0, _stamina - cost)
+	_stamina_regen_timer = stamina_regen_delay
+	return true
+
+
+func _try_jump() -> void:
+	_jump_buffer_timer = 0.0
+	if not _consume_stamina(jump_stamina_cost):
+		return
+	_coyote_timer = 0.0
+	velocity.y = jump_velocity
+
+
+func _try_start_dash() -> void:
+	if not _consume_stamina(dash_stamina_cost):
+		return
+	_start_dash()
+
+
 func _start_dash() -> void:
 	var input_vec: Vector2 = player_input.move_vector
 	if input_vec.length_squared() > 0.01:
@@ -618,7 +709,7 @@ func _start_dash() -> void:
 		_dash_dir = _facing_dir
 
 	_dash_timer = dash_duration
-	_dash_cooldown_timer = dash_cooldown
+	_dash_cooldown_timer = dash_lockout
 	health.external_invulnerable = true
 	_facing_dir = _dash_dir
 
@@ -821,6 +912,17 @@ func _sync_camera_visibility(is_first_person: bool) -> void:
 
 
 func _update_walk_motion(delta: float) -> void:
+	if not is_on_floor():
+		visual.position.y = lerpf(visual.position.y, 0.04, 12.0 * delta)
+		var tuck: float = 0.42 if velocity.y > 0.0 else -0.22
+		if leg_pivot_l and leg_pivot_r:
+			leg_pivot_l.rotation.x = lerpf(leg_pivot_l.rotation.x, tuck, 12.0 * delta)
+			leg_pivot_r.rotation.x = lerpf(leg_pivot_r.rotation.x, -tuck * 0.55, 12.0 * delta)
+		if cape_pivot:
+			var air_cape: float = -deg_to_rad(42.0) if velocity.y > 0.0 else -deg_to_rad(58.0)
+			cape_pivot.rotation.x = lerpf(cape_pivot.rotation.x, air_cape, 10.0 * delta)
+		return
+
 	var horiz_speed: float = Vector2(velocity.x, velocity.z).length()
 	if horiz_speed > 0.35:
 		_walk_phase += delta * clampf(horiz_speed * 1.9, 6.0, 15.0)
@@ -846,7 +948,7 @@ func _update_walk_motion(delta: float) -> void:
 func _apply_gravity(delta: float) -> void:
 	if not is_on_floor():
 		velocity.y -= gravity * delta
-	else:
+	elif velocity.y < 0.0:
 		velocity.y = 0.0
 
 

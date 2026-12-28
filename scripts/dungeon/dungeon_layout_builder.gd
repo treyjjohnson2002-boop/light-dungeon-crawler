@@ -8,14 +8,14 @@ extends RefCounted
 ## - Boss Keep: Grand open vaulted citadel sanctum with corner obsidian buttresses.
 
 const WALL_THICK: float = 0.92
-const DOOR_WIDTH: float = 3.2
-const DOOR_HEIGHT: float = 3.0
+const DOOR_WIDTH: float = 3.6
+const DOOR_HEIGHT: float = 3.2
 
 
 static func generate_layout(zone: Dictionary, zone_idx: int) -> Dictionary:
 	var theme_id: String = str(zone.get("theme", "fortress"))
 	var is_boss: bool = bool(zone.get("is_boss", false))
-	var wall_h: float = float(zone.get("wall_height", 6.0))
+	var wall_h: float = float(zone.get("wall_height", 6.6))
 	var enemy_list: Array = zone.get("enemies", [])
 
 	if is_boss:
@@ -30,7 +30,7 @@ static func generate_layout(zone: Dictionary, zone_idx: int) -> Dictionary:
 
 
 static func _build_boss_layout(zone: Dictionary, wall_h: float) -> Dictionary:
-	var base_size: Vector2 = zone.get("base_size", Vector2(32.0, 30.0))
+	var base_size: Vector2 = zone.get("base_size", Vector2(40.0, 38.0))
 	var half_w: float = base_size.x * 0.5
 	var half_d: float = base_size.y * 0.5
 	var walls: Array = []
@@ -39,8 +39,8 @@ static func _build_boss_layout(zone: Dictionary, wall_h: float) -> Dictionary:
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			walls.append({
-				"pos": Vector3(sx * (half_w - 1.4), wall_h * 0.5, sz * (half_d - 1.4)),
-				"size": Vector3(2.4, wall_h, 2.4),
+				"pos": Vector3(sx * (half_w - 1.6), wall_h * 0.5, sz * (half_d - 1.6)),
+				"size": Vector3(2.8, wall_h, 2.8),
 				"style": "wall",
 				"has_collision": true,
 			})
@@ -62,13 +62,13 @@ static func _build_boss_layout(zone: Dictionary, wall_h: float) -> Dictionary:
 
 static func _build_cave_layout(zone: Dictionary, zone_idx: int, wall_h: float, enemy_list: Array) -> Dictionary:
 	# Caves are noticeably longer and meander with 2-3 randomized side branches!
-	var room_w: float = randf_range(24.0, 28.0)
-	var room_d: float = randf_range(34.0, 39.0)
+	var room_w: float = randf_range(31.0, 36.0)
+	var room_d: float = randf_range(44.0, 50.0)
 	var half_w: float = room_w * 0.5
 	var half_d: float = room_d * 0.5
 
 	var band_count: int = 5
-	var usable_d: float = room_d - 1.4
+	var usable_d: float = room_d - 1.6
 	var band_d: float = usable_d / float(band_count)
 
 	# Randomly choose 2 or 3 middle bands to carve deep branching cave alcoves
@@ -81,13 +81,13 @@ static func _build_cave_layout(zone: Dictionary, zone_idx: int, wall_h: float, e
 		var idx: int = middle_indices[b]
 		branch_sides[idx] = first_side if (b % 2 == 0) else -first_side
 
-	# Randomize gentle winding meander for the main cavern path (guarantees >= 3.8u corridor overlap)
+	# Randomize gentle winding meander for the main cavern path (guarantees >= 5.0u corridor overlap)
 	var meander_sign: float = -1.0 if randf() < 0.5 else 1.0
 	var band_centers: Array = [
 		0.0,
-		meander_sign * randf_range(1.2, 2.2),
-		-meander_sign * randf_range(1.2, 2.2),
-		meander_sign * randf_range(1.2, 2.1),
+		meander_sign * randf_range(1.6, 2.8),
+		-meander_sign * randf_range(1.6, 2.8),
+		meander_sign * randf_range(1.6, 2.6),
 		0.0,
 	]
 
@@ -101,11 +101,11 @@ static func _build_cave_layout(zone: Dictionary, zone_idx: int, wall_h: float, e
 
 	for i in range(band_count):
 		# Band 0 is North (-half_d), Band 4 is South (+half_d) — keep South entrance & North gate centered!
-		var z0: float = -half_d + 0.7 + float(i) * band_d
+		var z0: float = -half_d + 0.8 + float(i) * band_d
 		var z1: float = z0 + band_d
 		var z_mid: float = (z0 + z1) * 0.5
 		var cx: float = band_centers[i]
-		var tunnel_hw: float = 4.8 if (i == 0 or i == band_count - 1) else randf_range(4.1, 4.7)
+		var tunnel_hw: float = 5.8 if (i == 0 or i == band_count - 1) else randf_range(5.0, 5.8)
 
 		var open_left: float = cx - tunnel_hw
 		var open_right: float = cx + tunnel_hw
@@ -199,8 +199,8 @@ static func _build_ruins_layout(zone: Dictionary, _zone_idx: int, wall_h: float,
 	# Ruins mix open crumbling halls with 1-2 intact gated side chambers behind ChamberDoors!
 	var variant: int = randi() % 2
 	var mirror: float = -1.0 if randf() < 0.5 else 1.0
-	var room_w: float = randf_range(26.0, 29.0)
-	var room_d: float = randf_range(26.0, 30.0)
+	var room_w: float = randf_range(34.0, 38.0)
+	var room_d: float = randf_range(34.0, 39.0)
 	var half_w: float = room_w * 0.5
 	var half_d: float = room_d * 0.5
 
@@ -214,9 +214,9 @@ static func _build_ruins_layout(zone: Dictionary, _zone_idx: int, wall_h: float,
 
 	if variant == 0:
 		# Twin intact side crypts flanking a central ruined nave
-		var corr_hw: float = 5.4
-		var z_top: float = -half_d + 5.2
-		var z_bot: float = half_d - 6.0
+		var corr_hw: float = 6.6
+		var z_top: float = -half_d + 6.0
+		var z_bot: float = half_d - 6.8
 		var z_mid: float = (z_top + z_bot) * 0.5
 
 		# West Crypt & East Reliquary
@@ -231,7 +231,7 @@ static func _build_ruins_layout(zone: Dictionary, _zone_idx: int, wall_h: float,
 			var rx_min: float = minf(wall_x, outer_x)
 			var rx_max: float = maxf(wall_x, outer_x)
 			var r_center_x: float = (rx_min + rx_max) * 0.5
-			var door_z: float = z_mid + randf_range(-1.4, 1.4)
+			var door_z: float = z_mid + randf_range(-1.8, 1.8)
 
 			# Partition wall along X = wall_x with a doorway at door_z
 			_add_ns_wall_with_door(walls, wall_x, z_top, z_bot, door_z, wall_h)
@@ -252,29 +252,29 @@ static func _build_ruins_layout(zone: Dictionary, _zone_idx: int, wall_h: float,
 			sub_rooms[str(sp["id"])] = {
 				"title": str(sp["title"]),
 				"center": Vector3(r_center_x, 0.2, z_mid),
-				"min_x": rx_min + 1.8,
-				"max_x": rx_max - 1.8,
-				"min_z": z_top + 1.8,
-				"max_z": z_bot - 1.8,
+				"min_x": rx_min + 2.0,
+				"max_x": rx_max - 2.0,
+				"min_z": z_top + 2.0,
+				"max_z": z_bot - 2.0,
 				"enemies": [],
 			}
 			extra_lights.append({"pos": Vector3(r_center_x, 2.8, z_mid), "color": torch_col, "energy": 2.4})
 			avoid_pts.append(Vector3(wall_x, 0.0, door_z))
 			avoid_pts.append(Vector3(r_center_x, 0.0, z_mid))
 
-		pillars.append({"pos": Vector3(0.0, 0.0, z_mid), "size": Vector3(1.8, 3.8, 1.8)})
+		pillars.append({"pos": Vector3(0.0, 0.0, z_mid), "size": Vector3(1.9, 4.0, 1.9)})
 	else:
 		# Asymmetric large gated Cloister Wing on one side + crumbling open ruins on the other
 		var s: float = mirror
-		var wall_x: float = s * 4.4
+		var wall_x: float = s * 5.8
 		var outer_x: float = s * (half_w - 0.45)
 		var rx_min: float = minf(wall_x, outer_x)
 		var rx_max: float = maxf(wall_x, outer_x)
 		var r_center_x: float = (rx_min + rx_max) * 0.5
-		var z_top: float = -half_d + 4.8
-		var z_bot: float = half_d - 5.6
+		var z_top: float = -half_d + 5.6
+		var z_bot: float = half_d - 6.4
 		var z_mid: float = (z_top + z_bot) * 0.5
-		var door_z: float = z_mid + randf_range(-1.6, 1.6)
+		var door_z: float = z_mid + randf_range(-1.8, 1.8)
 		var title: String = "East Cloister" if s > 0.0 else "West Cloister"
 
 		_add_ns_wall_with_door(walls, wall_x, z_top, z_bot, door_z, wall_h)
@@ -294,21 +294,21 @@ static func _build_ruins_layout(zone: Dictionary, _zone_idx: int, wall_h: float,
 		sub_rooms["ruins_cloister"] = {
 			"title": title,
 			"center": Vector3(r_center_x, 0.2, z_mid),
-			"min_x": rx_min + 2.0,
-			"max_x": rx_max - 2.0,
-			"min_z": z_top + 2.0,
-			"max_z": z_bot - 2.0,
+			"min_x": rx_min + 2.2,
+			"max_x": rx_max - 2.2,
+			"min_z": z_top + 2.2,
+			"max_z": z_bot - 2.2,
 			"enemies": [],
 		}
 		extra_lights.append({"pos": Vector3(r_center_x, 2.8, z_mid), "color": torch_col, "energy": 2.6})
 		avoid_pts.append(Vector3(wall_x, 0.0, door_z))
 
 		# Opposite side: crumbling partial ruined wall stub for cover & silhouette
-		var opp_x: float = -s * 5.6
-		walls.append({"pos": Vector3(opp_x, wall_h * 0.34, -2.5), "size": Vector3(WALL_THICK, wall_h * 0.68, 5.2), "style": "wall", "has_collision": true})
-		pillars.append({"pos": Vector3(-s * 6.8, 0.0, 4.4), "size": Vector3(1.8, 3.6, 1.8)})
+		var opp_x: float = -s * 7.2
+		walls.append({"pos": Vector3(opp_x, wall_h * 0.34, -2.8), "size": Vector3(WALL_THICK, wall_h * 0.68, 6.0), "style": "wall", "has_collision": true})
+		pillars.append({"pos": Vector3(-s * 8.6, 0.0, 5.2), "size": Vector3(1.9, 3.8, 1.9)})
 
-	var hall_enemies: Array = _distribute_enemies_to_hall_and_rooms(enemy_list, sub_rooms, half_w, half_d, 4.2, true)
+	var hall_enemies: Array = _distribute_enemies_to_hall_and_rooms(enemy_list, sub_rooms, half_w, half_d, 5.4, true)
 	for he in hall_enemies:
 		avoid_pts.append(he["pos"])
 
@@ -332,8 +332,8 @@ static func _build_fortress_layout(zone: Dictionary, _zone_idx: int, theme_id: S
 	# Randomly chooses between 3 distinct architectural layouts (and optional mirror flip).
 	var variant: int = randi() % 3
 	var mirror: float = -1.0 if randf() < 0.5 else 1.0
-	var room_w: float = randf_range(28.0, 32.0)
-	var room_d: float = randf_range(28.0, 32.0)
+	var room_w: float = randf_range(36.0, 41.0)
+	var room_d: float = randf_range(36.0, 42.0)
 	var half_w: float = room_w * 0.5
 	var half_d: float = room_d * 0.5
 
@@ -353,9 +353,9 @@ static func _build_fortress_layout(zone: Dictionary, _zone_idx: int, theme_id: S
 
 	if variant == 0:
 		# Layout 0: Central Corridor + 3 Enclosed Wing Rooms (2 stacked rooms on one wing, 1 large room on opposite wing)
-		var corr_hw: float = 5.4
-		var z_north: float = -half_d + 4.4
-		var z_south: float = half_d - 5.2
+		var corr_hw: float = 6.8
+		var z_north: float = -half_d + 5.2
+		var z_south: float = half_d - 6.0
 		var z_split: float = (z_north + z_south) * 0.5
 
 		# Split Wing (2 stacked rooms on side = mirror)
@@ -386,8 +386,8 @@ static func _build_fortress_layout(zone: Dictionary, _zone_idx: int, theme_id: S
 		sub_rooms["wing_north"] = {
 			"title": room_titles[0],
 			"center": Vector3(cx_s, 0.2, door_z_n),
-			"min_x": rx0_s + 1.8, "max_x": rx1_s - 1.8,
-			"min_z": z_north + 1.8, "max_z": z_split - 1.8,
+			"min_x": rx0_s + 2.0, "max_x": rx1_s - 2.0,
+			"min_z": z_north + 2.0, "max_z": z_split - 2.0,
 			"enemies": [],
 		}
 		extra_lights.append({"pos": Vector3(cx_s, 2.9, door_z_n), "color": torch_col, "energy": 2.4})
@@ -407,8 +407,8 @@ static func _build_fortress_layout(zone: Dictionary, _zone_idx: int, theme_id: S
 		sub_rooms["wing_south"] = {
 			"title": room_titles[1],
 			"center": Vector3(cx_s, 0.2, door_z_s),
-			"min_x": rx0_s + 1.8, "max_x": rx1_s - 1.8,
-			"min_z": z_split + 1.8, "max_z": z_south - 1.8,
+			"min_x": rx0_s + 2.0, "max_x": rx1_s - 2.0,
+			"min_z": z_split + 2.0, "max_z": z_south - 2.0,
 			"enemies": [],
 		}
 		extra_lights.append({"pos": Vector3(cx_s, 2.9, door_z_s), "color": torch_col, "energy": 2.4})
@@ -441,7 +441,7 @@ static func _build_fortress_layout(zone: Dictionary, _zone_idx: int, theme_id: S
 		sub_rooms["wing_grand"] = {
 			"title": room_titles[2],
 			"center": Vector3(cx_o, 0.2, door_z_o),
-			"min_x": rx0_o + 1.8, "max_x": rx1_o - 1.8,
+			"min_x": rx0_o + 2.0, "max_x": rx1_o - 2.0,
 			"min_z": z_o_n + 2.0, "max_z": z_o_s - 2.0,
 			"enemies": [],
 		}
@@ -449,9 +449,9 @@ static func _build_fortress_layout(zone: Dictionary, _zone_idx: int, theme_id: S
 
 	elif variant == 1:
 		# Layout 1: South Entry Courtyard + Two Large Northern Sanctums with South-Facing Doors!
-		var corr_hw: float = 4.8
-		var z_div: float = 2.6
-		var z_top: float = -half_d + 4.8
+		var corr_hw: float = 6.2
+		var z_div: float = 3.2
+		var z_top: float = -half_d + 5.6
 		var z_mid: float = (z_top + z_div) * 0.5
 
 		for idx_s in range(2):
@@ -484,21 +484,21 @@ static func _build_fortress_layout(zone: Dictionary, _zone_idx: int, theme_id: S
 			sub_rooms[rid] = {
 				"title": rtitle,
 				"center": Vector3(cx, 0.2, z_mid),
-				"min_x": rx0 + 1.8, "max_x": rx1 - 1.8,
-				"min_z": z_top + 1.8, "max_z": z_div - 1.8,
+				"min_x": rx0 + 2.0, "max_x": rx1 - 2.0,
+				"min_z": z_top + 2.0, "max_z": z_div - 2.0,
 				"enemies": [],
 			}
 			extra_lights.append({"pos": Vector3(cx, 2.9, z_mid), "color": torch_col, "energy": 2.5})
 
 		# Flanking courtyard pillars in the open South hall
-		pillars.append({"pos": Vector3(-5.2, 0.0, half_d - 6.6), "size": Vector3(1.8, 4.0, 1.8)})
-		pillars.append({"pos": Vector3(5.2, 0.0, half_d - 6.6), "size": Vector3(1.8, 4.0, 1.8)})
+		pillars.append({"pos": Vector3(-6.6, 0.0, half_d - 7.8), "size": Vector3(1.9, 4.2, 1.9)})
+		pillars.append({"pos": Vector3(6.6, 0.0, half_d - 7.8), "size": Vector3(1.9, 4.2, 1.9)})
 
 	else:
 		# Layout 2: Grand Cross-Keep with Twin Symmetrical Side Guardrooms + Central Fortified Pillars
-		var corr_hw: float = 5.6
-		var z_top: float = -half_d + 4.8
-		var z_bot: float = half_d - 5.8
+		var corr_hw: float = 7.0
+		var z_top: float = -half_d + 5.6
+		var z_bot: float = half_d - 6.6
 		var z_mid: float = (z_top + z_bot) * 0.5
 
 		for idx_s in range(2):
