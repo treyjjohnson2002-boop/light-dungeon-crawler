@@ -147,5 +147,6 @@ func _fire_bolt(aim_dir: Vector3) -> void:
 			"poison_dps": 4,
 		}
 	bolt.setup(aim_dir, "enemy", 0, bolt_damage, spell_cfg)
+	SoundManager.play_enemy_cast(str(spell_cfg.get("id", "cultist_bolt")), global_position, false)
 	if _orb_mat:
 		_orb_mat.emission_energy_multiplier = 2.0

@@ -67,6 +67,8 @@ func _ready() -> void:
 
 	GameState.run_next_difficulty_chosen.connect(_on_next_difficulty_chosen)
 	GameState.victory_menu_requested.connect(_on_victory_menu_requested)
+	GameState.visual_settings_changed.connect(_apply_brightness)
+	_apply_brightness()
 	call_deferred("_start_fresh_run", 0)
 
 
@@ -611,6 +613,7 @@ func _activate_current_chunk(instant_spawn: bool) -> void:
 	GameState.current_wall_rects = _current_chunk.get_world_wall_rects()
 
 	_apply_environment_palette(zone)
+	SoundManager.set_ambient_theme(str(zone.get("theme", "cave")), bool(zone.get("is_boss", false)))
 	GameState.report_boss_health("", 0, 1, 1, false)
 	GameState.report_zone_changed(_current_zone_index + 1, _zones.size(), zone_label, _total_zone_enemies)
 
@@ -673,11 +676,17 @@ func _on_player_entered_preloaded_chunk(chunk: DungeonRoomChunk) -> void:
 	_preload_next_chunk(_current_zone_index + 1)
 
 
+func _apply_brightness() -> void:
+	if _world_env and _world_env.environment:
+		GameState.apply_brightness_to_environment(_world_env.environment, 1.08, 0.52)
+
+
 func _apply_environment_palette(zone: Dictionary) -> void:
 	if _world_env and _world_env.environment:
 		var fog_col: Color = zone.get("fog_color", Color(0.1, 0.1, 0.16, 1.0))
 		_world_env.environment.fog_light_color = fog_col
 		_world_env.environment.background_color = fog_col.darkened(0.55)
+		_apply_brightness()
 
 
 func _reposition_players_to_chunk_entrance(chunk: DungeonRoomChunk) -> void:
@@ -884,12 +893,18 @@ func _on_boss_spawner_spawned(spawner: Node) -> void:
 
 
 func _on_nest_destroyed(nest: SpiderNest) -> void:
+	if nest != null:
+		SoundManager.play_sfx_at("hit_heavy", nest.global_position, 0.92, 0.88, 0.05)
+		SoundManager.play_sfx_at("enemy_death", nest.global_position, 0.85, 0.82, 0.06)
 	_spawn_nest_loot(nest)
 	_active_nests.erase(nest)
 	_check_post_defeat()
 
 
 func _on_cultist_spawner_destroyed(spawner: CultistSpawner) -> void:
+	if spawner != null:
+		SoundManager.play_sfx_at("hit_lightning", spawner.global_position, 0.92, 0.86, 0.05)
+		SoundManager.play_sfx_at("enemy_death", spawner.global_position, 0.88, 0.78, 0.06)
 	_spawn_spawner_loot(spawner)
 	_active_nests.erase(spawner)
 	_check_post_defeat()
@@ -1160,9 +1175,11 @@ func _spawn_wandering_merchant() -> void:
 func _on_boss_phase_changed(new_phase: int) -> void:
 	if new_phase != 2 or _current_chunk == null:
 		return
+	SoundManager.play_sfx("boss_roar", 1.0, 0.94, 0.04)
 	var zone: Dictionary = _zones[_current_zone_index]
 	if not zone.has("phase2_pillars"):
 		return
+	SoundManager.play_sfx("gate_slide", 0.85, 0.78, 0.04)
 	var p2_torch: Color = zone.get("phase2_torch", Color(1.0, 0.18, 0.1, 1.0))
 	var p2_glow: Color = zone.get("phase2_glow", Color(1.0, 0.25, 0.08, 1.0))
 	var p2_stone: Color = (zone.get("pillar_color", Color(0.24, 0.12, 0.14, 1.0)) as Color).lerp(p2_glow.darkened(0.65), 0.35)
@@ -1179,6 +1196,8 @@ func _on_boss_phase_changed(new_phase: int) -> void:
 func _on_room_cleared() -> void:
 	if _current_chunk == null:
 		return
+	SoundManager.set_boss_ambience(false)
+	SoundManager.play_sfx("room_clear", 0.88, 1.0, 0.02)
 	_zones_cleared_total += 1
 	_clear_hazards()
 

@@ -143,32 +143,38 @@ layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -410.0
+offset_left = -504.0
 offset_top = 4.0
 offset_bottom = 42.0
 grow_horizontal = 0
 theme_override_constants/separation = 6
 
 [node name="StarterTabButton" type="Button" parent="TopBar/ShopTabsRow"]
-custom_minimum_size = Vector2(96, 36)
+custom_minimum_size = Vector2(84, 36)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Shop"
 
 [node name="CosmeticsTabButton" type="Button" parent="TopBar/ShopTabsRow"]
-custom_minimum_size = Vector2(100, 36)
+custom_minimum_size = Vector2(96, 36)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Cosmetics"
 
 [node name="TrophyTabButton" type="Button" parent="TopBar/ShopTabsRow"]
-custom_minimum_size = Vector2(96, 36)
+custom_minimum_size = Vector2(88, 36)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "Trophies"
 
+[node name="SettingsTabButton" type="Button" parent="TopBar/ShopTabsRow"]
+custom_minimum_size = Vector2(88, 36)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Settings"
+
 [node name="ToggleDrawerButton" type="Button" parent="TopBar/ShopTabsRow"]
-custom_minimum_size = Vector2(68, 36)
+custom_minimum_size = Vector2(64, 36)
 layout_mode = 2
 text = "Scene"
 

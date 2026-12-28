@@ -322,6 +322,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 				shockwave_mesh.scale = Vector3(0.45, 1.0, 0.45)
 				slam_hitbox.activate()
 				GameState.request_camera_shake(0.56, 0.34)
+				SoundManager.play_sfx_at("boss_slam", global_position, 1.0, 0.88, 0.05)
 				_fire_bone_shards(8 if phase >= 2 else 6)
 
 		State.QUAKE_STRIKE:
@@ -470,10 +471,12 @@ func _raise_skeletal_guards() -> void:
 			ElementalVFX.spawn_impact_burst(scene_root, pos + Vector3(0.0, 0.8, 0.0), "frost", 0.9)
 		minion_spawned.emit(sk)
 	if to_spawn > 0:
+		SoundManager.play_enemy_cast("frost", global_position, true)
 		GameState.log_event("%s raises %d Ossuary Guards from the crypt!" % [enemy_name, to_spawn])
 
 
 func _fire_bone_shards(count: int, phase_angle: float = 0.0) -> void:
+	SoundManager.play_enemy_cast("frost", global_position, true)
 	for i in range(count):
 		var ang: float = phase_angle + (TAU / float(count)) * float(i)
 		var bolt: Projectile = PROJECTILE_SCENE.instantiate() as Projectile

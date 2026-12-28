@@ -181,6 +181,9 @@ func _on_area_entered(area: Area3D) -> void:
 	var hit_actor: Node = hurtbox.get_parent()
 	_spawn_impact_vfx()
 	if hit_landed:
+		var is_arrow_proj: bool = visual_style == "arrow" or element_id == "arrow"
+		if hurtbox.team != "player" or element_id in ["fire", "frost", "lightning", "poison"]:
+			SoundManager.play_hit_impact(element_id, splash_radius > 0.0, global_position, is_arrow_proj)
 		_apply_elemental_effects(hit_actor)
 	queue_free()
 
@@ -194,6 +197,10 @@ func _on_body_entered(body: Node3D) -> void:
 		return
 	_consumed = true
 	_spawn_impact_vfx()
+	if splash_radius > 0.0:
+		SoundManager.play_hit_impact("fire", true, global_position)
+	else:
+		SoundManager.play_sfx_at("hit_wall", global_position, 0.55, 1.0, 0.12, 0.06)
 	if splash_radius > 0.0 and team == "player":
 		_trigger_fire_splash(null)
 	queue_free()
@@ -276,4 +283,5 @@ func _trigger_lightning_chain(primary_target: Node) -> void:
 				var end_p: Vector3 = nearest_enemy.global_position + Vector3(0.0, 1.0, 0.0)
 				ElementalVFX.spawn_lightning_arc(scene_root, start_p, end_p, Color(0.95, 0.96, 0.45, 1.0), 0.28, 0.056, 2)
 				ElementalVFX.spawn_impact_burst(scene_root, end_p, "lightning", 0.78)
+			SoundManager.play_sfx_at("hit_lightning", nearest_enemy.global_position, 0.82, 1.18, 0.08, 0.04)
 			GameState.log_event("Lightning chained for %d bonus damage!" % chain_dmg)

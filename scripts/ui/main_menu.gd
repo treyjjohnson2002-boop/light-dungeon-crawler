@@ -16,6 +16,7 @@ extends Control
 @onready var starter_tab_btn: Button = $TopBar/ShopTabsRow/StarterTabButton
 @onready var cosmetics_tab_btn: Button = $TopBar/ShopTabsRow/CosmeticsTabButton
 @onready var trophy_tab_btn: Button = $TopBar/ShopTabsRow/TrophyTabButton
+@onready var settings_tab_btn: Button = $TopBar/ShopTabsRow/SettingsTabButton
 @onready var toggle_drawer_btn: Button = $TopBar/ShopTabsRow/ToggleDrawerButton
 
 @onready var top_bar: Control = $TopBar
@@ -36,7 +37,8 @@ extends Control
 @onready var shop_list: VBoxContainer = $SideDrawer/DrawerMargin/DrawerVBox/ShopScroll/ShopList
 
 var _touch_mode_button: Button = null
-var _active_tab: String = "" # "", "starters", "cosmetics", "trophies"
+var _audio_mode_button: Button = null
+var _active_tab: String = "" # "", "starters", "cosmetics", "trophies", "settings"
 var _showing_trophy_bg: bool = false
 var _focused_trophy_id: String = ""
 var _reset_confirm_timer: float = 0.0
@@ -58,10 +60,12 @@ func _ready() -> void:
 	starter_tab_btn.pressed.connect(func() -> void: _on_tab_button_pressed("starters"))
 	cosmetics_tab_btn.pressed.connect(func() -> void: _on_tab_button_pressed("cosmetics"))
 	trophy_tab_btn.pressed.connect(func() -> void: _on_tab_button_pressed("trophies"))
+	settings_tab_btn.pressed.connect(func() -> void: _on_tab_button_pressed("settings"))
 	toggle_drawer_btn.pressed.connect(_on_scene_toggle_pressed)
 	close_drawer_btn.pressed.connect(_close_drawer)
 
 	GameState.meta_progress_changed.connect(_refresh_all)
+	GameState.audio_settings_changed.connect(_refresh_quick_audio_button)
 	resized.connect(_apply_mobile_safe_areas)
 	_apply_background_mode(false)
 	side_drawer.visible = false
@@ -71,11 +75,18 @@ func _ready() -> void:
 
 func _setup_mobile_menu_controls() -> void:
 	_touch_mode_button = Button.new()
-	_touch_mode_button.custom_minimum_size = Vector2(90, 28)
+	_touch_mode_button.custom_minimum_size = Vector2(82, 28)
 	_touch_mode_button.add_theme_font_size_override("font_size", 11)
 	_touch_mode_button.pressed.connect(_on_touch_mode_clicked)
 	quick_actions_row.add_child(_touch_mode_button)
 	quick_actions_row.move_child(_touch_mode_button, reset_progress_button.get_index())
+
+	_audio_mode_button = Button.new()
+	_audio_mode_button.custom_minimum_size = Vector2(84, 28)
+	_audio_mode_button.add_theme_font_size_override("font_size", 11)
+	_audio_mode_button.pressed.connect(_on_audio_mode_clicked)
+	quick_actions_row.add_child(_audio_mode_button)
+	quick_actions_row.move_child(_audio_mode_button, reset_progress_button.get_index())
 
 	if GameState.is_mobile_platform() or GameState.is_web_platform():
 		quit_button.visible = false
@@ -96,11 +107,11 @@ func _apply_mobile_safe_areas() -> void:
 		top_bar.offset_bottom = pad_t + 78.0
 	if launch_dock:
 		launch_dock.offset_left = pad_l
-		launch_dock.offset_right = pad_l + 372.0
+		launch_dock.offset_right = pad_l + 448.0
 		launch_dock.offset_bottom = -pad_b
 		launch_dock.offset_top = -pad_b - 170.0
 	if feedback_label:
-		feedback_label.offset_left = pad_l + 388.0
+		feedback_label.offset_left = pad_l + 464.0
 		feedback_label.offset_bottom = -pad_b
 		feedback_label.offset_top = -pad_b - 34.0
 	if side_drawer:
@@ -110,7 +121,20 @@ func _apply_mobile_safe_areas() -> void:
 
 func _on_touch_mode_clicked() -> void:
 	GameState.cycle_touch_controls_mode()
+	SoundManager.play_sfx("ui_click", 0.65, 1.0, 0.04)
 	_show_feedback("Touch Controls: %s" % GameState.get_touch_controls_mode_label(), Color(0.55, 0.94, 1.0, 1.0))
+
+
+func _refresh_quick_audio_button() -> void:
+	if _audio_mode_button:
+		_audio_mode_button.text = "Sfx: %s" % GameState.get_audio_mode_label()
+
+
+func _on_audio_mode_clicked() -> void:
+	var mode_lbl: String = GameState.cycle_audio_mode()
+	if not GameState.audio_muted:
+		SoundManager.play_sfx("ui_click", 0.72, 1.08, 0.03)
+	_show_feedback("Audio: %s" % mode_lbl, Color(0.75, 0.96, 0.72, 1.0))
 
 
 func _process(delta: float) -> void:
@@ -143,6 +167,7 @@ func _refresh_reset_button() -> void:
 
 
 func _on_tab_button_pressed(tab_id: String) -> void:
+	SoundManager.play_sfx("ui_click", 0.62, 1.04, 0.03)
 	if _active_tab == tab_id and side_drawer.visible:
 		_close_drawer()
 		return
@@ -155,7 +180,7 @@ func _switch_tab(tab_id: String) -> void:
 	side_drawer.visible = is_open
 	if _active_tab == "trophies":
 		_apply_background_mode(true)
-	elif is_open:
+	elif is_open and _active_tab != "settings":
 		_apply_background_mode(false)
 	_refresh_shop()
 
@@ -183,6 +208,7 @@ func _apply_background_mode(show_trophies: bool) -> void:
 	if show_trophies and trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
 		trophy_hall_scene.refresh_trophies()
 		trophy_hall_scene.focus_trophy(_focused_trophy_id)
+	SoundManager.set_ambient_theme("trophy_hall" if show_trophies else "menu_cave", false)
 	_update_scene_caption()
 
 
@@ -215,6 +241,8 @@ func _refresh_all() -> void:
 	if _touch_mode_button:
 		var t_short: String = "On" if GameState.touch_controls_mode == "on" else ("Off" if GameState.touch_controls_mode == "off" else "Auto")
 		_touch_mode_button.text = "Touch: %s" % t_short
+	if _audio_mode_button:
+		_audio_mode_button.text = "Sfx: %s" % GameState.get_audio_mode_label()
 
 	if cave_scene != null and is_instance_valid(cave_scene):
 		cave_scene.refresh_hero_look()
@@ -303,6 +331,8 @@ func _refresh_tab_buttons() -> void:
 	starter_tab_btn.text = "[ Shop ]" if _active_tab == "starters" else "Shop"
 	cosmetics_tab_btn.text = "[ Cosmetics ]" if _active_tab == "cosmetics" else "Cosmetics"
 	trophy_tab_btn.text = "[ Trophies ]" if _active_tab == "trophies" else "Trophies"
+	if settings_tab_btn:
+		settings_tab_btn.text = "[ Settings ]" if _active_tab == "settings" else "Settings"
 	if toggle_drawer_btn:
 		if side_drawer.visible:
 			toggle_drawer_btn.text = "Hide"
@@ -322,7 +352,7 @@ func _refresh_shop() -> void:
 		return
 
 	if hero_preview_rect:
-		hero_preview_rect.visible = (_active_tab != "trophies")
+		hero_preview_rect.visible = (_active_tab != "trophies" and _active_tab != "settings")
 
 	if _active_tab == "starters":
 		drawer_title_label.text = "Starter Shop"
@@ -332,10 +362,164 @@ func _refresh_shop() -> void:
 		drawer_title_label.text = "Hero Cosmetics"
 		shop_hint_label.text = "Customize your knight's cloak, crest & aura:"
 		_populate_cosmetics_shop()
+	elif _active_tab == "settings":
+		drawer_title_label.text = "Settings"
+		shop_hint_label.text = "Audio volumes, camera sensitivity & brightness:"
+		_populate_settings_tab()
 	else:
 		drawer_title_label.text = "Hall of Trophies"
 		shop_hint_label.text = "Click any Boss Trophy to focus its 3D pedestal:"
 		_populate_trophy_tab()
+
+
+func _add_settings_section_header(title: String, col: Color) -> void:
+	var lbl: Label = Label.new()
+	lbl.text = "— %s —" % title
+	lbl.add_theme_font_size_override("font_size", 12)
+	lbl.add_theme_color_override("font_color", col)
+	shop_list.add_child(lbl)
+
+
+func _add_settings_slider(
+	label_text: String,
+	min_val: float,
+	max_val: float,
+	step_val: float,
+	initial_val: float,
+	on_live_change: Callable,
+	on_commit: Callable
+) -> HSlider:
+	var card: PanelContainer = PanelContainer.new()
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.09, 0.14, 0.72)
+	sb.border_width_left = 1
+	sb.border_width_top = 1
+	sb.border_width_right = 1
+	sb.border_width_bottom = 1
+	sb.border_color = Color(0.45, 0.42, 0.56, 0.35)
+	sb.corner_radius_top_left = 6
+	sb.corner_radius_top_right = 6
+	sb.corner_radius_bottom_right = 6
+	sb.corner_radius_bottom_left = 6
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
+	card.add_theme_stylebox_override("panel", sb)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 4)
+	card.add_child(vbox)
+
+	var top_row: HBoxContainer = HBoxContainer.new()
+	vbox.add_child(top_row)
+
+	var name_lbl: Label = Label.new()
+	name_lbl.text = label_text
+	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_lbl.add_theme_font_size_override("font_size", 12)
+	name_lbl.add_theme_color_override("font_color", Color(0.92, 0.90, 0.84, 1.0))
+	top_row.add_child(name_lbl)
+
+	var val_lbl: Label = Label.new()
+	val_lbl.text = "%d%%" % int(round(initial_val * 100.0))
+	val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	val_lbl.add_theme_font_size_override("font_size", 12)
+	val_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.48, 1.0))
+	top_row.add_child(val_lbl)
+
+	var slider: HSlider = HSlider.new()
+	slider.min_value = min_val
+	slider.max_value = max_val
+	slider.step = step_val
+	slider.value = initial_val
+	slider.custom_minimum_size = Vector2(0, 24)
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.value_changed.connect(func(v: float) -> void:
+		val_lbl.text = "%d%%" % int(round(v * 100.0))
+		on_live_change.call(v)
+	)
+	slider.drag_ended.connect(func(_changed: bool) -> void:
+		on_commit.call(slider.value)
+	)
+	vbox.add_child(slider)
+	shop_list.add_child(card)
+	return slider
+
+
+func _populate_settings_tab() -> void:
+	_add_settings_section_header("Audio", Color(0.68, 0.94, 0.78, 1.0))
+
+	var mute_btn: Button = _make_drawer_button(38)
+	mute_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var update_mute_btn := func() -> void:
+		if GameState.audio_muted:
+			mute_btn.text = "Audio: MUTED (Tap to Unmute)"
+			mute_btn.add_theme_color_override("font_color", Color(1.0, 0.48, 0.42, 1.0))
+		else:
+			mute_btn.text = "Audio: ACTIVE (Tap to Mute)"
+			mute_btn.add_theme_color_override("font_color", Color(0.55, 1.0, 0.68, 1.0))
+	update_mute_btn.call()
+	mute_btn.pressed.connect(func() -> void:
+		GameState.set_audio_muted(not GameState.audio_muted, true)
+		update_mute_btn.call()
+		if not GameState.audio_muted:
+			SoundManager.play_sfx("ui_click", 0.72, 1.08, 0.03)
+	)
+	shop_list.add_child(mute_btn)
+
+	_add_settings_slider(
+		"Master Volume", 0.0, 1.0, 0.05, GameState.master_volume,
+		func(v: float) -> void: GameState.set_master_volume(v, false),
+		func(v: float) -> void:
+			GameState.set_master_volume(v, true)
+			if not GameState.audio_muted:
+				SoundManager.play_sfx("ui_click", 0.7, 1.0, 0.02)
+	)
+	_add_settings_slider(
+		"Sound Effects (SFX)", 0.0, 1.0, 0.05, GameState.sfx_volume,
+		func(v: float) -> void: GameState.set_sfx_volume(v, false),
+		func(v: float) -> void:
+			GameState.set_sfx_volume(v, true)
+			if not GameState.audio_muted:
+				SoundManager.play_sfx("ui_click", 0.75, 1.06, 0.03)
+	)
+	_add_settings_slider(
+		"Ambient Environment", 0.0, 1.0, 0.05, GameState.ambient_volume,
+		func(v: float) -> void: GameState.set_ambient_volume(v, false),
+		func(v: float) -> void: GameState.set_ambient_volume(v, true)
+	)
+
+	_add_settings_section_header("Camera Sensitivity", Color(0.66, 0.88, 1.0, 1.0))
+	_add_settings_slider(
+		"Mouse Look Sensitivity", 0.25, 2.5, 0.05, GameState.camera_mouse_sensitivity,
+		func(v: float) -> void: GameState.set_camera_mouse_sensitivity(v, false),
+		func(v: float) -> void: GameState.set_camera_mouse_sensitivity(v, true)
+	)
+	_add_settings_slider(
+		"Touch Look Sensitivity", 0.25, 2.5, 0.05, GameState.camera_touch_sensitivity,
+		func(v: float) -> void: GameState.set_camera_touch_sensitivity(v, false),
+		func(v: float) -> void: GameState.set_camera_touch_sensitivity(v, true)
+	)
+
+	_add_settings_section_header("Display", Color(1.0, 0.88, 0.56, 1.0))
+	_add_settings_slider(
+		"Brightness", 0.6, 1.6, 0.05, GameState.brightness_level,
+		func(v: float) -> void: GameState.set_brightness_level(v, false),
+		func(v: float) -> void: GameState.set_brightness_level(v, true)
+	)
+
+	var reset_btn: Button = _make_drawer_button(38)
+	reset_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	reset_btn.text = "Reset Settings to Defaults"
+	reset_btn.add_theme_color_override("font_color", Color(1.0, 0.78, 0.45, 1.0))
+	reset_btn.pressed.connect(func() -> void:
+		GameState.reset_settings_to_defaults()
+		SoundManager.play_sfx("ui_click", 0.72, 1.04, 0.03)
+		_refresh_shop()
+		_show_feedback("Settings reset to defaults.", Color(0.68, 0.94, 1.0, 1.0))
+	)
+	shop_list.add_child(reset_btn)
 
 
 func _make_drawer_button(min_h: int = 48) -> Button:
@@ -555,16 +739,19 @@ func _on_trophy_card_clicked(trophy_id: String) -> void:
 
 
 func _on_difficulty_clicked(tier: int) -> void:
+	SoundManager.play_sfx("ui_click", 0.68, 1.0, 0.04)
 	var info: Dictionary = GameState.set_difficulty(tier)
 	_show_feedback("Difficulty: %s — %s" % [str(info["name"]), str(info["summary"])], info["color"])
 
 
 func _on_backpack_clicked() -> void:
 	var res: Dictionary = GameState.buy_backpack_upgrade()
+	SoundManager.play_sfx("pickup_item" if bool(res["ok"]) else "ui_click", 0.72, 1.02, 0.04)
 	_show_feedback(str(res["message"]), Color(0.5, 1.0, 0.68, 1.0) if bool(res["ok"]) else Color(1.0, 0.45, 0.4, 1.0))
 
 
 func _on_camera_mode_clicked() -> void:
+	SoundManager.play_sfx("ui_click", 0.65, 1.0, 0.04)
 	var is_fp: bool = GameState.toggle_camera_mode()
 	var mode_txt: String = "First-Person" if is_fp else "Isometric"
 	_show_feedback("Camera set to %s (press V in-game)." % mode_txt, Color(0.62, 0.92, 1.0, 1.0))
@@ -572,20 +759,24 @@ func _on_camera_mode_clicked() -> void:
 
 func _on_starter_clicked(starter_id: String) -> void:
 	var res: Dictionary = GameState.buy_or_toggle_starter(starter_id)
+	SoundManager.play_sfx("pickup_item" if bool(res["ok"]) else "ui_click", 0.72, 1.04, 0.04)
 	_show_feedback(str(res["message"]), Color(0.5, 1.0, 0.68, 1.0) if bool(res["ok"]) else Color(1.0, 0.45, 0.4, 1.0))
 
 
 func _on_cape_clicked(cape_id: String) -> void:
 	var res: Dictionary = GameState.buy_or_equip_cape(cape_id)
+	SoundManager.play_sfx("pickup_item" if bool(res["ok"]) else "ui_click", 0.72, 1.04, 0.04)
 	_show_feedback(str(res["message"]), Color(0.5, 1.0, 0.68, 1.0) if bool(res["ok"]) else Color(1.0, 0.45, 0.4, 1.0))
 
 
 func _on_aura_clicked(aura_id: String) -> void:
 	var res: Dictionary = GameState.buy_or_equip_aura(aura_id)
+	SoundManager.play_sfx("pickup_item" if bool(res["ok"]) else "ui_click", 0.72, 1.06, 0.04)
 	_show_feedback(str(res["message"]), Color(0.5, 1.0, 0.68, 1.0) if bool(res["ok"]) else Color(1.0, 0.45, 0.4, 1.0))
 
 
 func _on_reset_progress_clicked() -> void:
+	SoundManager.play_sfx("ui_click", 0.68, 0.88, 0.03)
 	if _reset_confirm_timer <= 0.0:
 		_reset_confirm_timer = 4.5
 		_refresh_reset_button()
@@ -598,6 +789,7 @@ func _on_reset_progress_clicked() -> void:
 
 
 func _on_play_pressed() -> void:
+	SoundManager.play_sfx("ui_click", 0.76, 1.08, 0.02)
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
 

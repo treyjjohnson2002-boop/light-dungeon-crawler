@@ -531,6 +531,7 @@ func _perform_abyssal_blink() -> void:
 
 
 func _fire_eldritch_barrage(aim_dir: Vector3) -> void:
+	SoundManager.play_enemy_cast("cultist_bolt", global_position, true)
 	var count: int = 7 if phase >= 2 else 5
 	var step: float = deg_to_rad(13.0)
 	var half: float = float(count - 1) * 0.5
@@ -541,6 +542,8 @@ func _fire_eldritch_barrage(aim_dir: Vector3) -> void:
 
 
 func _fire_void_nova(count: int) -> void:
+	SoundManager.play_sfx_at("boss_slam", global_position, 0.95, 1.05, 0.04)
+	SoundManager.play_enemy_cast("lightning", global_position, true)
 	for i in range(count):
 		var ang: float = (TAU / float(count)) * float(i)
 		var elem: String = "lightning" if (i % 2 == 0) else "fire"
@@ -548,6 +551,7 @@ func _fire_void_nova(count: int) -> void:
 
 
 func _fire_cataclysm_spiral() -> void:
+	SoundManager.play_enemy_cast("lightning", global_position, true)
 	var count: int = 12
 	for i in range(count):
 		var a1: float = (TAU / float(count)) * float(i)

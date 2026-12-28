@@ -15,6 +15,7 @@ var _current_look: Vector3 = Vector3(-0.35, 1.50, -1.35)
 var _pedestals: Dictionary = {} # boss_id -> {"root", "trophy_pivot", "light", "label", "accent", "pos"}
 var _braziers: Array = []
 var _kill_piles_root: Node3D = null
+var _env: Environment = null
 var _focused_boss_id: String = ""
 var _time: float = 0.0
 
@@ -29,6 +30,11 @@ func _ready() -> void:
 	_kill_piles_root.name = "KillPilesRoot"
 	add_child(_kill_piles_root)
 	refresh_trophies()
+	GameState.visual_settings_changed.connect(_apply_brightness)
+
+
+func _apply_brightness() -> void:
+	GameState.apply_brightness_to_environment(_env, 1.15, 0.58)
 
 
 func _build_environment() -> void:
@@ -48,6 +54,8 @@ func _build_environment() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.08, 0.06, 0.11, 1.0)
 	env.fog_density = 0.020
+	_env = env
+	_apply_brightness()
 	world_env.environment = env
 	add_child(world_env)
 

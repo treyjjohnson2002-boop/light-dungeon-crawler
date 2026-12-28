@@ -155,14 +155,17 @@ func _trigger_slam() -> void:
 	shockwave_mesh.scale = Vector3(0.5, 1.0, 0.5)
 	slam_hitbox.activate()
 	GameState.request_camera_shake(0.32, 0.22)
+	SoundManager.play_sfx_at("boss_slam", global_position, 0.78, 1.15, 0.07, 0.08)
 
 	var scene_root: Node = get_tree().current_scene
 	if scene_root:
 		var origin: Vector3 = global_position + Vector3(0.0, 0.45, 0.0)
 		if variant_id == "glacier":
 			ElementalVFX.spawn_impact_burst(scene_root, origin, "frost", 1.75)
+			SoundManager.play_sfx_at("hit_frost", origin, 0.80, 0.92, 0.06, 0.08)
 		elif variant_id == "stormforged":
 			ElementalVFX.spawn_impact_burst(scene_root, origin, "lightning", 1.65)
+			SoundManager.play_sfx_at("hit_lightning", origin, 0.85, 0.95, 0.06, 0.08)
 			# Unleash 5 radial crackling 3D lightning tendrils shooting across the slam zone!
 			for i in range(5):
 				var ang: float = (TAU / 5.0) * float(i) + randf_range(-0.25, 0.25)

@@ -31,6 +31,7 @@ var _drag_dust: CPUParticles3D
 var _rope_l: MeshInstance3D
 var _rope_r: MeshInstance3D
 
+var _env: Environment = null
 var _time: float = 0.0
 var _walk_phase: float = 0.0
 
@@ -42,6 +43,11 @@ func _ready() -> void:
 	_build_hero()
 	_build_treasure_chest()
 	_update_choreography(0.0)
+	GameState.visual_settings_changed.connect(_apply_brightness)
+
+
+func _apply_brightness() -> void:
+	GameState.apply_brightness_to_environment(_env, 1.14, 0.58)
 
 
 func _build_environment() -> void:
@@ -61,6 +67,8 @@ func _build_environment() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.09, 0.09, 0.14, 1.0)
 	env.fog_density = 0.019
+	_env = env
+	_apply_brightness()
 	world_env.environment = env
 	add_child(world_env)
 

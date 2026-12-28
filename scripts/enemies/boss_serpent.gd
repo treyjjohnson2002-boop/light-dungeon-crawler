@@ -347,6 +347,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 				shockwave_mesh.scale = Vector3(0.45, 1.0, 0.45)
 				sweep_hitbox.activate()
 				GameState.request_camera_shake(0.48, 0.28)
+				SoundManager.play_sfx_at("boss_slam", global_position, 0.92, 1.08, 0.05)
 
 		State.SWEEP_STRIKE:
 			velocity.x = 0.0
@@ -437,6 +438,7 @@ func _start_recover(duration: float) -> void:
 
 
 func _fire_abyssal_barrage(aim_dir: Vector3) -> void:
+	SoundManager.play_enemy_cast("poison", global_position, true)
 	var count: int = 6 if phase >= 2 else 4
 	var step: float = deg_to_rad(13.0)
 	var half: float = float(count - 1) * 0.5
@@ -447,6 +449,7 @@ func _fire_abyssal_barrage(aim_dir: Vector3) -> void:
 
 
 func _fire_serpent_vortex() -> void:
+	SoundManager.play_enemy_cast("lightning", global_position, true)
 	var count: int = 10
 	for i in range(count):
 		var a1: float = (TAU / float(count)) * float(i)

@@ -178,6 +178,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 				_state_timer = 0.24
 				cleave_mesh.visible = true
 				cleave_hitbox.activate()
+				SoundManager.play_sfx_at("swing_heavy", global_position, 1.0, 0.78, 0.05)
 
 		State.CLEAVE_STRIKE:
 			_state_timer -= delta
@@ -221,6 +222,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 				shockwave_mesh.scale = Vector3(0.45, 1.0, 0.45)
 				slam_hitbox.activate()
 				GameState.request_camera_shake(0.5, 0.32)
+				SoundManager.play_sfx_at("boss_slam", global_position, 1.0, 0.92, 0.05)
 
 		State.SLAM_STRIKE:
 			velocity.x = 0.0
@@ -295,6 +297,7 @@ func _start_recover(duration: float) -> void:
 
 
 func _fire_volley(aim_dir: Vector3) -> void:
+	SoundManager.play_enemy_cast("fire", global_position, true)
 	var count: int = 5 if phase >= 2 else 3
 	var spread_step: float = deg_to_rad(15.0)
 	var half: float = float(count - 1) * 0.5
@@ -305,6 +308,7 @@ func _fire_volley(aim_dir: Vector3) -> void:
 
 
 func _fire_radial_nova() -> void:
+	SoundManager.play_enemy_cast("fire", global_position, true)
 	var count: int = 10
 	for i in range(count):
 		var angle: float = (TAU / float(count)) * float(i)

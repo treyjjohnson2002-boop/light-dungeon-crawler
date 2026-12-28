@@ -44,8 +44,9 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var mm: InputEventMouseMotion = event as InputEventMouseMotion
-		_fp_yaw -= mm.relative.x * mouse_sensitivity
-		_fp_pitch = clampf(_fp_pitch - mm.relative.y * mouse_sensitivity, deg_to_rad(-38.0), deg_to_rad(54.0))
+		var eff_mouse_sens: float = mouse_sensitivity * GameState.camera_mouse_sensitivity
+		_fp_yaw -= mm.relative.x * eff_mouse_sens
+		_fp_pitch = clampf(_fp_pitch - mm.relative.y * eff_mouse_sens, deg_to_rad(-38.0), deg_to_rad(54.0))
 
 
 func _on_camera_mode_changed(is_first_person: bool) -> void:
@@ -110,13 +111,14 @@ func _process(delta: float) -> void:
 
 	if GameState.first_person_camera:
 		if GameState.mobile_fp_look_delta.length_squared() > 0.0001:
+			var eff_touch_sens: float = touch_look_sensitivity * GameState.camera_touch_sensitivity
 			var yaw_step: float = clampf(
-				GameState.mobile_fp_look_delta.x * touch_look_sensitivity,
+				GameState.mobile_fp_look_delta.x * eff_touch_sens,
 				-max_touch_rad_per_frame,
 				max_touch_rad_per_frame
 			)
 			var pitch_step: float = clampf(
-				GameState.mobile_fp_look_delta.y * touch_look_sensitivity,
+				GameState.mobile_fp_look_delta.y * eff_touch_sens,
 				-max_touch_rad_per_frame,
 				max_touch_rad_per_frame
 			)

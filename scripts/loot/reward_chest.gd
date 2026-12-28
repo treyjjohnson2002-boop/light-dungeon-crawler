@@ -149,6 +149,7 @@ func _open_chest(opener: Node3D) -> void:
 	_prompt_label.modulate = Color(0.65, 1.0, 0.72, 1.0)
 	_glow_light.light_energy = 5.5
 	GameState.request_camera_shake(0.32, 0.28)
+	SoundManager.play_sfx_at("chest_open", global_position, 0.95, 1.0, 0.03)
 	GameState.log_event("Opened the Boss Reward Chest! Collect your treasure!")
 
 	var parent_node: Node = _loot_parent if is_instance_valid(_loot_parent) else get_tree().current_scene

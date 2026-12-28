@@ -62,6 +62,7 @@ var _facing_dir: Vector3 = Vector3.FORWARD
 var _aim_dir_3d: Vector3 = Vector3.FORWARD
 var _aim_pitch: float = 0.0
 var _walk_phase: float = 0.0
+var _prev_step_index: int = 0
 var _idle_phase: float = 0.0
 var _dash_timer: float = 0.0
 var _dash_cooldown_timer: float = 0.0
@@ -272,6 +273,7 @@ func _physics_process(delta: float) -> void:
 
 	if player_input.cycle_spell_pressed:
 		var info: Dictionary = progression.cycle_element()
+		SoundManager.play_sfx("spell_cycle", 0.72, 1.0, 0.05)
 		if inventory and not inventory.can_cast_spells():
 			GameState.log_event("Active Spell: %s (Equip a Staff, Wand, or Spell Ring to cast!)" % str(info["label"]))
 		else:
@@ -315,6 +317,7 @@ func collect_loot(loot_data: Dictionary) -> bool:
 	if kind == "gold":
 		var amount: int = int(loot_data.get("amount", 10))
 		inventory.add_gold(amount)
+		SoundManager.play_sfx("pickup_gold", 0.72, 1.0, 0.08, 0.05)
 		GameState.log_event("Picked up +%d Gold (Total: %dg)" % [amount, inventory.gold])
 		return true
 
@@ -326,6 +329,7 @@ func collect_loot(loot_data: Dictionary) -> bool:
 			GameState.log_event("Inventory full! Press I to use or swap items.")
 		return false
 
+	SoundManager.play_sfx("pickup_item", 0.78, 1.0, 0.06, 0.05)
 	var def: Dictionary = res.get("def", {})
 	var item_name: String = str(def.get("name", item_id))
 	if bool(res.get("auto_equipped", false)):
@@ -366,6 +370,7 @@ func use_or_equip_bag_item(bag_index: int) -> void:
 	else:
 		var equipped: Dictionary = inventory.equip_from_bag(bag_index)
 		if not equipped.is_empty():
+			SoundManager.play_sfx("pickup_item", 0.72, 1.06, 0.04)
 			GameState.log_event("Equipped %s! (%s)" % [str(equipped["name"]), str(equipped["description"])])
 
 
@@ -374,6 +379,7 @@ func remove_bag_item(bag_index: int) -> void:
 		return
 	var removed: Dictionary = inventory.remove_from_bag(bag_index)
 	if not removed.is_empty():
+		SoundManager.play_sfx("ui_click", 0.65, 0.88, 0.04)
 		GameState.log_event("Removed %s from inventory." % str(removed["name"]))
 
 
@@ -382,6 +388,7 @@ func unequip_gear_slot(slot_type: String) -> void:
 		return
 	var res: Dictionary = inventory.unequip_slot(slot_type)
 	if bool(res.get("ok", false)):
+		SoundManager.play_sfx("ui_click", 0.68, 0.94, 0.04)
 		var item: Dictionary = res.get("item", {})
 		GameState.log_event("Unequipped %s." % str(item.get("name", slot_type)))
 	elif str(res.get("reason", "")) == "bag_full":
@@ -393,6 +400,7 @@ func sell_bag_item(bag_index: int) -> Dictionary:
 		return {"ok": false}
 	var res: Dictionary = inventory.sell_from_bag(bag_index)
 	if bool(res.get("ok", false)):
+		SoundManager.play_sfx("pickup_gold", 0.76, 1.05, 0.06)
 		GameState.log_event("Sold %s for +%dg! (Treasury: %dg)" % [str(res["name"]), int(res["gold"]), GameState.banked_gold])
 	return res
 
@@ -402,6 +410,7 @@ func sell_all_extra_gear() -> Dictionary:
 		return {"ok": false, "count": 0, "gold": 0}
 	var res: Dictionary = inventory.sell_all_extra_gear()
 	if bool(res.get("ok", false)):
+		SoundManager.play_sfx("pickup_gold", 0.88, 1.08, 0.04)
 		GameState.log_event("Sold %d spare gear item(s) for +%dg! (Treasury: %dg)" % [int(res["count"]), int(res["gold"]), GameState.banked_gold])
 	return res
 
@@ -411,6 +420,7 @@ func buy_merchant_item(item_id: String, price_override: int = -1) -> Dictionary:
 		return {"ok": false, "message": "No inventory available."}
 	var res: Dictionary = inventory.buy_item(item_id, price_override)
 	if bool(res.get("ok", false)):
+		SoundManager.play_sfx("pickup_item", 0.80, 1.04, 0.04)
 		var equip_tag: String = " (Auto-Equipped!)" if bool(res.get("auto_equipped", false)) else ""
 		GameState.log_event("Bought %s for %dg%s! (Treasury: %dg)" % [str(res["name"]), int(res["gold"]), equip_tag, GameState.banked_gold])
 	return res
@@ -446,6 +456,7 @@ func _apply_cosmetics() -> void:
 
 
 func _apply_consumable(def: Dictionary) -> void:
+	SoundManager.play_sfx("potion_drink", 0.86, 1.0, 0.05)
 	var heal_amt: int = int(def.get("heal", 0))
 	if heal_amt > 0:
 		health.heal(heal_amt)
@@ -892,6 +903,7 @@ func _try_jump() -> void:
 		return
 	_coyote_timer = 0.0
 	velocity.y = jump_velocity
+	SoundManager.play_sfx("jump_whoosh", 0.65, 1.0, 0.07)
 
 
 func _try_start_dash() -> void:
@@ -912,6 +924,7 @@ func _start_dash() -> void:
 	_dash_cooldown_timer = dash_lockout
 	health.external_invulnerable = true
 	_facing_dir = _dash_dir
+	SoundManager.play_sfx("dash_whoosh", 0.78, 1.05, 0.07)
 
 
 func _apply_vertical_melee_hitbox(w_class: String, is_special: bool) -> void:
@@ -1492,6 +1505,7 @@ func _update_melee_animation(delta: float) -> void:
 	if should_hit and not _melee_hitbox_active:
 		_melee_hitbox_active = true
 		melee_hitbox.activate()
+		SoundManager.play_melee_swing(_active_melee_style, _combo_step, _is_heavy_special)
 		if _sword_wind_trail:
 			_sword_wind_trail.start_swing(_wind_trail_tint, _combo_step == 3 or _active_melee_style == "axe")
 	elif not should_hit and _melee_hitbox_active:
@@ -1519,6 +1533,7 @@ func _start_bow_draw(is_volley: bool) -> void:
 	_weapon_action_kind = ""
 	_cast_anim_timer = 0.0
 	_snap_facing_to_aim()
+	SoundManager.play_sfx("bow_draw", 0.62, 0.96 if is_volley else 1.04, 0.05, 0.15)
 
 
 func _release_bow_draw() -> void:
@@ -1839,6 +1854,9 @@ func _perform_bow_shot(is_volley: bool = false, draw_ratio: float = 0.5) -> void
 		arrow.global_position = spawn_origin
 		arrow.setup(dir, "player", peer_id, base_dmg, arrow_info)
 
+	var bow_pitch: float = lerpf(0.92, 1.12, charge) * (0.94 if is_volley else 1.0)
+	SoundManager.play_sfx("bow_release", lerpf(0.76, 1.02, charge), bow_pitch, 0.05, 0.05)
+
 
 func _perform_spell_cast(focus_kind: String = "ring", is_burst: bool = false) -> void:
 	if projectile_scene == null:
@@ -1912,6 +1930,8 @@ func _perform_spell_cast(focus_kind: String = "ring", is_burst: bool = false) ->
 		get_tree().current_scene.add_child(bolt)
 		bolt.global_position = spawn_origin
 		bolt.setup(dir, "player", peer_id, total_damage, spell)
+
+	SoundManager.play_spell_cast(str(spell.get("id", "arcane")), focus_kind, is_burst)
 
 
 func _perform_ranged() -> void:
@@ -2034,6 +2054,10 @@ func _update_walk_motion(delta: float) -> void:
 	var horiz_speed: float = Vector2(velocity.x, velocity.z).length()
 	if horiz_speed > 0.35:
 		_walk_phase += delta * clampf(horiz_speed * 1.9, 6.0, 15.0)
+		var step_idx: int = int(floor(_walk_phase / PI))
+		if step_idx != _prev_step_index:
+			_prev_step_index = step_idx
+			SoundManager.play_sfx("footstep_stone", 0.32, 0.96, 0.14, 0.18)
 		var bob: float = absf(sin(_walk_phase)) * 0.055
 		var swing: float = sin(_walk_phase) * 0.52
 		var stride_wave: float = sin(_walk_phase)
@@ -2110,6 +2134,7 @@ func _on_health_changed(current: int, max_hp: int) -> void:
 func _on_damaged(amount: int, knockback: Vector3, _source_id: int) -> void:
 	_knockback_velocity = knockback
 	_hit_flash_timer = 0.16
+	SoundManager.play_sfx("player_hurt", 0.92, 1.0, 0.08, 0.08)
 	if _base_body_material:
 		_base_body_material.emission_enabled = true
 		_base_body_material.emission = Color(1.0, 0.25, 0.25)
@@ -2118,6 +2143,7 @@ func _on_damaged(amount: int, knockback: Vector3, _source_id: int) -> void:
 
 
 func _on_died(_source_id: int) -> void:
+	SoundManager.play_sfx("player_death", 0.95, 1.0, 0.0)
 	_cancel_bow_draw()
 	_weapon_action_timer = 0.0
 	_weapon_action_kind = ""
@@ -2143,6 +2169,7 @@ func _on_xp_changed(current_xp: int, xp_to_next: int, level: int) -> void:
 
 
 func _on_leveled_up(new_level: int) -> void:
+	SoundManager.play_sfx("level_up", 0.90, 1.0, 0.02)
 	_hit_flash_timer = 0.35
 	if _base_body_material:
 		_base_body_material.emission_enabled = true

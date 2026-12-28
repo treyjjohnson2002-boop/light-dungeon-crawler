@@ -31,6 +31,7 @@ var _armor_plate_nodes: Array = []
 var _armor_plate_mat: StandardMaterial3D
 var _armor_trim_mat: StandardMaterial3D
 
+var _env: Environment = null
 var _time: float = 0.0
 var _stroke_cycle: float = 0.0
 
@@ -41,6 +42,11 @@ func _ready() -> void:
 	_build_campfire()
 	_build_seated_hero()
 	refresh_hero_look()
+	GameState.visual_settings_changed.connect(_apply_brightness)
+
+
+func _apply_brightness() -> void:
+	GameState.apply_brightness_to_environment(_env, 1.12, 0.56)
 
 
 func _build_environment() -> void:
@@ -60,6 +66,8 @@ func _build_environment() -> void:
 	env.fog_enabled = true
 	env.fog_light_color = Color(0.07, 0.09, 0.14, 1.0)
 	env.fog_density = 0.022
+	_env = env
+	_apply_brightness()
 	world_env.environment = env
 	add_child(world_env)
 

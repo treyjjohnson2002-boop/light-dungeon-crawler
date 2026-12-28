@@ -61,6 +61,8 @@ func _ready() -> void:
 	resized.connect(_apply_mobile_safe_areas)
 	_apply_mobile_safe_areas()
 	_refresh_difficulty_buttons()
+	SoundManager.set_ambient_theme("victory_camp", false)
+	SoundManager.play_sfx("room_clear", 0.85, 1.06, 0.02)
 
 
 func _apply_mobile_safe_areas() -> void:
@@ -96,6 +98,7 @@ func _refresh_difficulty_buttons() -> void:
 			btn.add_theme_color_override("font_color", tier_info["color"])
 			var chosen: int = t_num
 			btn.pressed.connect(func() -> void:
+				SoundManager.play_sfx("ui_click", 0.65, 1.0, 0.04)
 				_selected_tier = chosen
 				_refresh_difficulty_buttons()
 			)
@@ -108,6 +111,7 @@ func _refresh_difficulty_buttons() -> void:
 
 
 func _on_next_run_pressed() -> void:
+	SoundManager.play_sfx("ui_click", 0.72, 1.05, 0.03)
 	GameState.runs_won_this_session = 0
 	GameState.current_run_loop = 1
 	GameState.set_difficulty(_selected_tier)
@@ -117,6 +121,7 @@ func _on_next_run_pressed() -> void:
 
 
 func _on_main_menu_pressed() -> void:
+	SoundManager.play_sfx("ui_click", 0.68, 0.96, 0.03)
 	GameState.runs_won_this_session = 0
 	GameState.current_run_loop = 1
 	GameState.carried_run_state = {}

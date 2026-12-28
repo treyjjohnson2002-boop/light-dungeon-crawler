@@ -64,4 +64,7 @@ func _on_area_entered(area: Area3D) -> void:
 			var scene_root: Node = get_tree().current_scene
 			if scene_root:
 				ElementalVFX.spawn_impact_burst(scene_root, hurtbox.global_position, damage_type, 0.72)
+			SoundManager.play_hit_impact(damage_type, knockback_force >= 9.0, hurtbox.global_position)
+		elif hurtbox.team != "player":
+			SoundManager.play_hit_impact("physical", knockback_force >= 9.0, hurtbox.global_position)
 		landed_hit.emit(hurtbox, damage)

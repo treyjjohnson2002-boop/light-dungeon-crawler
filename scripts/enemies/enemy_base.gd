@@ -492,6 +492,11 @@ func _on_died(_source_id: int) -> void:
 		GameState.log_event("%s defeated! +%d XP" % [enemy_name, xp_reward])
 	else:
 		GameState.log_event("%s defeated! (No XP — destroy the spawner!)" % enemy_name)
+	if is_boss:
+		SoundManager.play_sfx_at("boss_roar", global_position, 1.0, 0.78, 0.03, 0.2)
+		SoundManager.play_sfx_at("enemy_death", global_position, 1.0, 0.72, 0.04, 0.08)
+	else:
+		SoundManager.play_sfx_at("enemy_death", global_position, 0.80, 1.0, 0.12, 0.05)
 	enemy_died.emit(self)
 
 

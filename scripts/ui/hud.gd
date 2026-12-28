@@ -104,6 +104,9 @@ var _last_spell_color: Color = Color(0.45, 0.85, 1.0, 1.0)
 
 var _mobile_controls: MobileTouchControls = null
 var _pause_touch_button: Button = null
+var _pause_audio_button: Button = null
+var _settings_overlay: CenterContainer = null
+var _settings_list: VBoxContainer = null
 var _touch_inv_bar: PanelContainer = null
 var _touch_inv_info_label: Label = null
 var _touch_inv_primary_btn: Button = null
@@ -165,6 +168,7 @@ func _ready() -> void:
 	GameState.camera_mode_changed.connect(_on_camera_mode_changed)
 	GameState.merchant_open_requested.connect(_on_merchant_open_requested)
 	GameState.touch_controls_changed.connect(_on_touch_controls_changed)
+	GameState.audio_settings_changed.connect(_refresh_pause_audio_label)
 	get_viewport().size_changed.connect(_sync_mobile_hud_layout)
 
 	var player: Player = _get_local_player()
@@ -192,12 +196,16 @@ func _setup_mobile_ui() -> void:
 			_close_inventory()
 		elif not level_up_overlay.visible and not game_over_overlay.visible and not difficulty_overlay.visible:
 			pause_overlay.visible = false
+			if _settings_overlay:
+				_settings_overlay.visible = false
 			merchant_overlay.visible = false
 			_open_inventory()
 	)
 	_mobile_controls.camera_toggle_requested.connect(_on_toggle_camera_pressed)
 	_mobile_controls.pause_requested.connect(func() -> void:
-		if pause_overlay.visible:
+		if _settings_overlay and _settings_overlay.visible:
+			_close_settings_to_pause()
+		elif pause_overlay.visible:
 			_close_pause_menu()
 		elif not level_up_overlay.visible and not game_over_overlay.visible and not difficulty_overlay.visible:
 			_open_pause_menu()
@@ -210,6 +218,15 @@ func _setup_mobile_ui() -> void:
 	pause_vbox.add_child(_pause_touch_button)
 	var cam_idx: int = pause_camera_button.get_index()
 	pause_vbox.move_child(_pause_touch_button, cam_idx + 1)
+
+	# Pause menu button to open Settings (Audio Volumes, Camera Sensitivity, Brightness)
+	_pause_audio_button = Button.new()
+	_pause_audio_button.custom_minimum_size = Vector2(0, 38)
+	_pause_audio_button.pressed.connect(_open_settings_from_pause)
+	pause_vbox.add_child(_pause_audio_button)
+	pause_vbox.move_child(_pause_audio_button, cam_idx + 2)
+
+	_setup_settings_overlay()
 
 	# Inline Touch Item Action Bar for Inventory (replaces hover + right-click on iPhone)
 	_touch_inv_bar = PanelContainer.new()
@@ -252,8 +269,242 @@ func _setup_mobile_ui() -> void:
 	inventory_vbox.move_child(_touch_inv_bar, close_inv_button.get_index())
 
 
+func _setup_settings_overlay() -> void:
+	_settings_overlay = CenterContainer.new()
+	_settings_overlay.name = "SettingsOverlay"
+	_settings_overlay.visible = false
+	_settings_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_settings_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_settings_overlay)
+
+	var panel: PanelContainer = PanelContainer.new()
+	panel.custom_minimum_size = Vector2(460, 0)
+	var panel_style: StyleBoxFlat = StyleBoxFlat.new()
+	panel_style.bg_color = Color(0.05, 0.06, 0.10, 0.90)
+	panel_style.border_width_left = 2
+	panel_style.border_width_top = 2
+	panel_style.border_width_right = 2
+	panel_style.border_width_bottom = 2
+	panel_style.border_color = Color(0.84, 0.68, 0.32, 0.65)
+	panel_style.corner_radius_top_left = 10
+	panel_style.corner_radius_top_right = 10
+	panel_style.corner_radius_bottom_right = 10
+	panel_style.corner_radius_bottom_left = 10
+	panel_style.content_margin_left = 16
+	panel_style.content_margin_right = 16
+	panel_style.content_margin_top = 14
+	panel_style.content_margin_bottom = 14
+	panel.add_theme_stylebox_override("panel", panel_style)
+	_settings_overlay.add_child(panel)
+
+	var root_vbox: VBoxContainer = VBoxContainer.new()
+	root_vbox.add_theme_constant_override("separation", 10)
+	panel.add_child(root_vbox)
+
+	var title_lbl: Label = Label.new()
+	title_lbl.text = "SETTINGS"
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_lbl.add_theme_font_size_override("font_size", 22)
+	title_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.68, 1.0))
+	root_vbox.add_child(title_lbl)
+
+	var sub_lbl: Label = Label.new()
+	sub_lbl.text = "Audio volumes, camera sensitivity & display brightness:"
+	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub_lbl.add_theme_font_size_override("font_size", 12)
+	sub_lbl.add_theme_color_override("font_color", Color(0.82, 0.84, 0.90, 0.9))
+	root_vbox.add_child(sub_lbl)
+
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(428, 340)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	root_vbox.add_child(scroll)
+
+	_settings_list = VBoxContainer.new()
+	_settings_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_settings_list.add_theme_constant_override("separation", 8)
+	scroll.add_child(_settings_list)
+
+	var btn_row: HBoxContainer = HBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 10)
+	root_vbox.add_child(btn_row)
+
+	var reset_btn: Button = Button.new()
+	reset_btn.custom_minimum_size = Vector2(0, 38)
+	reset_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	reset_btn.text = "Reset Defaults"
+	reset_btn.add_theme_color_override("font_color", Color(1.0, 0.78, 0.45, 1.0))
+	reset_btn.pressed.connect(func() -> void:
+		GameState.reset_settings_to_defaults()
+		SoundManager.play_sfx("ui_click", 0.72, 1.04, 0.03)
+		_populate_settings_overlay()
+		_refresh_pause_audio_label()
+	)
+	btn_row.add_child(reset_btn)
+
+	var back_btn: Button = Button.new()
+	back_btn.custom_minimum_size = Vector2(0, 38)
+	back_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	back_btn.text = "Back to Pause"
+	back_btn.pressed.connect(_close_settings_to_pause)
+	btn_row.add_child(back_btn)
+
+
+func _add_hud_settings_header(title: String, col: Color) -> void:
+	var lbl: Label = Label.new()
+	lbl.text = "— %s —" % title
+	lbl.add_theme_font_size_override("font_size", 12)
+	lbl.add_theme_color_override("font_color", col)
+	_settings_list.add_child(lbl)
+
+
+func _add_hud_settings_slider(
+	label_text: String,
+	min_val: float,
+	max_val: float,
+	step_val: float,
+	initial_val: float,
+	on_live_change: Callable,
+	on_commit: Callable
+) -> void:
+	var card: PanelContainer = PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _make_slot_style(Color(0.45, 0.44, 0.58, 0.35), Color(0.08, 0.09, 0.14, 0.82), 1))
+	var margin: MarginContainer = MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 10)
+	margin.add_theme_constant_override("margin_right", 10)
+	margin.add_theme_constant_override("margin_top", 6)
+	margin.add_theme_constant_override("margin_bottom", 6)
+	card.add_child(margin)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 4)
+	margin.add_child(vbox)
+
+	var top_row: HBoxContainer = HBoxContainer.new()
+	vbox.add_child(top_row)
+
+	var name_lbl: Label = Label.new()
+	name_lbl.text = label_text
+	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_lbl.add_theme_font_size_override("font_size", 12)
+	name_lbl.add_theme_color_override("font_color", Color(0.92, 0.90, 0.84, 1.0))
+	top_row.add_child(name_lbl)
+
+	var val_lbl: Label = Label.new()
+	val_lbl.text = "%d%%" % int(round(initial_val * 100.0))
+	val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	val_lbl.add_theme_font_size_override("font_size", 12)
+	val_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.48, 1.0))
+	top_row.add_child(val_lbl)
+
+	var slider: HSlider = HSlider.new()
+	slider.min_value = min_val
+	slider.max_value = max_val
+	slider.step = step_val
+	slider.value = initial_val
+	slider.custom_minimum_size = Vector2(0, 24)
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	slider.value_changed.connect(func(v: float) -> void:
+		val_lbl.text = "%d%%" % int(round(v * 100.0))
+		on_live_change.call(v)
+	)
+	slider.drag_ended.connect(func(_changed: bool) -> void:
+		on_commit.call(slider.value)
+	)
+	vbox.add_child(slider)
+	_settings_list.add_child(card)
+
+
+func _populate_settings_overlay() -> void:
+	if _settings_list == null:
+		return
+	for child in _settings_list.get_children():
+		child.queue_free()
+
+	_add_hud_settings_header("Audio", Color(0.68, 0.94, 0.78, 1.0))
+	var mute_btn: Button = Button.new()
+	mute_btn.custom_minimum_size = Vector2(0, 36)
+	var update_mute := func() -> void:
+		if GameState.audio_muted:
+			mute_btn.text = "Audio: MUTED (Tap to Unmute)"
+			mute_btn.add_theme_color_override("font_color", Color(1.0, 0.48, 0.42, 1.0))
+		else:
+			mute_btn.text = "Audio: ACTIVE (Tap to Mute)"
+			mute_btn.add_theme_color_override("font_color", Color(0.55, 1.0, 0.68, 1.0))
+	update_mute.call()
+	mute_btn.pressed.connect(func() -> void:
+		GameState.set_audio_muted(not GameState.audio_muted, true)
+		update_mute.call()
+		_refresh_pause_audio_label()
+		if not GameState.audio_muted:
+			SoundManager.play_sfx("ui_click", 0.72, 1.08, 0.03)
+	)
+	_settings_list.add_child(mute_btn)
+
+	_add_hud_settings_slider(
+		"Master Volume", 0.0, 1.0, 0.05, GameState.master_volume,
+		func(v: float) -> void: GameState.set_master_volume(v, false),
+		func(v: float) -> void:
+			GameState.set_master_volume(v, true)
+			_refresh_pause_audio_label()
+			if not GameState.audio_muted:
+				SoundManager.play_sfx("ui_click", 0.7, 1.0, 0.02)
+	)
+	_add_hud_settings_slider(
+		"Sound Effects (SFX)", 0.0, 1.0, 0.05, GameState.sfx_volume,
+		func(v: float) -> void: GameState.set_sfx_volume(v, false),
+		func(v: float) -> void:
+			GameState.set_sfx_volume(v, true)
+			if not GameState.audio_muted:
+				SoundManager.play_sfx("ui_click", 0.75, 1.06, 0.03)
+	)
+	_add_hud_settings_slider(
+		"Ambient Environment", 0.0, 1.0, 0.05, GameState.ambient_volume,
+		func(v: float) -> void: GameState.set_ambient_volume(v, false),
+		func(v: float) -> void:
+			GameState.set_ambient_volume(v, true)
+			_refresh_pause_audio_label()
+	)
+
+	_add_hud_settings_header("Camera Sensitivity", Color(0.66, 0.88, 1.0, 1.0))
+	_add_hud_settings_slider(
+		"Mouse Look Sensitivity", 0.25, 2.5, 0.05, GameState.camera_mouse_sensitivity,
+		func(v: float) -> void: GameState.set_camera_mouse_sensitivity(v, false),
+		func(v: float) -> void: GameState.set_camera_mouse_sensitivity(v, true)
+	)
+	_add_hud_settings_slider(
+		"Touch Look Sensitivity", 0.25, 2.5, 0.05, GameState.camera_touch_sensitivity,
+		func(v: float) -> void: GameState.set_camera_touch_sensitivity(v, false),
+		func(v: float) -> void: GameState.set_camera_touch_sensitivity(v, true)
+	)
+
+	_add_hud_settings_header("Display", Color(1.0, 0.88, 0.56, 1.0))
+	_add_hud_settings_slider(
+		"Brightness", 0.6, 1.6, 0.05, GameState.brightness_level,
+		func(v: float) -> void: GameState.set_brightness_level(v, false),
+		func(v: float) -> void: GameState.set_brightness_level(v, true)
+	)
+
+
+func _open_settings_from_pause() -> void:
+	SoundManager.play_sfx("ui_click", 0.68, 1.04, 0.03)
+	pause_overlay.visible = false
+	_populate_settings_overlay()
+	if _settings_overlay:
+		_settings_overlay.visible = true
+	get_tree().paused = true
+
+
+func _close_settings_to_pause() -> void:
+	SoundManager.play_sfx("ui_click", 0.65, 0.96, 0.03)
+	if _settings_overlay:
+		_settings_overlay.visible = false
+	_open_pause_menu()
+
+
 func _on_toggle_touch_controls_pressed() -> void:
 	GameState.cycle_touch_controls_mode()
+	SoundManager.play_sfx("ui_click", 0.65, 1.0, 0.04)
 	_refresh_pause_touch_label()
 
 
@@ -267,6 +518,11 @@ func _on_touch_controls_changed(_enabled: bool) -> void:
 func _refresh_pause_touch_label() -> void:
 	if _pause_touch_button:
 		_pause_touch_button.text = "Touch Controls: %s" % GameState.get_touch_controls_mode_label()
+
+
+func _refresh_pause_audio_label() -> void:
+	if _pause_audio_button:
+		_pause_audio_button.text = "Settings (Sound: %s)" % GameState.get_audio_mode_label()
 
 
 func _sync_mobile_hud_layout() -> void:
@@ -331,6 +587,8 @@ func _sync_mobile_hud_layout() -> void:
 		pause_camera_button.custom_minimum_size = Vector2(0, 42 if touch_on else 38)
 	if _pause_touch_button:
 		_pause_touch_button.custom_minimum_size = Vector2(0, 42 if touch_on else 38)
+	if _pause_audio_button:
+		_pause_audio_button.custom_minimum_size = Vector2(0, 42 if touch_on else 38)
 	if pause_difficulty_button:
 		pause_difficulty_button.custom_minimum_size = Vector2(0, 42 if touch_on else 38)
 	if pause_restart_button:
@@ -349,6 +607,7 @@ func _sync_mobile_hud_layout() -> void:
 	if _touch_inv_bar:
 		_touch_inv_bar.visible = touch_on
 	_refresh_pause_touch_label()
+	_refresh_pause_audio_label()
 	_refresh_pause_camera_label()
 
 
@@ -436,7 +695,8 @@ func _process(delta: float) -> void:
 
 
 func _sync_crosshair() -> void:
-	var any_modal: bool = level_up_overlay.visible or inventory_overlay.visible or merchant_overlay.visible or pause_overlay.visible or difficulty_overlay.visible or game_over_overlay.visible
+	var settings_open: bool = _settings_overlay != null and _settings_overlay.visible
+	var any_modal: bool = level_up_overlay.visible or inventory_overlay.visible or merchant_overlay.visible or pause_overlay.visible or settings_open or difficulty_overlay.visible or game_over_overlay.visible
 	crosshair_container.visible = GameState.first_person_camera and not any_modal
 	if _mobile_controls:
 		_mobile_controls.set_modal_blocked(any_modal)
@@ -474,6 +734,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if difficulty_overlay.visible:
 		if event.is_action_pressed("pause_game"):
 			_close_difficulty_menu()
+			get_viewport().set_input_as_handled()
+		return
+
+	if _settings_overlay and _settings_overlay.visible:
+		if event.is_action_pressed("pause_game"):
+			_close_settings_to_pause()
 			get_viewport().set_input_as_handled()
 		return
 
@@ -532,6 +798,8 @@ func _refresh_pause_camera_label() -> void:
 
 func _open_pause_menu() -> void:
 	tooltip_panel.visible = false
+	if _settings_overlay:
+		_settings_overlay.visible = false
 	var player: Player = _get_local_player()
 	var lvl: int = player.progression.level if (player and player.progression) else 1
 	var z_name: String = GameState.current_zone_name if not GameState.current_zone_name.is_empty() else "Hall of Awakening"
@@ -539,12 +807,15 @@ func _open_pause_menu() -> void:
 	pause_status_label.text = "Room %d/%d: %s [%s]  |  Lv %d  |  Treasury: %dg" % [GameState.current_level_index, GameState.TOTAL_RUN_ROOMS, z_name, diff_name, lvl, GameState.banked_gold]
 	pause_difficulty_button.text = "Difficulty: %s (Unlocked: %d/4)" % [diff_name, GameState.highest_unlocked_difficulty]
 	_refresh_pause_camera_label()
+	_refresh_pause_audio_label()
 	pause_overlay.visible = true
 	get_tree().paused = true
 
 
 func _close_pause_menu() -> void:
 	pause_overlay.visible = false
+	if _settings_overlay:
+		_settings_overlay.visible = false
 	if not level_up_overlay.visible and not inventory_overlay.visible and not merchant_overlay.visible and not difficulty_overlay.visible:
 		get_tree().paused = false
 
@@ -1446,6 +1717,7 @@ func _open_level_up_menu() -> void:
 func _select_choice(index: int) -> void:
 	if index < 0 or index >= _current_choices.size():
 		return
+	SoundManager.play_sfx("pickup_item", 0.78, 1.08, 0.03)
 	var player: Player = _get_local_player()
 	if player:
 		player.apply_upgrade(_current_choices[index])

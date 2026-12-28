@@ -163,6 +163,7 @@ func open_door() -> void:
 		_sconce_light.light_color = Color(0.55, 0.95, 0.72, 1.0)
 		_sconce_light.light_energy = 1.1
 	GameState.request_camera_shake(0.14, 0.16)
+	SoundManager.play_sfx_at("door_open", global_position, 0.90, 1.0, 0.06)
 	door_opened.emit(room_id, self)
 
 

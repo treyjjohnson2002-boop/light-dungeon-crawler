@@ -235,6 +235,7 @@ func unlock_door(next_zone_label: String, is_boss_next: bool = false, is_victory
 	_status_label.text = ("VICTORY EXIT: %s" if is_victory_portal else "OPEN -> %s") % next_zone_label
 	_status_label.modulate = col.lerp(Color.WHITE, 0.3)
 	GameState.request_camera_shake(0.22, 0.35)
+	SoundManager.play_sfx_at("gate_slide", global_position, 0.85, 0.96, 0.05)
 
 
 func _process(delta: float) -> void:

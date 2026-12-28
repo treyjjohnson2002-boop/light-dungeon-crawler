@@ -196,6 +196,7 @@ func close_south_entry() -> void:
 		_south_gate_body.set_deferred("collision_layer", 1)
 	if _south_gate_col != null and is_instance_valid(_south_gate_col):
 		_south_gate_col.set_deferred("disabled", false)
+	SoundManager.play_sfx("gate_slide", 0.78, 0.82, 0.04)
 
 
 func _on_entry_body_entered(body: Node3D) -> void:

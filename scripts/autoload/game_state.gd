@@ -27,6 +27,9 @@ signal camera_mode_changed(is_first_person: bool)
 signal merchant_open_requested(merchant_name: String)
 signal victory_menu_requested
 signal touch_controls_changed(enabled: bool)
+signal audio_settings_changed
+signal camera_settings_changed
+signal visual_settings_changed
 
 const PROGRESS_PATH: String = "user://dungeon_progress.json"
 const TOTAL_RUN_ROOMS: int = 13
@@ -396,6 +399,13 @@ var equipped_cape: String = "crimson_royal"
 var equipped_aura: String = "none"
 var kill_counts: Dictionary = {}
 var touch_controls_mode: String = "auto" # "auto", "on", "off"
+var master_volume: float = 0.85
+var sfx_volume: float = 1.0
+var ambient_volume: float = 0.85
+var audio_muted: bool = false
+var camera_mouse_sensitivity: float = 1.0
+var camera_touch_sensitivity: float = 1.0
+var brightness_level: float = 1.0
 
 # Runtime mobile / iPhone touch input state (populated by MobileTouchControls)
 var mobile_move_vector: Vector2 = Vector2.ZERO
@@ -471,6 +481,111 @@ func get_touch_controls_mode_label() -> String:
 			return "Off"
 		_:
 			return "Auto (%s)" % ("Touch" if is_touch_controls_active() else "Desk")
+
+
+func set_audio_settings(p_master: float, p_sfx: float, p_ambient: float, p_muted: bool) -> void:
+	master_volume = clampf(p_master, 0.0, 1.0)
+	sfx_volume = clampf(p_sfx, 0.0, 1.0)
+	ambient_volume = clampf(p_ambient, 0.0, 1.0)
+	audio_muted = p_muted
+	_save_progress()
+	audio_settings_changed.emit()
+	meta_progress_changed.emit()
+
+
+func cycle_audio_mode() -> String:
+	# Cycles cleanly through: High (100%) -> Medium (55%) -> SFX Only -> Muted -> High
+	if audio_muted:
+		set_audio_settings(0.85, 1.0, 0.85, false)
+	elif ambient_volume > 0.1 and master_volume > 0.7:
+		set_audio_settings(0.55, 0.85, 0.65, false)
+	elif ambient_volume > 0.1:
+		set_audio_settings(0.85, 1.0, 0.0, false)
+	else:
+		set_audio_settings(0.85, 1.0, 0.85, true)
+	return get_audio_mode_label()
+
+
+func get_audio_mode_label() -> String:
+	if audio_muted or master_volume <= 0.01:
+		return "Muted"
+	if ambient_volume <= 0.01:
+		return "SFX Only"
+	if master_volume <= 0.65:
+		return "Quiet"
+	return "On"
+
+
+func set_master_volume(value: float, save_now: bool = true) -> void:
+	master_volume = clampf(value, 0.0, 1.0)
+	if save_now:
+		_save_progress()
+	audio_settings_changed.emit()
+
+
+func set_sfx_volume(value: float, save_now: bool = true) -> void:
+	sfx_volume = clampf(value, 0.0, 1.0)
+	if save_now:
+		_save_progress()
+	audio_settings_changed.emit()
+
+
+func set_ambient_volume(value: float, save_now: bool = true) -> void:
+	ambient_volume = clampf(value, 0.0, 1.0)
+	if save_now:
+		_save_progress()
+	audio_settings_changed.emit()
+
+
+func set_audio_muted(muted: bool, save_now: bool = true) -> void:
+	audio_muted = muted
+	if save_now:
+		_save_progress()
+	audio_settings_changed.emit()
+
+
+func set_camera_mouse_sensitivity(value: float, save_now: bool = true) -> void:
+	camera_mouse_sensitivity = clampf(value, 0.25, 2.5)
+	if save_now:
+		_save_progress()
+	camera_settings_changed.emit()
+
+
+func set_camera_touch_sensitivity(value: float, save_now: bool = true) -> void:
+	camera_touch_sensitivity = clampf(value, 0.25, 2.5)
+	if save_now:
+		_save_progress()
+	camera_settings_changed.emit()
+
+
+func set_brightness_level(value: float, save_now: bool = true) -> void:
+	brightness_level = clampf(value, 0.6, 1.6)
+	if save_now:
+		_save_progress()
+	visual_settings_changed.emit()
+
+
+func apply_brightness_to_environment(env: Environment, base_exposure: float, base_ambient_energy: float) -> void:
+	if env == null:
+		return
+	var b: float = clampf(brightness_level, 0.6, 1.6)
+	var t: float = clampf((b - 0.6) / 1.0, 0.0, 1.0)
+	env.tonemap_exposure = base_exposure * b
+	env.ambient_light_energy = base_ambient_energy * lerpf(0.62, 1.55, t)
+
+
+func reset_settings_to_defaults() -> void:
+	master_volume = 0.85
+	sfx_volume = 1.0
+	ambient_volume = 0.85
+	audio_muted = false
+	camera_mouse_sensitivity = 1.0
+	camera_touch_sensitivity = 1.0
+	brightness_level = 1.0
+	_save_progress()
+	audio_settings_changed.emit()
+	camera_settings_changed.emit()
+	visual_settings_changed.emit()
 
 
 func clear_mobile_inputs() -> void:
@@ -932,6 +1047,13 @@ func _save_progress() -> void:
 		"equipped_aura": equipped_aura,
 		"kill_counts": kill_counts,
 		"touch_controls_mode": touch_controls_mode,
+		"master_volume": master_volume,
+		"sfx_volume": sfx_volume,
+		"ambient_volume": ambient_volume,
+		"audio_muted": audio_muted,
+		"camera_mouse_sensitivity": camera_mouse_sensitivity,
+		"camera_touch_sensitivity": camera_touch_sensitivity,
+		"brightness_level": brightness_level,
 	}
 	var f: FileAccess = FileAccess.open(PROGRESS_PATH, FileAccess.WRITE)
 	if f:
@@ -956,6 +1078,13 @@ func _load_progress() -> void:
 		first_person_camera = bool(parsed.get("first_person_camera", false))
 		var saved_touch_mode: String = str(parsed.get("touch_controls_mode", "auto"))
 		touch_controls_mode = saved_touch_mode if saved_touch_mode in ["auto", "on", "off"] else "auto"
+		master_volume = clampf(float(parsed.get("master_volume", 0.85)), 0.0, 1.0)
+		sfx_volume = clampf(float(parsed.get("sfx_volume", 1.0)), 0.0, 1.0)
+		ambient_volume = clampf(float(parsed.get("ambient_volume", 0.85)), 0.0, 1.0)
+		audio_muted = bool(parsed.get("audio_muted", false))
+		camera_mouse_sensitivity = clampf(float(parsed.get("camera_mouse_sensitivity", 1.0)), 0.25, 2.5)
+		camera_touch_sensitivity = clampf(float(parsed.get("camera_touch_sensitivity", 1.0)), 0.25, 2.5)
+		brightness_level = clampf(float(parsed.get("brightness_level", 1.0)), 0.6, 1.6)
 		if parsed.get("owned_starters") is Array:
 			owned_starters = parsed["owned_starters"]
 		if parsed.get("enabled_starters") is Array:
