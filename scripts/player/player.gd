@@ -19,6 +19,9 @@ extends CharacterBody3D
 @export var stamina_regen_delay: float = 0.50
 @export var dash_stamina_cost: float = 35.0
 @export var jump_stamina_cost: float = 18.0
+@export var bow_draw_time: float = 0.62
+@export var bow_draw_stamina_rate: float = 18.0
+@export var bow_hold_stamina_rate: float = 24.0
 
 @export var melee_damage: int = 25
 @export var combo_reset_window: float = 0.95
@@ -83,14 +86,38 @@ var _is_heavy_special: bool = false
 var _wind_trail_tint: Color = Color(0.90, 0.96, 1.0, 1.0)
 var _melee_hitbox_base_pos: Vector3 = Vector3(0.0, 0.95, -1.2)
 
-# Articulated arm pivots, dynamic 3D weapon & sword-tip wind trail
+# Articulated arm pivots, wrist weapon socket, dynamic 3D weapon & sword-tip wind trail
 var _right_arm_rig: Node3D = null
 var _right_elbow_pivot: Node3D = null
+var _weapon_hand_pivot: Node3D = null
+var _default_sword_root: Node3D = null
 var _left_elbow_pivot: Node3D = null
+var _weapon_hand_rest_pos: Vector3 = Vector3(0.0, 0.0, -0.32)
 var _sword_wind_trail: SwordWindTrail = null
+var _default_sword_tip_marker: Node3D = null
+var _default_sword_inner_marker: Node3D = null
+var _weapon_muzzle_marker: Marker3D = null
+var _bow_limb_top_pivot: Node3D = null
+var _bow_limb_bot_pivot: Node3D = null
+var _bow_string_upper: Node3D = null
+var _bow_string_lower: Node3D = null
+var _bow_arrow_node: Node3D = null
+var _bow_arrow_mat: StandardMaterial3D = null
 var _custom_weapon_node: Node3D = null
 var _custom_weapon_id: String = ""
 var _staff_orb_mat: StandardMaterial3D = null
+
+# Ranged weapon motion, hold-to-draw bow state & melee swing-tangent tracking
+var _weapon_action_timer: float = 0.0
+var _weapon_action_duration: float = 0.26
+var _weapon_action_kind: String = ""
+var _wand_flick_side: int = 1
+var _bow_drawing: bool = false
+var _bow_draw_is_volley: bool = false
+var _bow_draw_ratio: float = 0.0
+var _bow_draw_hold_time: float = 0.0
+var _prev_swing_angles: Vector2 = Vector2.ZERO
+var _has_prev_swing_angles: bool = false
 
 # Casting arm & sword glow state
 var _ranged_cooldown_timer: float = 0.0
@@ -140,15 +167,19 @@ func _ready() -> void:
 	_cast_arm_rest_pos = cast_arm_pivot.position
 	_right_arm_rig = style_info.get("right_arm_rig", null) as Node3D
 	_right_elbow_pivot = style_info.get("right_elbow_pivot", null) as Node3D
+	_weapon_hand_pivot = style_info.get("weapon_hand_pivot", null) as Node3D
+	_default_sword_root = style_info.get("default_sword_root", null) as Node3D
 	_left_elbow_pivot = style_info.get("left_elbow_pivot", null) as Node3D
+	if _weapon_hand_pivot:
+		_weapon_hand_rest_pos = _weapon_hand_pivot.position
 
-	var tip_m: Node3D = style_info.get("sword_tip_marker", null) as Node3D
-	var inner_m: Node3D = style_info.get("sword_inner_marker", null) as Node3D
-	if tip_m and inner_m:
+	_default_sword_tip_marker = style_info.get("sword_tip_marker", null) as Node3D
+	_default_sword_inner_marker = style_info.get("sword_inner_marker", null) as Node3D
+	if _default_sword_tip_marker and _default_sword_inner_marker:
 		_sword_wind_trail = SwordWindTrail.new()
 		_sword_wind_trail.name = "SwordWindTrail"
 		add_child(_sword_wind_trail)
-		_sword_wind_trail.bind_markers(tip_m, inner_m)
+		_sword_wind_trail.bind_markers(_default_sword_tip_marker, _default_sword_inner_marker)
 
 	_base_body_material = _duplicate_mesh_material(body_mesh)
 	_sword_material = _duplicate_mesh_material(sword_mesh)
@@ -260,7 +291,7 @@ func _physics_process(delta: float) -> void:
 		velocity.z = _dash_dir.z * dash_speed
 	else:
 		_handle_movement(delta)
-		_handle_combat()
+		_handle_combat(delta)
 
 	if _knockback_velocity.length_squared() > 0.01:
 		velocity.x += _knockback_velocity.x
@@ -486,8 +517,8 @@ func get_combat_mode_summary() -> Dictionary:
 			lmb = "Rapid Flurry"
 			rmb = "Spell" if has_ring else "Dash-Slash"
 		"bow":
-			lmb = "Aimed Arrow"
-			rmb = "Spell" if has_ring else "Arrow Volley"
+			lmb = "Hold Draw Arrow"
+			rmb = "Spell" if has_ring else "Hold Volley"
 		"staff":
 			lmb = "Heavy Spell"
 			rmb = "Tri-Burst"
@@ -653,6 +684,18 @@ func get_ranged_ready_ratio() -> float:
 	return clampf(1.0 - (_ranged_cooldown_timer / _ranged_cooldown_max), 0.0, 1.0)
 
 
+func is_bow_drawing() -> bool:
+	return _bow_drawing
+
+
+func get_bow_draw_ratio() -> float:
+	return _bow_draw_ratio if _bow_drawing else 0.0
+
+
+func is_bow_draw_volley() -> bool:
+	return _bow_drawing and _bow_draw_is_volley
+
+
 func _tick_timers(delta: float) -> void:
 	if _dash_timer > 0.0:
 		_dash_timer = maxf(0.0, _dash_timer - delta)
@@ -662,7 +705,7 @@ func _tick_timers(delta: float) -> void:
 		_dash_cooldown_timer = maxf(0.0, _dash_cooldown_timer - delta)
 	if _stamina_regen_timer > 0.0:
 		_stamina_regen_timer = maxf(0.0, _stamina_regen_timer - delta)
-	elif _dash_timer <= 0.0 and not health.is_dead and _stamina < max_stamina:
+	elif _dash_timer <= 0.0 and not _bow_drawing and not health.is_dead and _stamina < max_stamina:
 		_stamina = minf(max_stamina, _stamina + stamina_regen_rate * delta)
 	if _low_stamina_flash > 0.0:
 		_low_stamina_flash = maxf(0.0, _low_stamina_flash - delta)
@@ -707,15 +750,30 @@ func _tick_timers(delta: float) -> void:
 	var rest_pitch_rot: Vector3 = Vector3(clampf(_aim_pitch * 0.70, -0.68, 0.78), 0.0, 0.0)
 	if _melee_timer > 0.0:
 		_update_melee_animation(delta)
-	elif _combo_window_timer > 0.0:
-		_combo_window_timer = maxf(0.0, _combo_window_timer - delta)
-		if _combo_window_timer <= 0.0:
-			_combo_step = 0
-		weapon_pivot.rotation = weapon_pivot.rotation.lerp(rest_pitch_rot, 10.0 * delta)
+	elif _bow_drawing:
+		_update_bow_draw_animation(delta)
+	elif _weapon_action_timer > 0.0:
+		_update_ranged_weapon_animation(delta)
+		if _combo_window_timer > 0.0:
+			_combo_window_timer = maxf(0.0, _combo_window_timer - delta)
+			if _combo_window_timer <= 0.0:
+				_combo_step = 0
 	else:
-		weapon_pivot.rotation = weapon_pivot.rotation.lerp(rest_pitch_rot, 10.0 * delta)
+		if _combo_window_timer > 0.0:
+			_combo_window_timer = maxf(0.0, _combo_window_timer - delta)
+			if _combo_window_timer <= 0.0:
+				_combo_step = 0
+		weapon_pivot.rotation = _lerp_euler_angles(weapon_pivot.rotation, rest_pitch_rot, clampf(11.0 * delta, 0.0, 1.0))
+		if _weapon_hand_pivot:
+			var ready_hand_rot: Vector3 = _get_weapon_ready_hand_rotation()
+			_weapon_hand_pivot.rotation = _lerp_euler_angles(_weapon_hand_pivot.rotation, ready_hand_rot, clampf(11.0 * delta, 0.0, 1.0))
+			_weapon_hand_pivot.position = _weapon_hand_pivot.position.lerp(_weapon_hand_rest_pos, clampf(12.0 * delta, 0.0, 1.0))
+		_update_bow_geometry(0.0, 0.0, true)
 
-	if _cast_anim_timer > 0.0:
+	if _bow_drawing:
+		# Off-hand arm is driven by _update_bow_draw_animation while pulling the bowstring
+		cast_orb_mesh.scale = cast_orb_mesh.scale.lerp(Vector3.ONE, 10.0 * delta)
+	elif _cast_anim_timer > 0.0:
 		_update_cast_arm_animation(delta)
 	else:
 		cast_arm_pivot.position = cast_arm_pivot.position.lerp(_cast_arm_rest_pos, 10.0 * delta)
@@ -737,7 +795,7 @@ func _tick_timers(delta: float) -> void:
 func _handle_movement(delta: float) -> void:
 	var input_vec: Vector2 = player_input.move_vector
 	var move_dir: Vector3 = Vector3(input_vec.x, 0.0, input_vec.y)
-	var speed_mult: float = 0.65 if _melee_timer > 0.0 else 1.0
+	var speed_mult: float = 0.72 if _bow_drawing else (0.65 if _melee_timer > 0.0 else 1.0)
 	var active_speed: float = get_effective_move_speed()
 	if move_dir.length_squared() > 0.001:
 		move_dir = move_dir.normalized()
@@ -748,9 +806,32 @@ func _handle_movement(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, 0.0, friction * delta)
 
 
-func _handle_combat() -> void:
+func _handle_combat(delta: float) -> void:
 	var w_class: String = inventory.get_equipped_weapon_class() if inventory else "sword"
 	var has_ring: bool = inventory.has_spell_ring() if inventory else false
+
+	# Active Bow Hold-to-Draw loop: charges arrow power & drains stamina while held, fires on release or exhaustion
+	if _bow_drawing:
+		if w_class != "bow":
+			_cancel_bow_draw()
+		else:
+			var still_holding: bool = player_input.ranged_pressed if _bow_draw_is_volley else player_input.melee_pressed
+			if still_holding:
+				var spd_mult: float = get_effective_attack_speed_mult()
+				var draw_dur: float = maxf(0.22, bow_draw_time / spd_mult)
+				_bow_draw_ratio = minf(1.0, _bow_draw_ratio + delta / draw_dur)
+				_bow_draw_hold_time += delta
+				var drain_rate: float = bow_hold_stamina_rate if _bow_draw_ratio >= 0.99 else bow_draw_stamina_rate
+				if _bow_draw_is_volley:
+					drain_rate *= 1.22
+				_stamina = maxf(0.0, _stamina - drain_rate * delta)
+				_stamina_regen_timer = stamina_regen_delay
+				if _stamina <= 0.01:
+					_low_stamina_flash = 0.45
+					_release_bow_draw()
+			else:
+				_release_bow_draw()
+			return
 
 	if player_input.melee_pressed:
 		match w_class:
@@ -762,7 +843,11 @@ func _handle_combat() -> void:
 					_perform_spell_cast("wand", false)
 			"bow":
 				if _melee_cooldown_timer <= 0.0:
-					_perform_bow_shot(false)
+					if _stamina >= 2.0:
+						_start_bow_draw(false)
+					else:
+						_low_stamina_flash = 0.34
+						_perform_bow_shot(false, 0.0)
 			_:
 				if _melee_cooldown_timer <= 0.0:
 					_perform_melee(w_class, false)
@@ -779,7 +864,11 @@ func _handle_combat() -> void:
 					if _ranged_cooldown_timer <= 0.0:
 						_perform_spell_cast("ring", false)
 				elif _ranged_cooldown_timer <= 0.0:
-					_perform_bow_shot(true)
+					if _stamina >= 4.0:
+						_start_bow_draw(true)
+					else:
+						_low_stamina_flash = 0.34
+						_perform_bow_shot(true, 0.0)
 			_:
 				if has_ring:
 					if _ranged_cooldown_timer <= 0.0:
@@ -808,6 +897,7 @@ func _try_jump() -> void:
 func _try_start_dash() -> void:
 	if not _consume_stamina(dash_stamina_cost):
 		return
+	_cancel_bow_draw()
 	_start_dash()
 
 
@@ -1019,6 +1109,9 @@ func _perform_melee(w_class: String = "sword", is_special: bool = false) -> void
 
 	_wind_trail_tint = wind_color
 	_melee_timer = _melee_duration
+	_weapon_action_timer = 0.0
+	_weapon_action_kind = ""
+	_has_prev_swing_angles = false
 	melee_hitbox.damage = maxi(1, step_damage)
 	melee_hitbox.knockback_force = step_knockback
 	_configure_melee_element_status()
@@ -1029,56 +1122,371 @@ func _perform_melee(w_class: String = "sword", is_special: bool = false) -> void
 	_knockback_velocity += _facing_dir * lunge_impulse
 
 
+func _lerp_euler_angles(cur: Vector3, target: Vector3, weight: float) -> Vector3:
+	return Vector3(
+		lerp_angle(cur.x, target.x, weight),
+		lerp_angle(cur.y, target.y, weight),
+		lerp_angle(cur.z, target.z, weight)
+	)
+
+
+func _smooth01(x: float) -> float:
+	var c: float = clampf(x, 0.0, 1.0)
+	return c * c * (3.0 - 2.0 * c)
+
+
+## Computes the wrist roll around the weapon shaft (-Z) that aligns the standard
+## primary cutting edge (-Y) directly with the swing's instantaneous motion direction.
+func _compute_edge_roll_from_motion(d_pitch: float, d_yaw: float, fallback_roll: float) -> float:
+	if d_pitch * d_pitch + d_yaw * d_yaw < 0.000001:
+		return fallback_roll
+	# Increasing yaw swings -Z toward -X (vx = -d_yaw); increasing pitch swings -Z toward +Y (vy = +d_pitch).
+	# Rotating primary edge (0, -1, 0) around +Z by phi yields (sin(phi), -cos(phi), 0) || (vx, vy).
+	return atan2(-d_yaw, -d_pitch)
+
+
+func _get_weapon_ready_hand_rotation() -> Vector3:
+	var w_class: String = inventory.get_equipped_weapon_class() if inventory else "sword"
+	var breath: float = sin(_idle_phase)
+	match w_class:
+		"axe":
+			return Vector3(deg_to_rad(54.0) + breath * 0.03, deg_to_rad(14.0), deg_to_rad(-22.0))
+		"dagger":
+			return Vector3(deg_to_rad(28.0) + breath * 0.04, deg_to_rad(18.0), deg_to_rad(-28.0))
+		"bow":
+			return Vector3(deg_to_rad(4.0), deg_to_rad(6.0), deg_to_rad(-16.0))
+		"staff":
+			return Vector3(deg_to_rad(78.0) + breath * 0.02, deg_to_rad(4.0), deg_to_rad(-8.0))
+		"wand":
+			return Vector3(deg_to_rad(38.0) + breath * 0.04, deg_to_rad(12.0), deg_to_rad(-12.0))
+		_:
+			return Vector3(deg_to_rad(46.0) + breath * 0.03, deg_to_rad(10.0), deg_to_rad(-16.0))
+
+
 func _update_melee_animation(delta: float) -> void:
 	_melee_timer = maxf(0.0, _melee_timer - delta)
 	var elapsed: float = _melee_duration - _melee_timer
 	var t: float = clampf(elapsed / maxf(0.001, _melee_duration), 0.0, 1.0)
-	var smooth_t: float = t * t * (3.0 - 2.0 * t)
 	var pitch_offset: float = clampf(_aim_pitch * 0.85, -0.78, 0.88)
 
-	# Fluidly raise shoulder & extend bent elbow into the strike arc
-	if _right_arm_rig:
-		var target_sh: Vector3 = Vector3(0.32 + pitch_offset * 0.35, 0.0, -0.18)
-		if _combo_step == 3 and t < 0.32:
-			target_sh = Vector3(0.55 + pitch_offset * 0.35, -0.15, -0.28)
-		_right_arm_rig.rotation = _right_arm_rig.rotation.lerp(target_sh, 18.0 * delta)
-	if _right_elbow_pivot:
-		var target_el: Vector3 = Vector3(0.20, 0.0, 0.0)
-		if _combo_step == 3 and t < 0.32:
-			target_el = Vector3(0.45, 0.18, 0.0)
-		_right_elbow_pivot.rotation = _right_elbow_pivot.rotation.lerp(target_el, 18.0 * delta)
+	var pivot_pitch: float = pitch_offset
+	var pivot_yaw: float = 0.0
+	var pivot_roll: float = 0.0
 
-	if _combo_step == 1:
-		# Right-to-left horizontal slash tilted along vertical aim pitch
-		weapon_pivot.rotation = Vector3(
-			pitch_offset,
-			lerpf(-1.32, 1.24, smooth_t),
-			0.18
-		)
-	elif _combo_step == 2:
-		# Left-to-right rising backhand slash tilted along vertical aim pitch
-		weapon_pivot.rotation = Vector3(
-			pitch_offset + lerpf(-0.15, 0.22, smooth_t),
-			lerpf(1.32, -1.24, smooth_t),
-			-0.28
-		)
-	else:
-		# Heavy 3rd-hit finisher / special cleave tilted along vertical aim pitch
-		if t < 0.32:
-			var w: float = t / 0.32
-			weapon_pivot.rotation = Vector3(
-				pitch_offset + lerpf(0.0, 0.85, w),
-				lerpf(-0.4, -1.55, w),
-				0.35
-			)
+	var target_sh: Vector3 = Vector3(0.32 + pitch_offset * 0.35, 0.0, -0.16)
+	var target_el: Vector3 = Vector3(0.18, 0.0, 0.0)
+	var hand_pitch: float = 0.0
+	var hand_yaw: float = 0.0
+	var hand_pos_off: Vector3 = Vector3.ZERO
+	var planned_dpitch: float = 0.0
+	var planned_dyaw: float = 1.0
+	var is_thrust_move: bool = false
+	var manual_roll: float = 0.0
+	var in_active_strike: bool = false
+
+	if _active_melee_style == "axe":
+		if _is_heavy_special or _combo_step == 3:
+			# Crushing vertical overhead smash: axe blade rolls vertical (edge down) and whips through the slam
+			planned_dpitch = -1.95
+			planned_dyaw = 0.28
+			if t < 0.36:
+				var w: float = _smooth01(t / 0.36)
+				pivot_pitch = pitch_offset + lerpf(0.22, 1.32, w)
+				pivot_yaw = lerpf(-0.28, -0.14, w)
+				pivot_roll = lerpf(0.05, 0.14, w)
+				target_sh = Vector3(lerpf(0.36, 0.74, w) + pitch_offset * 0.32, -0.12, -0.24)
+				target_el = Vector3(lerpf(0.22, 0.52, w), 0.14, 0.0)
+				hand_pitch = lerpf(0.45, 0.88, w)
+				hand_yaw = lerpf(0.06, -0.06, w)
+			elif t < 0.76:
+				in_active_strike = true
+				var s: float = _smooth01((t - 0.36) / 0.40)
+				pivot_pitch = pitch_offset + lerpf(1.32, -0.66, s)
+				pivot_yaw = lerpf(-0.14, 0.20, s)
+				pivot_roll = lerpf(0.14, -0.10, s)
+				target_sh = Vector3(lerpf(0.74, 0.22, s) + pitch_offset * 0.35, 0.06, -0.14)
+				target_el = Vector3(lerpf(0.52, 0.04, s), 0.0, 0.0)
+				hand_pitch = lerpf(0.88, -0.46, s)
+				hand_yaw = lerpf(-0.06, 0.08, s)
+				hand_pos_off = Vector3(0.0, 0.0, -0.12 * sin(s * PI))
+			else:
+				var r: float = _smooth01((t - 0.76) / 0.24)
+				pivot_pitch = pitch_offset + lerpf(-0.66, -0.44, r)
+				pivot_yaw = lerpf(0.20, 0.12, r)
+				pivot_roll = lerpf(-0.10, -0.04, r)
+				target_sh = Vector3(0.24 + pitch_offset * 0.32, 0.04, -0.12)
+				target_el = Vector3(lerpf(0.04, 0.14, r), 0.0, 0.0)
+				hand_pitch = lerpf(-0.46, -0.22, r)
+		elif _combo_step == 1:
+			# Heavy right-to-left wide cleave with strong axe-head lag & crescent blade leading left (-X)
+			planned_dpitch = -0.26
+			planned_dyaw = 3.00
+			if t < 0.24:
+				var w: float = _smooth01(t / 0.24)
+				pivot_pitch = pitch_offset + lerpf(0.06, 0.16, w)
+				pivot_yaw = lerpf(-0.48, -1.58, w)
+				pivot_roll = lerpf(0.04, 0.16, w)
+				target_sh = Vector3(0.30 + pitch_offset * 0.32, -0.20, -0.24)
+				target_el = Vector3(0.36, 0.18, 0.0)
+				hand_pitch = lerpf(0.34, 0.22, w)
+				hand_yaw = lerpf(-0.10, -0.48, w)
+			else:
+				in_active_strike = t < 0.86
+				var s: float = _smooth01((t - 0.24) / 0.76)
+				pivot_pitch = pitch_offset + lerpf(0.16, -0.12, s)
+				pivot_yaw = lerpf(-1.58, 1.44, s)
+				pivot_roll = lerpf(0.16, -0.14, s)
+				target_sh = Vector3(0.36 + pitch_offset * 0.35, lerpf(-0.20, 0.22, s), -0.18)
+				target_el = Vector3(lerpf(0.36, 0.06, s), 0.0, 0.0)
+				hand_pitch = lerpf(0.22, -0.08, s)
+				hand_yaw = lerpf(-0.48, 0.40, s)
+				hand_pos_off = Vector3(0.0, 0.0, -0.10 * sin(s * PI))
 		else:
-			var s: float = (t - 0.32) / 0.68
-			var ease_s: float = s * s * (3.0 - 2.0 * s)
-			weapon_pivot.rotation = Vector3(
-				pitch_offset + lerpf(0.85, -0.35, ease_s),
-				lerpf(-1.55, 1.65, ease_s),
-				lerpf(0.35, -0.25, ease_s)
-			)
+			# Heavy left-to-right return cleave: wrist flips so the primary crescent edge leads right-up (+X)
+			planned_dpitch = 0.48
+			planned_dyaw = -2.94
+			if t < 0.24:
+				var w: float = _smooth01(t / 0.24)
+				pivot_pitch = pitch_offset + lerpf(-0.10, -0.22, w)
+				pivot_yaw = lerpf(0.75, 1.52, w)
+				pivot_roll = lerpf(-0.10, -0.20, w)
+				target_sh = Vector3(0.26 + pitch_offset * 0.32, 0.22, -0.14)
+				target_el = Vector3(0.34, -0.14, 0.0)
+				hand_pitch = lerpf(0.10, -0.18, w)
+				hand_yaw = lerpf(0.16, 0.48, w)
+			else:
+				in_active_strike = t < 0.86
+				var s: float = _smooth01((t - 0.24) / 0.76)
+				pivot_pitch = pitch_offset + lerpf(-0.22, 0.26, s)
+				pivot_yaw = lerpf(1.52, -1.42, s)
+				pivot_roll = lerpf(-0.20, 0.16, s)
+				target_sh = Vector3(0.38 + pitch_offset * 0.35, lerpf(0.22, -0.22, s), -0.20)
+				target_el = Vector3(lerpf(0.34, 0.06, s), 0.0, 0.0)
+				hand_pitch = lerpf(-0.18, 0.22, s)
+				hand_yaw = lerpf(0.48, -0.40, s)
+				hand_pos_off = Vector3(0.0, 0.0, -0.10 * sin(s * PI))
+	elif _active_melee_style == "dagger":
+		if _is_heavy_special:
+			# Dash-Slash: coiled pullback into a razor-flat lunging horizontal cross-slash
+			planned_dpitch = -0.10
+			planned_dyaw = 2.70
+			if t < 0.18:
+				var w: float = _smooth01(t / 0.18)
+				pivot_pitch = pitch_offset + lerpf(0.0, 0.08, w)
+				pivot_yaw = lerpf(-0.35, -1.36, w)
+				pivot_roll = 0.08
+				target_sh = Vector3(0.24 + pitch_offset * 0.32, -0.18, -0.16)
+				target_el = Vector3(0.42, 0.22, 0.0)
+				hand_pitch = lerpf(0.22, 0.06, w)
+				hand_yaw = lerpf(-0.08, -0.32, w)
+				hand_pos_off = Vector3(0.0, 0.0, 0.10 * w)
+			else:
+				in_active_strike = t < 0.86
+				var s: float = _smooth01((t - 0.18) / 0.82)
+				pivot_pitch = pitch_offset + lerpf(0.08, -0.04, s)
+				pivot_yaw = lerpf(-1.36, 1.36, s)
+				pivot_roll = lerpf(0.08, -0.10, s)
+				target_sh = Vector3(0.38 + pitch_offset * 0.35, lerpf(-0.18, 0.20, s), -0.14)
+				target_el = Vector3(lerpf(0.42, 0.0, s), 0.0, 0.0)
+				hand_pitch = lerpf(0.06, -0.04, s)
+				hand_yaw = lerpf(-0.32, 0.42, s)
+				hand_pos_off = Vector3(0.0, 0.0, lerpf(0.10, -0.36, sin(s * PI * 0.85)))
+		elif _combo_step == 1:
+			# Blistering diagonal inward cross-cut (high-right -> low-left)
+			planned_dpitch = -0.54
+			planned_dyaw = 2.30
+			var s: float = _smooth01(t)
+			in_active_strike = t >= 0.10 and t <= 0.86
+			pivot_pitch = pitch_offset + lerpf(0.28, -0.26, s)
+			pivot_yaw = lerpf(-1.12, 1.18, s)
+			pivot_roll = lerpf(0.14, -0.10, s)
+			target_sh = Vector3(0.30 + pitch_offset * 0.34, lerpf(-0.12, 0.14, s), -0.14)
+			target_el = Vector3(0.22, 0.06, 0.0)
+			hand_pitch = lerpf(0.20, -0.14, s)
+			hand_yaw = lerpf(-0.28, 0.42, s)
+		elif _combo_step == 2:
+			# Snappy rising reverse backhand flick (low-left -> high-right)
+			planned_dpitch = 0.56
+			planned_dyaw = -2.30
+			var s: float = _smooth01(t)
+			in_active_strike = t >= 0.10 and t <= 0.86
+			pivot_pitch = pitch_offset + lerpf(-0.24, 0.32, s)
+			pivot_yaw = lerpf(1.18, -1.12, s)
+			pivot_roll = lerpf(-0.16, 0.14, s)
+			target_sh = Vector3(0.32 + pitch_offset * 0.34, lerpf(0.14, -0.14, s), -0.16)
+			target_el = Vector3(0.20, -0.04, 0.0)
+			hand_pitch = lerpf(-0.14, 0.24, s)
+			hand_yaw = lerpf(0.30, -0.44, s)
+		else:
+			# Combo 3: Lightning piercing lunge stab straight along the 3D aim line
+			is_thrust_move = true
+			if t < 0.22:
+				var w: float = _smooth01(t / 0.22)
+				pivot_pitch = pitch_offset + lerpf(0.0, -0.10, w)
+				pivot_yaw = lerpf(0.0, -0.26, w)
+				target_sh = Vector3(0.10 + pitch_offset * 0.28, -0.18, -0.12)
+				target_el = Vector3(0.56 * w, 0.26 * w, 0.0)
+				hand_pitch = lerpf(0.34, 0.0, w)
+				hand_yaw = lerpf(0.18, 0.22, w)
+				hand_pos_off = Vector3(0.0, 0.0, 0.12 * w)
+				manual_roll = deg_to_rad(-78.0)
+			elif t < 0.76:
+				var s: float = _smooth01((t - 0.22) / 0.54)
+				pivot_pitch = pitch_offset + lerpf(-0.10, 0.14, s)
+				pivot_yaw = lerpf(-0.26, 0.08, s)
+				target_sh = Vector3(lerpf(0.10, 0.44, s) + pitch_offset * 0.35, lerpf(-0.18, 0.14, s), -0.10)
+				target_el = Vector3(lerpf(0.56, -0.04, s), lerpf(0.26, -0.06, s), 0.0)
+				hand_pitch = lerpf(0.0, 0.06, s)
+				hand_yaw = lerpf(0.22, -0.06, s)
+				hand_pos_off = Vector3(0.0, 0.0, lerpf(0.12, -0.38, s))
+				manual_roll = lerpf(deg_to_rad(-78.0), deg_to_rad(18.0), s)
+			else:
+				var r: float = _smooth01((t - 0.76) / 0.24)
+				pivot_pitch = pitch_offset + lerpf(0.14, 0.04, r)
+				pivot_yaw = lerpf(0.08, 0.0, r)
+				target_sh = Vector3(0.32 + pitch_offset * 0.30, 0.04, -0.12)
+				target_el = Vector3(lerpf(-0.04, 0.16, r), 0.0, 0.0)
+				hand_pitch = lerpf(0.06, 0.24, r)
+				hand_yaw = lerpf(-0.06, 0.10, r)
+				hand_pos_off = Vector3(0.0, 0.0, lerpf(-0.38, 0.0, r))
+				manual_roll = lerpf(deg_to_rad(18.0), deg_to_rad(-24.0), r)
+	else:
+		# Classic Sword: balanced 3-hit combo + true RMB Lunging Thrust!
+		if _is_heavy_special:
+			# RMB Lunging Thrust: draws sword back level with hip, drives straight down the 3D aim line
+			is_thrust_move = true
+			if t < 0.26:
+				var w: float = _smooth01(t / 0.26)
+				pivot_pitch = pitch_offset + lerpf(0.0, -0.06, w)
+				pivot_yaw = lerpf(0.0, -0.32, w)
+				target_sh = Vector3(0.08 + pitch_offset * 0.25, -0.22, -0.14)
+				target_el = Vector3(0.58 * w, 0.32 * w, 0.0)
+				hand_pitch = lerpf(0.55, 0.0, w)
+				hand_yaw = lerpf(0.16, 0.26, w)
+				hand_pos_off = Vector3(0.0, 0.0, 0.14 * w)
+				manual_roll = deg_to_rad(-82.0)
+			elif t < 0.74:
+				var s: float = _smooth01((t - 0.26) / 0.48)
+				pivot_pitch = pitch_offset + lerpf(-0.06, 0.04, s)
+				pivot_yaw = lerpf(-0.32, 0.10, s)
+				target_sh = Vector3(lerpf(0.08, 0.44, s) + pitch_offset * 0.35, lerpf(-0.22, 0.18, s), -0.08)
+				target_el = Vector3(lerpf(0.58, -0.04, s), lerpf(0.32, -0.06, s), 0.0)
+				hand_pitch = 0.0
+				hand_yaw = lerpf(0.26, -0.08, s)
+				hand_pos_off = Vector3(0.0, 0.0, lerpf(0.14, -0.44, s))
+				manual_roll = lerpf(deg_to_rad(-82.0), deg_to_rad(8.0), s)
+			else:
+				var r: float = _smooth01((t - 0.74) / 0.26)
+				pivot_pitch = pitch_offset + lerpf(0.04, 0.0, r)
+				pivot_yaw = lerpf(0.10, 0.0, r)
+				target_sh = Vector3(0.30 + pitch_offset * 0.30, 0.04, -0.14)
+				target_el = Vector3(lerpf(-0.04, 0.18, r), 0.0, 0.0)
+				hand_pitch = lerpf(0.0, 0.36, r)
+				hand_yaw = lerpf(-0.08, 0.10, r)
+				hand_pos_off = Vector3(0.0, 0.0, lerpf(-0.44, 0.0, r))
+				manual_roll = lerpf(deg_to_rad(8.0), deg_to_rad(-16.0), r)
+		elif _combo_step == 1:
+			# Right-to-left diagonal-horizontal slash
+			planned_dpitch = -0.32
+			planned_dyaw = 2.70
+			if t < 0.18:
+				var w: float = _smooth01(t / 0.18)
+				pivot_pitch = pitch_offset + lerpf(0.08, 0.18, w)
+				pivot_yaw = lerpf(-0.42, -1.38, w)
+				pivot_roll = lerpf(0.06, 0.14, w)
+				target_sh = Vector3(0.30 + pitch_offset * 0.34, -0.16, -0.20)
+				target_el = Vector3(0.32, 0.14, 0.0)
+				hand_pitch = lerpf(0.40, 0.22, w)
+				hand_yaw = lerpf(-0.06, -0.34, w)
+			else:
+				in_active_strike = t < 0.86
+				var s: float = _smooth01((t - 0.18) / 0.82)
+				pivot_pitch = pitch_offset + lerpf(0.18, -0.14, s)
+				pivot_yaw = lerpf(-1.38, 1.32, s)
+				pivot_roll = lerpf(0.14, -0.08, s)
+				target_sh = Vector3(0.34 + pitch_offset * 0.35, lerpf(-0.16, 0.18, s), -0.16)
+				target_el = Vector3(lerpf(0.32, 0.10, s), 0.0, 0.0)
+				hand_pitch = lerpf(0.22, -0.06, s)
+				hand_yaw = lerpf(-0.34, 0.42, s)
+				hand_pos_off = Vector3(0.0, 0.0, -0.08 * sin(s * PI))
+		elif _combo_step == 2:
+			# Left-to-right rising backhand slash
+			planned_dpitch = 0.52
+			planned_dyaw = -2.62
+			if t < 0.18:
+				var w: float = _smooth01(t / 0.18)
+				pivot_pitch = pitch_offset + lerpf(-0.14, -0.24, w)
+				pivot_yaw = lerpf(0.75, 1.34, w)
+				pivot_roll = lerpf(-0.10, -0.18, w)
+				target_sh = Vector3(0.28 + pitch_offset * 0.34, 0.18, -0.14)
+				target_el = Vector3(0.30, -0.10, 0.0)
+				hand_pitch = lerpf(0.05, -0.14, w)
+				hand_yaw = lerpf(0.18, 0.36, w)
+			else:
+				in_active_strike = t < 0.86
+				var s: float = _smooth01((t - 0.18) / 0.82)
+				pivot_pitch = pitch_offset + lerpf(-0.24, 0.28, s)
+				pivot_yaw = lerpf(1.34, -1.28, s)
+				pivot_roll = lerpf(-0.18, 0.14, s)
+				target_sh = Vector3(0.36 + pitch_offset * 0.35, lerpf(0.18, -0.18, s), -0.18)
+				target_el = Vector3(lerpf(0.30, 0.10, s), 0.0, 0.0)
+				hand_pitch = lerpf(-0.14, 0.22, s)
+				hand_yaw = lerpf(0.36, -0.44, s)
+				hand_pos_off = Vector3(0.0, 0.0, -0.08 * sin(s * PI))
+		else:
+			# Heavy 3rd-hit finisher: high overhead-right to low-left diagonal cleave
+			planned_dpitch = -1.54
+			planned_dyaw = 2.15
+			if t < 0.30:
+				var w: float = _smooth01(t / 0.30)
+				pivot_pitch = pitch_offset + lerpf(0.10, 1.02, w)
+				pivot_yaw = lerpf(-0.35, -0.92, w)
+				pivot_roll = lerpf(0.12, 0.24, w)
+				target_sh = Vector3(lerpf(0.36, 0.64, w) + pitch_offset * 0.34, -0.16, -0.26)
+				target_el = Vector3(lerpf(0.24, 0.48, w), 0.18, 0.0)
+				hand_pitch = lerpf(0.36, 0.72, w)
+				hand_yaw = lerpf(-0.08, -0.22, w)
+			else:
+				in_active_strike = t < 0.88
+				var s: float = _smooth01((t - 0.30) / 0.70)
+				pivot_pitch = pitch_offset + lerpf(1.02, -0.52, s)
+				pivot_yaw = lerpf(-0.92, 1.23, s)
+				pivot_roll = lerpf(0.24, -0.18, s)
+				target_sh = Vector3(lerpf(0.64, 0.26, s) + pitch_offset * 0.35, lerpf(-0.16, 0.18, s), -0.16)
+				target_el = Vector3(lerpf(0.48, 0.06, s), lerpf(0.18, 0.0, s), 0.0)
+				hand_pitch = lerpf(0.72, -0.36, s)
+				hand_yaw = lerpf(-0.22, 0.32, s)
+				hand_pos_off = Vector3(0.0, 0.0, -0.12 * sin(s * PI))
+
+	weapon_pivot.rotation = Vector3(pivot_pitch, pivot_yaw, pivot_roll)
+
+	# Compute exact cutting-edge roll from the attack's instantaneous swing motion tangent
+	var target_hand_roll: float = manual_roll
+	if not is_thrust_move:
+		var planned_roll: float = _compute_edge_roll_from_motion(planned_dpitch, planned_dyaw, -PI * 0.5)
+		target_hand_roll = planned_roll
+		if in_active_strike and _has_prev_swing_angles:
+			var inst_dpitch: float = pivot_pitch - _prev_swing_angles.x
+			var inst_dyaw: float = pivot_yaw - _prev_swing_angles.y
+			if inst_dpitch * inst_dpitch + inst_dyaw * inst_dyaw > 0.00008:
+				var inst_roll: float = _compute_edge_roll_from_motion(inst_dpitch, inst_dyaw, planned_roll)
+				target_hand_roll = lerp_angle(planned_roll, inst_roll, 0.75)
+		# Compensate subtly for torso roll so the blade edge stays razor-true in the world swing plane
+		target_hand_roll -= pivot_roll * 0.6
+
+	_prev_swing_angles = Vector2(pivot_pitch, pivot_yaw)
+	_has_prev_swing_angles = true
+
+	var arm_lerp_w: float = clampf(22.0 * delta, 0.0, 1.0)
+	if _right_arm_rig:
+		_right_arm_rig.rotation = _right_arm_rig.rotation.lerp(target_sh, arm_lerp_w)
+	if _right_elbow_pivot:
+		_right_elbow_pivot.rotation = _right_elbow_pivot.rotation.lerp(target_el, arm_lerp_w)
+	if _weapon_hand_pivot:
+		var target_hand_rot: Vector3 = Vector3(hand_pitch, hand_yaw, target_hand_roll)
+		var hand_lerp_w: float = clampf((28.0 if in_active_strike else 20.0) * delta, 0.0, 1.0)
+		_weapon_hand_pivot.rotation = _lerp_euler_angles(_weapon_hand_pivot.rotation, target_hand_rot, hand_lerp_w)
+		_weapon_hand_pivot.position = _weapon_hand_pivot.position.lerp(_weapon_hand_rest_pos + hand_pos_off, clampf(24.0 * delta, 0.0, 1.0))
 
 	var should_hit: bool = elapsed >= _melee_hitbox_start and elapsed <= _melee_hitbox_end
 	if should_hit and not _melee_hitbox_active:
@@ -1093,12 +1501,253 @@ func _update_melee_animation(delta: float) -> void:
 			_sword_wind_trail.stop_swing()
 
 	if _melee_timer <= 0.0:
+		_has_prev_swing_angles = false
 		if _melee_hitbox_active:
 			_melee_hitbox_active = false
 			melee_hitbox.deactivate()
 		if _sword_wind_trail:
 			_sword_wind_trail.stop_swing()
 		slash_arc.visible = false
+
+
+func _start_bow_draw(is_volley: bool) -> void:
+	_bow_drawing = true
+	_bow_draw_is_volley = is_volley
+	_bow_draw_ratio = 0.0
+	_bow_draw_hold_time = 0.0
+	_weapon_action_timer = 0.0
+	_weapon_action_kind = ""
+	_cast_anim_timer = 0.0
+	_snap_facing_to_aim()
+
+
+func _release_bow_draw() -> void:
+	if not _bow_drawing:
+		return
+	var was_volley: bool = _bow_draw_is_volley
+	var charge: float = _bow_draw_ratio
+	_bow_drawing = false
+	_bow_draw_is_volley = false
+	_bow_draw_ratio = 0.0
+	_bow_draw_hold_time = 0.0
+	_perform_bow_shot(was_volley, charge)
+
+
+func _cancel_bow_draw() -> void:
+	if not _bow_drawing:
+		return
+	_bow_drawing = false
+	_bow_draw_is_volley = false
+	_bow_draw_ratio = 0.0
+	_bow_draw_hold_time = 0.0
+	_update_bow_geometry(0.0, 0.0, true)
+
+
+func _orient_bow_string_segment(seg: Node3D, p_a: Vector3, p_b: Vector3) -> void:
+	if seg == null or not is_instance_valid(seg):
+		return
+	var diff: Vector3 = p_b - p_a
+	var seg_len: float = maxf(0.05, diff.length())
+	seg.position = (p_a + p_b) * 0.5
+	seg.rotation = Vector3(atan2(diff.z, diff.y), 0.0, 0.0)
+	seg.scale = Vector3(1.0, seg_len, 1.0)
+
+
+## Flexes both bow limbs, bends the 2-segment V-bowstring from limb tips to nock,
+## pulls the nocked arrow backward onto the nock point, and brightens arrowhead glow with charge.
+func _update_bow_geometry(draw_amount: float, twang_z: float = 0.0, show_arrow: bool = true) -> void:
+	var d: float = clampf(draw_amount, 0.0, 1.0)
+	var limb_deg: float = lerpf(22.0, 42.0, d)
+	var limb_rad: float = deg_to_rad(limb_deg)
+	if _bow_limb_top_pivot != null and is_instance_valid(_bow_limb_top_pivot):
+		_bow_limb_top_pivot.rotation = Vector3(limb_rad, 0.0, 0.0)
+	if _bow_limb_bot_pivot != null and is_instance_valid(_bow_limb_bot_pivot):
+		_bow_limb_bot_pivot.rotation = Vector3(-limb_rad, 0.0, 0.0)
+
+	const LIMB_BASE_Y: float = 0.15
+	const LIMB_LEN: float = 0.54
+	var tip_y: float = LIMB_BASE_Y + LIMB_LEN * cos(limb_rad)
+	var tip_z: float = LIMB_LEN * sin(limb_rad)
+	var tip_top: Vector3 = Vector3(0.0, tip_y, tip_z)
+	var tip_bot: Vector3 = Vector3(0.0, -tip_y, tip_z)
+	var nock_z: float = lerpf(tip_z, 0.68, d) + twang_z
+	var nock_pt: Vector3 = Vector3(0.0, 0.02, nock_z)
+
+	_orient_bow_string_segment(_bow_string_upper, nock_pt, tip_top)
+	_orient_bow_string_segment(_bow_string_lower, tip_bot, nock_pt)
+
+	if _bow_arrow_node != null and is_instance_valid(_bow_arrow_node):
+		_bow_arrow_node.visible = show_arrow
+		# Arrow tail is at local +0.44 along +Z after 90 deg X rotation, locking tail onto nock_pt
+		_bow_arrow_node.position = Vector3(0.0, 0.02, nock_z - 0.44)
+	if _bow_arrow_mat != null:
+		var glow_pulse: float = 0.35 + d * 1.95 + (0.65 * absf(sin(_idle_phase * 5.0)) if d >= 0.95 else 0.0)
+		_bow_arrow_mat.emission_enabled = true
+		_bow_arrow_mat.emission_energy_multiplier = glow_pulse
+
+
+func _update_bow_draw_animation(delta: float) -> void:
+	var d: float = _smooth01(_bow_draw_ratio)
+	var pitch_off: float = clampf(_aim_pitch * 0.85, -0.74, 0.84)
+	# Subtle tension tremor at full draw or low stamina so the player feels the pull
+	var strain: float = 0.0
+	if _bow_draw_ratio >= 0.92 or _stamina < 25.0:
+		strain = (0.014 if _stamina < 25.0 else 0.007) * sin(_bow_draw_hold_time * 38.0)
+
+	# Bring bow arm cleanly forward & slightly inward toward center aim line
+	var target_pivot: Vector3 = Vector3(pitch_off + strain, lerpf(0.04, 0.24, d), 0.0)
+	var target_sh: Vector3 = Vector3(lerpf(0.18, 0.42, d) + pitch_off * 0.35, lerpf(0.04, 0.20, d), lerpf(-0.08, -0.02, d))
+	var target_el: Vector3 = Vector3(lerpf(0.18, -0.06, d), lerpf(0.08, 0.0, d), 0.0)
+	# Roll bow sideways (-78 deg) when drawing a Volley to match the horizontal arrow fan!
+	var cant_deg: float = lerpf(-16.0, -78.0, d) if _bow_draw_is_volley else lerpf(-14.0, -20.0, d)
+	var target_hand: Vector3 = Vector3(
+		deg_to_rad(4.0) + strain * 1.6,
+		deg_to_rad(lerpf(6.0, -14.0, d)),
+		deg_to_rad(cant_deg)
+	)
+	var hand_pos_off: Vector3 = Vector3(-0.06 * d, 0.04 * d, -0.18 * d)
+
+	var w_rate: float = clampf(18.0 * delta, 0.0, 1.0)
+	weapon_pivot.rotation = _lerp_euler_angles(weapon_pivot.rotation, target_pivot, w_rate)
+	if _right_arm_rig:
+		_right_arm_rig.rotation = _right_arm_rig.rotation.lerp(target_sh, w_rate)
+	if _right_elbow_pivot:
+		_right_elbow_pivot.rotation = _right_elbow_pivot.rotation.lerp(target_el, w_rate)
+	if _weapon_hand_pivot:
+		_weapon_hand_pivot.rotation = _lerp_euler_angles(_weapon_hand_pivot.rotation, target_hand, w_rate)
+		_weapon_hand_pivot.position = _weapon_hand_pivot.position.lerp(_weapon_hand_rest_pos + hand_pos_off, w_rate)
+
+	# Off-hand visibly reaches toward the bowstring and pulls sharply back toward the cheek/shoulder!
+	var draw_pos_off: Vector3 = Vector3(
+		lerpf(0.28, 0.14, d),
+		lerpf(0.02, 0.08, d) + sin(pitch_off) * 0.08,
+		lerpf(-0.14, 0.28, d)
+	)
+	cast_arm_pivot.position = cast_arm_pivot.position.lerp(_cast_arm_rest_pos + draw_pos_off, w_rate)
+	var target_l_sh: Vector3 = Vector3(
+		lerpf(0.28, 0.44, d) + pitch_off * 0.55,
+		lerpf(-0.44, -0.18, d),
+		lerpf(-0.18, -0.46, d)
+	)
+	cast_arm_pivot.rotation = cast_arm_pivot.rotation.lerp(target_l_sh, w_rate)
+	if _left_elbow_pivot:
+		var target_l_el: Vector3 = Vector3(lerpf(-0.12, -0.68, d), lerpf(-0.38, -0.78, d), lerpf(0.0, 0.22, d))
+		_left_elbow_pivot.rotation = _left_elbow_pivot.rotation.lerp(target_l_el, w_rate)
+
+	_update_bow_geometry(_bow_draw_ratio, strain * 0.6, true)
+
+
+func _start_ranged_weapon_action(action_kind: String, duration: float) -> void:
+	_weapon_action_kind = action_kind
+	_weapon_action_duration = maxf(0.12, duration)
+	_weapon_action_timer = _weapon_action_duration
+
+
+func _update_ranged_weapon_animation(delta: float) -> void:
+	_weapon_action_timer = maxf(0.0, _weapon_action_timer - delta)
+	var elapsed: float = _weapon_action_duration - _weapon_action_timer
+	var t: float = clampf(elapsed / maxf(0.001, _weapon_action_duration), 0.0, 1.0)
+	var pitch_off: float = clampf(_aim_pitch * 0.80, -0.72, 0.82)
+
+	var target_pivot: Vector3 = Vector3(pitch_off, 0.0, 0.0)
+	var target_sh: Vector3 = Vector3(0.24 + pitch_off * 0.30, 0.0, -0.10)
+	var target_el: Vector3 = Vector3(0.14, 0.0, 0.0)
+	var target_hand: Vector3 = _get_weapon_ready_hand_rotation()
+	var hand_pos_off: Vector3 = Vector3.ZERO
+
+	match _weapon_action_kind:
+		"bow_shot":
+			# Crisp release recoil + visibly twanging V-bowstring & re-nocking arrow
+			var kick: float = sin(clampf(t * 2.4, 0.0, 1.0) * PI)
+			target_pivot = Vector3(pitch_off + kick * 0.18, lerpf(0.20, 0.0, _smooth01(t)), 0.0)
+			target_sh = Vector3(0.30 + pitch_off * 0.35 + kick * 0.14, 0.06, -0.06)
+			target_el = Vector3(0.06 + kick * 0.14, 0.04, 0.0)
+			target_hand = Vector3(deg_to_rad(4.0) + kick * 0.18, deg_to_rad(4.0), deg_to_rad(-16.0))
+			hand_pos_off = Vector3(0.0, 0.02 * kick, 0.10 * kick)
+			var snap_d: float = lerpf(0.35, 0.0, clampf(t * 4.5, 0.0, 1.0))
+			var twang: float = sin(t * PI * 4.0) * (1.0 - t) * 0.085
+			_update_bow_geometry(snap_d, twang, t > 0.36)
+		"bow_volley":
+			# Horizontally canted volley release kickback + strong string twang
+			var kick: float = sin(clampf(t * 2.0, 0.0, 1.0) * PI)
+			var cant_blend: float = 1.0 - _smooth01(clampf((t - 0.15) / 0.85, 0.0, 1.0))
+			target_pivot = Vector3(pitch_off + kick * 0.24, lerpf(0.20, 0.0, _smooth01(t)), 0.0)
+			target_sh = Vector3(0.34 + pitch_off * 0.35 + kick * 0.16, 0.08, -0.12)
+			target_el = Vector3(0.08 + kick * 0.18, 0.04, 0.0)
+			target_hand = Vector3(
+				deg_to_rad(6.0) + kick * 0.22,
+				deg_to_rad(4.0),
+				lerpf(deg_to_rad(-16.0), deg_to_rad(-78.0), cant_blend)
+			)
+			hand_pos_off = Vector3(0.0, 0.03 * kick, 0.14 * kick)
+			var snap_dv: float = lerpf(0.42, 0.0, clampf(t * 4.0, 0.0, 1.0))
+			var twang_v: float = sin(t * PI * 4.5) * (1.0 - t) * 0.10
+			_update_bow_geometry(snap_dv, twang_v, t > 0.46)
+		"staff_cast":
+			# Sweep staff crystal forward straight along the 3D aim line, then recoil cleanly upright
+			var pulse: float = sin(minf(t * 1.35, 1.0) * PI)
+			target_pivot = Vector3(pitch_off + lerpf(0.12, -0.04, pulse), lerpf(-0.10, 0.04, pulse), 0.0)
+			target_sh = Vector3(lerpf(0.18, 0.46, pulse) + pitch_off * 0.34, 0.06 * pulse, -0.10)
+			target_el = Vector3(lerpf(0.28, -0.02, pulse), 0.0, 0.0)
+			# Point staff orb from upright (+78 deg) forward (+6 deg) directly into the spell vector!
+			target_hand = Vector3(
+				lerpf(deg_to_rad(78.0), deg_to_rad(6.0), pulse),
+				lerpf(deg_to_rad(4.0), deg_to_rad(-6.0), pulse),
+				deg_to_rad(-6.0)
+			)
+			hand_pos_off = Vector3(0.0, 0.04 * pulse, -0.18 * pulse)
+		"staff_burst":
+			# Dramatic horizontal channeling sweep across the aim plane matching the multi-bolt arc
+			var sweep_s: float = _smooth01(clampf(t / 0.78, 0.0, 1.0))
+			var forward_arc: float = sin(minf(t * 1.25, 1.0) * PI)
+			target_pivot = Vector3(pitch_off + 0.06 * forward_arc, lerpf(-0.78, 0.78, sweep_s), lerpf(0.12, -0.12, sweep_s))
+			target_sh = Vector3(0.40 + pitch_off * 0.34, lerpf(-0.18, 0.18, sweep_s), -0.18)
+			target_el = Vector3(0.10, 0.0, 0.0)
+			target_hand = Vector3(
+				lerpf(deg_to_rad(78.0), deg_to_rad(14.0), forward_arc),
+				lerpf(-0.28, 0.34, sweep_s),
+				lerpf(deg_to_rad(-35.0), deg_to_rad(-82.0), forward_arc)
+			)
+			hand_pos_off = Vector3(0.0, 0.03 * forward_arc, -0.14 * forward_arc)
+		"wand_cast":
+			# Alternating crisp "swish & flick" pointing the wand crystal directly at the target
+			var flick: float = sin(minf(t * 1.45, 1.0) * PI)
+			var side: float = float(_wand_flick_side)
+			target_pivot = Vector3(pitch_off + lerpf(0.10, -0.08, flick), side * lerpf(-0.34, 0.22, _smooth01(t)), -side * 0.08 * flick)
+			target_sh = Vector3(0.28 + pitch_off * 0.32 + 0.14 * flick, side * 0.10 * flick, -0.12)
+			target_el = Vector3(lerpf(0.24, 0.02, flick), 0.0, 0.0)
+			target_hand = Vector3(
+				lerpf(deg_to_rad(38.0), deg_to_rad(-4.0), flick),
+				side * lerpf(-0.28, 0.30, _smooth01(t)),
+				side * deg_to_rad(-42.0) * flick
+			)
+			hand_pos_off = Vector3(0.0, 0.02 * flick, -0.14 * flick)
+		"wand_fan":
+			# Fast horizontal wrist sweep across the aim plane for Arcane Fan
+			var sweep_s: float = _smooth01(clampf(t / 0.78, 0.0, 1.0))
+			var ext: float = sin(minf(t * 1.3, 1.0) * PI)
+			target_pivot = Vector3(pitch_off, lerpf(-0.84, 0.84, sweep_s), lerpf(0.10, -0.10, sweep_s))
+			target_sh = Vector3(0.32 + pitch_off * 0.34, lerpf(-0.16, 0.16, sweep_s), -0.14)
+			target_el = Vector3(0.08, 0.0, 0.0)
+			target_hand = Vector3(
+				lerpf(deg_to_rad(38.0), deg_to_rad(2.0), ext),
+				lerpf(-0.35, 0.38, sweep_s),
+				lerpf(deg_to_rad(-18.0), deg_to_rad(-82.0), ext)
+			)
+			hand_pos_off = Vector3(0.0, 0.0, -0.12 * ext)
+
+	var w_rate: float = clampf(24.0 * delta, 0.0, 1.0)
+	weapon_pivot.rotation = _lerp_euler_angles(weapon_pivot.rotation, target_pivot, w_rate)
+	if _right_arm_rig:
+		_right_arm_rig.rotation = _right_arm_rig.rotation.lerp(target_sh, w_rate)
+	if _right_elbow_pivot:
+		_right_elbow_pivot.rotation = _right_elbow_pivot.rotation.lerp(target_el, w_rate)
+	if _weapon_hand_pivot:
+		_weapon_hand_pivot.rotation = _lerp_euler_angles(_weapon_hand_pivot.rotation, target_hand, w_rate)
+		_weapon_hand_pivot.position = _weapon_hand_pivot.position.lerp(_weapon_hand_rest_pos + hand_pos_off, w_rate)
+
+	if _weapon_action_timer <= 0.0:
+		_weapon_action_kind = ""
 
 
 func _get_spread_direction(base_dir: Vector3, yaw_offset_rad: float) -> Vector3:
@@ -1110,23 +1759,34 @@ func _get_spread_direction(base_dir: Vector3, yaw_offset_rad: float) -> Vector3:
 	return base_dir.rotated(local_up, yaw_offset_rad).normalized()
 
 
-func _get_ranged_spawn_origin() -> Vector3:
+func _get_ranged_spawn_origin(use_weapon_muzzle: bool = false) -> Vector3:
 	if GameState.first_person_camera:
 		var cam: Camera3D = get_viewport().get_camera_3d()
 		if cam != null:
 			return cam.global_position + _aim_dir_3d * 0.72 + Vector3(0.0, -0.14, 0.0)
+	if use_weapon_muzzle and _weapon_muzzle_marker != null and is_instance_valid(_weapon_muzzle_marker):
+		# Blend slightly toward chest-level aim line so shots visibly originate from the weapon tip
+		# while still hitting low targets accurately even before the cast swing finishes pitching down.
+		var aim_anchor: Vector3 = global_position + Vector3(0.0, 1.05, 0.0) + _aim_dir_3d * 0.92
+		var muzzle_pos: Vector3 = _weapon_muzzle_marker.global_position
+		var blended: Vector3 = aim_anchor.lerp(muzzle_pos, 0.45)
+		blended.y = clampf(blended.y, global_position.y + 0.68, global_position.y + 1.55)
+		return blended
 	var base_pos: Vector3 = ranged_muzzle.global_position if ranged_muzzle else (global_position + Vector3(0.0, 1.05, 0.0))
 	return base_pos + Vector3(0.0, clampf(sin(_aim_pitch) * 0.25, -0.20, 0.30), 0.0)
 
 
-func _perform_bow_shot(is_volley: bool = false) -> void:
+func _perform_bow_shot(is_volley: bool = false, draw_ratio: float = 0.5) -> void:
 	if projectile_scene == null:
 		return
 	_snap_facing_to_aim()
+	var charge: float = clampf(draw_ratio, 0.0, 1.0)
 	var spd_scale: float = 1.0 / get_effective_attack_speed_mult()
 	var weapon_id: String = str(inventory.equipped_weapon.get("id", "")) if inventory else ""
 	var w_elem: String = inventory.get_equipped_weapon_element() if inventory else ""
-	var base_dmg: int = maxi(1, int(round(get_effective_melee_damage() * (0.76 if is_volley else 1.04))))
+	# Reward holding the draw: uncharged tap ~0.72x, full draw ~1.48x damage + faster, heavier arrows!
+	var charge_dmg_mult: float = lerpf(0.72, 1.48, charge)
+	var base_dmg: int = maxi(1, int(round(get_effective_melee_damage() * (0.76 if is_volley else 1.0) * charge_dmg_mult)))
 
 	var arrow_count: int = 1
 	if is_volley:
@@ -1135,19 +1795,24 @@ func _perform_bow_shot(is_volley: bool = false) -> void:
 		_ranged_cooldown_timer = _ranged_cooldown_max
 		_melee_cooldown_timer = 0.34 * spd_scale
 	else:
-		_melee_cooldown_timer = 0.34 * spd_scale
+		_melee_cooldown_timer = 0.28 * spd_scale
 
-	_cast_anim_timer = 0.22 * spd_scale
+	var anim_dur: float = (0.34 if is_volley else 0.26) * spd_scale
+	_cast_anim_timer = anim_dur
+	_start_ranged_weapon_action("bow_volley" if is_volley else "bow_shot", anim_dur)
 
 	var arrow_col: Color = Color(0.92, 0.80, 0.56, 1.0)
 	var arrow_info: Dictionary = {
 		"id": w_elem if w_elem in ["fire", "frost", "lightning", "poison"] else "arrow",
 		"visual_style": "arrow",
-		"speed": 27.5,
-		"lifetime": 1.65,
-		"knockback": 4.2,
+		"speed": lerpf(22.5, 34.0, charge),
+		"lifetime": lerpf(1.35, 1.95, charge),
+		"knockback": lerpf(3.0, 6.5, charge),
 		"color": ElementalVFX.get_element_color(w_elem) if w_elem in ["fire", "frost", "lightning", "poison"] else arrow_col,
 	}
+	if charge >= 0.85:
+		arrow_info["scale_mult"] = 1.16
+		GameState.request_camera_shake(0.11 if not is_volley else 0.16, 0.12)
 	match w_elem:
 		"poison":
 			arrow_info["poison_duration"] = 3.4
@@ -1162,8 +1827,8 @@ func _perform_bow_shot(is_volley: bool = false) -> void:
 			arrow_info["slow_duration"] = 2.4
 
 	var aim_dir: Vector3 = _aim_dir_3d if _aim_dir_3d.length_squared() > 0.001 else _facing_dir
-	var spawn_origin: Vector3 = _get_ranged_spawn_origin()
-	var spread_step: float = deg_to_rad(8.5)
+	var spawn_origin: Vector3 = _get_ranged_spawn_origin(true)
+	var spread_step: float = deg_to_rad(lerpf(10.5, 7.2, charge))
 	var half: float = float(arrow_count - 1) * 0.5
 
 	for i in range(arrow_count):
@@ -1173,9 +1838,6 @@ func _perform_bow_shot(is_volley: bool = false) -> void:
 		get_tree().current_scene.add_child(arrow)
 		arrow.global_position = spawn_origin
 		arrow.setup(dir, "player", peer_id, base_dmg, arrow_info)
-
-	# Crisp bow recoil kick on weapon_pivot
-	weapon_pivot.rotation.x = clampf(_aim_pitch * 0.70 + 0.16, -0.70, 0.95)
 
 
 func _perform_spell_cast(focus_kind: String = "ring", is_burst: bool = false) -> void:
@@ -1198,6 +1860,7 @@ func _perform_spell_cast(focus_kind: String = "ring", is_burst: bool = false) ->
 				raw_damage *= 0.86
 				_ranged_cooldown_max = 1.02 * spd_scale
 				_ranged_cooldown_timer = _ranged_cooldown_max
+				_start_ranged_weapon_action("staff_burst", 0.42 * spd_scale)
 			else:
 				raw_damage *= 1.32
 				spell["scale_mult"] = float(spell.get("scale_mult", 1.0)) * 1.24
@@ -1205,6 +1868,7 @@ func _perform_spell_cast(focus_kind: String = "ring", is_burst: bool = false) ->
 					spell["splash_radius"] = float(spell["splash_radius"]) + 1.0
 				_ranged_cooldown_max = 0.66 * spd_scale
 				_ranged_cooldown_timer = _ranged_cooldown_max
+				_start_ranged_weapon_action("staff_cast", 0.34 * spd_scale)
 		"wand":
 			spell["speed"] = float(spell.get("speed", 18.0)) * 1.24
 			if is_burst:
@@ -1213,10 +1877,13 @@ func _perform_spell_cast(focus_kind: String = "ring", is_burst: bool = false) ->
 				raw_damage *= 0.74
 				_ranged_cooldown_max = 0.78 * spd_scale
 				_ranged_cooldown_timer = _ranged_cooldown_max
+				_start_ranged_weapon_action("wand_fan", 0.30 * spd_scale)
 			else:
 				raw_damage *= 0.86
 				_ranged_cooldown_max = 0.36 * spd_scale
 				_ranged_cooldown_timer = _ranged_cooldown_max
+				_wand_flick_side = -_wand_flick_side
+				_start_ranged_weapon_action("wand_cast", 0.22 * spd_scale)
 		_:
 			# Spell Ring off-hand cast
 			_ranged_cooldown_max = ranged_cooldown * spd_scale
@@ -1234,7 +1901,7 @@ func _perform_spell_cast(focus_kind: String = "ring", is_burst: bool = false) ->
 		_sword_material.emission_energy_multiplier = 2.0
 
 	var aim_dir: Vector3 = _aim_dir_3d if _aim_dir_3d.length_squared() > 0.001 else _facing_dir
-	var spawn_origin: Vector3 = _get_ranged_spawn_origin()
+	var spawn_origin: Vector3 = _get_ranged_spawn_origin(focus_kind in ["staff", "wand"])
 	var half: float = float(bolt_count - 1) * 0.5
 	var spread_step: float = deg_to_rad(spread_deg)
 
@@ -1258,9 +1925,17 @@ func _perform_ranged() -> void:
 func _update_cast_arm_animation(delta: float) -> void:
 	_cast_anim_timer = maxf(0.0, _cast_anim_timer - delta)
 	var t: float = 1.0 - (_cast_anim_timer / maxf(0.001, cast_anim_duration))
+	var pitch_off: float = clampf(_aim_pitch * 0.75, -0.65, 0.80)
+	if _weapon_action_kind in ["bow_shot", "bow_volley"]:
+		# Off-hand draws back from the bowstring and follows through smoothly on release
+		var draw_pull: float = sin(minf(t * 1.8, 1.0) * PI)
+		cast_arm_pivot.position = _cast_arm_rest_pos + Vector3(0.18 * draw_pull, 0.03 * draw_pull, 0.14 * draw_pull)
+		cast_arm_pivot.rotation = cast_arm_pivot.rotation.lerp(Vector3(0.14 + pitch_off * 0.6, -0.34 * draw_pull, -0.18 * draw_pull), 18.0 * delta)
+		if _left_elbow_pivot:
+			_left_elbow_pivot.rotation = _left_elbow_pivot.rotation.lerp(Vector3(-0.46, -0.32 * draw_pull, 0.0), 18.0 * delta)
+		return
 	# Smooth fluid raise & forward spell push tilted by vertical aim pitch
 	var thrust: float = sin(minf(t * 1.4, 1.0) * PI)
-	var pitch_off: float = clampf(_aim_pitch * 0.75, -0.65, 0.80)
 	cast_arm_pivot.position = _cast_arm_rest_pos + Vector3(0.0, thrust * 0.05, -thrust * 0.14)
 	cast_arm_pivot.rotation = cast_arm_pivot.rotation.lerp(Vector3(0.10 + pitch_off + thrust * 0.72, 0.0, -0.06 + thrust * 0.12), 16.0 * delta)
 	if _left_elbow_pivot:
@@ -1332,6 +2007,8 @@ func _sync_camera_visibility(is_first_person: bool) -> void:
 
 func _update_walk_motion(delta: float) -> void:
 	var breath: float = sin(_idle_phase)
+	var right_arm_free: bool = _melee_timer <= 0.0 and _weapon_action_timer <= 0.0 and not _bow_drawing
+	var left_arm_free: bool = _cast_anim_timer <= 0.0 and not _bow_drawing
 	if not is_on_floor():
 		visual.position.y = lerpf(visual.position.y, 0.04, 12.0 * delta)
 		var tuck: float = 0.42 if velocity.y > 0.0 else -0.22
@@ -1341,13 +2018,13 @@ func _update_walk_motion(delta: float) -> void:
 		if cape_pivot:
 			var air_cape: float = -deg_to_rad(42.0) if velocity.y > 0.0 else -deg_to_rad(58.0)
 			cape_pivot.rotation.x = lerpf(cape_pivot.rotation.x, air_cape, 10.0 * delta)
-		if _melee_timer <= 0.0:
+		if right_arm_free:
 			if _right_arm_rig:
 				var r_air: Vector3 = Vector3(0.18 if velocity.y > 0.0 else 0.34, 0.0, 0.22)
 				_right_arm_rig.rotation = _right_arm_rig.rotation.lerp(r_air, 10.0 * delta)
 			if _right_elbow_pivot:
 				_right_elbow_pivot.rotation = _right_elbow_pivot.rotation.lerp(Vector3(-0.42, 0.14, -0.10), 10.0 * delta)
-		if _cast_anim_timer <= 0.0:
+		if left_arm_free:
 			var l_air: Vector3 = Vector3(0.22 if velocity.y > 0.0 else 0.38, 0.0, -0.24)
 			cast_arm_pivot.rotation = cast_arm_pivot.rotation.lerp(l_air, 10.0 * delta)
 			if _left_elbow_pivot:
@@ -1370,14 +2047,14 @@ func _update_walk_motion(delta: float) -> void:
 			var target_cape: float = -deg_to_rad(18.0) - clampf(horiz_speed * 0.03, 0.0, 0.3) - absf(stride_wave) * 0.14
 			cape_pivot.rotation.x = lerpf(cape_pivot.rotation.x, target_cape, 10.0 * delta)
 		# Fluid opposite-phase arm swing with relaxed elbow bend
-		if _melee_timer <= 0.0:
+		if right_arm_free:
 			if _right_arm_rig:
 				var r_sh: Vector3 = Vector3(-0.14 + stride_wave * 0.34, 0.0, 0.09 + absf(stride_wave) * 0.05)
 				_right_arm_rig.rotation = _right_arm_rig.rotation.lerp(r_sh, 14.0 * delta)
 			if _right_elbow_pivot:
 				var r_el: Vector3 = Vector3(-0.34 + elbow_wave * 0.12, 0.14, -0.10)
 				_right_elbow_pivot.rotation = _right_elbow_pivot.rotation.lerp(r_el, 14.0 * delta)
-		if _cast_anim_timer <= 0.0:
+		if left_arm_free:
 			var l_sh: Vector3 = Vector3(-0.12 - stride_wave * 0.42, 0.0, -0.09 - absf(stride_wave) * 0.05)
 			cast_arm_pivot.rotation = cast_arm_pivot.rotation.lerp(l_sh, 14.0 * delta)
 			if _left_elbow_pivot:
@@ -1391,14 +2068,14 @@ func _update_walk_motion(delta: float) -> void:
 		if cape_pivot:
 			cape_pivot.rotation.x = lerpf(cape_pivot.rotation.x, -deg_to_rad(12.0), 8.0 * delta)
 		# Natural relaxed bent guard with subtle idle breathing sway
-		if _melee_timer <= 0.0:
+		if right_arm_free:
 			if _right_arm_rig:
 				var r_idle: Vector3 = Vector3(-0.18 + breath * 0.04, 0.0, 0.08 + breath * 0.02)
 				_right_arm_rig.rotation = _right_arm_rig.rotation.lerp(r_idle, 10.0 * delta)
 			if _right_elbow_pivot:
 				var re_idle: Vector3 = Vector3(-0.38 + breath * 0.05, 0.16, -0.10)
 				_right_elbow_pivot.rotation = _right_elbow_pivot.rotation.lerp(re_idle, 10.0 * delta)
-		if _cast_anim_timer <= 0.0:
+		if left_arm_free:
 			var l_idle: Vector3 = Vector3(-0.15 - breath * 0.04, 0.0, -0.08 - breath * 0.02)
 			cast_arm_pivot.rotation = cast_arm_pivot.rotation.lerp(l_idle, 10.0 * delta)
 			if _left_elbow_pivot:
@@ -1441,6 +2118,9 @@ func _on_damaged(amount: int, knockback: Vector3, _source_id: int) -> void:
 
 
 func _on_died(_source_id: int) -> void:
+	_cancel_bow_draw()
+	_weapon_action_timer = 0.0
+	_weapon_action_kind = ""
 	_burn_timer = 0.0
 	_poison_timer = 0.0
 	_chill_timer = 0.0
@@ -1532,15 +2212,26 @@ func _restore_sword_base_material() -> void:
 
 
 func _set_default_sword_visible(vis: bool) -> void:
+	if _default_sword_root != null and is_instance_valid(_default_sword_root):
+		_default_sword_root.visible = vis
+		return
 	if sword_mesh:
 		sword_mesh.visible = vis
-	var holder: Node3D = _right_elbow_pivot if _right_elbow_pivot != null else weapon_pivot
+	var holder: Node3D = _weapon_hand_pivot if _weapon_hand_pivot != null else (_right_elbow_pivot if _right_elbow_pivot != null else weapon_pivot)
 	if holder == null:
 		return
 	for part_name in ["PommelMesh", "GripMesh", "CrossguardMesh"]:
 		var n = holder.get_node_or_null(part_name)
 		if n is Node3D:
 			(n as Node3D).visible = vis
+
+
+func _bind_weapon_trail_markers(tip_m: Node3D, inner_m: Node3D) -> void:
+	if _sword_wind_trail == null:
+		return
+	_sword_wind_trail.clear_trail()
+	if tip_m != null and inner_m != null:
+		_sword_wind_trail.bind_markers(tip_m, inner_m)
 
 
 func _sync_weapon_visual() -> void:
@@ -1553,34 +2244,66 @@ func _sync_weapon_visual() -> void:
 	var trim: Color = def.get("trim_color", Color(0.95, 0.78, 0.30, 1.0))
 	var rarity: String = str(def.get("rarity", "common"))
 
+	if w_class != "bow":
+		_cancel_bow_draw()
+
 	if w_class == "sword":
 		_set_default_sword_visible(true)
 		if _custom_weapon_node != null and is_instance_valid(_custom_weapon_node):
 			_custom_weapon_node.visible = false
 		_staff_orb_mat = null
+		_weapon_muzzle_marker = null
+		_bow_limb_top_pivot = null
+		_bow_limb_bot_pivot = null
+		_bow_string_upper = null
+		_bow_string_lower = null
+		_bow_arrow_node = null
+		_bow_arrow_mat = null
 		_custom_weapon_id = weapon_id
+		_bind_weapon_trail_markers(_default_sword_tip_marker, _default_sword_inner_marker)
 		if _sword_glow_timer <= 0.0:
 			_restore_sword_base_material()
 		return
 
 	_set_default_sword_visible(false)
-	var holder: Node3D = _right_elbow_pivot if _right_elbow_pivot != null else weapon_pivot
+	var holder: Node3D = _weapon_hand_pivot if _weapon_hand_pivot != null else (_right_elbow_pivot if _right_elbow_pivot != null else weapon_pivot)
 	if holder == null:
 		return
 
 	if _custom_weapon_node != null and is_instance_valid(_custom_weapon_node) and _custom_weapon_id == weapon_id:
 		_custom_weapon_node.visible = true
+		var existing_tip: Node3D = _custom_weapon_node.get_node_or_null("WeaponTipMarker") as Node3D
+		var existing_inner: Node3D = _custom_weapon_node.get_node_or_null("WeaponInnerMarker") as Node3D
+		if existing_tip and existing_inner:
+			_bind_weapon_trail_markers(existing_tip, existing_inner)
+		_weapon_muzzle_marker = _custom_weapon_node.get_node_or_null("WeaponMuzzle") as Marker3D
+		_bow_limb_top_pivot = _custom_weapon_node.get_node_or_null("BowLimbTopPivot") as Node3D
+		_bow_limb_bot_pivot = _custom_weapon_node.get_node_or_null("BowLimbBotPivot") as Node3D
+		_bow_string_upper = _custom_weapon_node.get_node_or_null("BowStringUpper") as Node3D
+		_bow_string_lower = _custom_weapon_node.get_node_or_null("BowStringLower") as Node3D
+		_bow_arrow_node = _custom_weapon_node.get_node_or_null("NockedArrow") as Node3D
+		if _bow_arrow_node is MeshInstance3D:
+			var arr_mat: Material = (_bow_arrow_node as MeshInstance3D).get_surface_override_material(0)
+			_bow_arrow_mat = arr_mat as StandardMaterial3D if arr_mat is StandardMaterial3D else null
 		return
 
 	if _custom_weapon_node != null and is_instance_valid(_custom_weapon_node):
 		_custom_weapon_node.queue_free()
 		_custom_weapon_node = null
 	_staff_orb_mat = null
+	_weapon_muzzle_marker = null
+	_bow_limb_top_pivot = null
+	_bow_limb_bot_pivot = null
+	_bow_string_upper = null
+	_bow_string_lower = null
+	_bow_arrow_node = null
+	_bow_arrow_mat = null
 	_custom_weapon_id = weapon_id
 
 	_custom_weapon_node = Node3D.new()
 	_custom_weapon_node.name = "CustomWeaponVisual"
-	_custom_weapon_node.position = Vector3(0.0, 0.0, -0.35) if _right_elbow_pivot != null else Vector3(0.46, 0.0, -0.35)
+	# Grip sits at local (0, 0, 0) inside WeaponHandPivot so wrist motion pivots naturally around the hand
+	_custom_weapon_node.position = Vector3.ZERO if _weapon_hand_pivot != null else (Vector3(0.0, 0.0, -0.32) if _right_elbow_pivot != null else Vector3(0.46, 0.0, -0.35))
 	holder.add_child(_custom_weapon_node)
 
 	var wood_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.42, 0.25, 0.14, 1.0), 0.08, 0.72)
@@ -1589,107 +2312,178 @@ func _sync_weapon_visual() -> void:
 	var primary_mat: StandardMaterial3D = LowPolyMeshes.make_mat(primary, 0.74, 0.26, blade_emit, blade_emit_e)
 	var trim_mat: StandardMaterial3D = LowPolyMeshes.make_mat(trim, 0.65, 0.28, trim, 1.1 if rarity in ["rare", "epic", "legendary"] else 0.35)
 
+	var tip_marker: Marker3D = null
+	var inner_marker: Marker3D = null
+
 	match w_class:
 		"axe":
-			# Long stout battleaxe haft extending forward along -Z + broad twin-beveled crescent head
+			# Stout battleaxe along -Z with primary crescent cutting blade oriented along -Y
+			# so dynamic edge-alignment roll always leads with the gleaming crescent edge.
 			LowPolyMeshes.add_detail(
 				_custom_weapon_node, "AxeHaft",
-				LowPolyMeshes.lathe("wpn_axe_haft", [
-					Vector3(0.045, -0.22, 0.90),
-					Vector3(0.042, 0.35, 0.96),
-					Vector3(0.052, 0.98, 1.04),
+				LowPolyMeshes.lathe("wpn_axe_haft_v2", [
+					Vector3(0.044, -0.26, 0.88),
+					Vector3(0.042, 0.30, 0.96),
+					Vector3(0.054, 1.06, 1.04),
 				], 6),
-				wood_mat, Vector3(0.0, 0.0, -0.42), Vector3(-90.0, 0.0, 0.0)
+				wood_mat, Vector3(0.0, 0.0, 0.0), Vector3(-90.0, 0.0, 0.0)
 			)
 			LowPolyMeshes.add_detail(
 				_custom_weapon_node, "AxeBladeMain",
-				LowPolyMeshes.beveled_block("wpn_axe_head", Vector3(0.46, 0.09, 0.44), 0.025, Vector2(0.72, 1.0), Vector2(1.22, 1.0)),
-				primary_mat, Vector3(0.16, 0.0, -1.04)
+				LowPolyMeshes.beveled_block("wpn_axe_head_v2", Vector3(0.088, 0.44, 0.46), 0.020, Vector2(1.12, 0.72), Vector2(0.32, 1.20)),
+				primary_mat, Vector3(0.0, -0.20, -0.82)
+			)
+			LowPolyMeshes.add_detail(
+				_custom_weapon_node, "AxeEdgeBevel",
+				LowPolyMeshes.beveled_block("wpn_axe_edge_v2", Vector3(0.036, 0.08, 0.56), 0.012, Vector2(1.0, 0.96), Vector2(0.35, 1.05)),
+				trim_mat, Vector3(0.0, -0.40, -0.82)
 			)
 			LowPolyMeshes.add_detail(
 				_custom_weapon_node, "AxeBladeBack",
-				LowPolyMeshes.beveled_block("wpn_axe_back", Vector3(0.24, 0.08, 0.26), 0.02, Vector2(1.0, 0.9), Vector2(0.62, 0.8)),
-				trim_mat, Vector3(-0.14, 0.0, -1.04)
+				LowPolyMeshes.beveled_block("wpn_axe_back_v2", Vector3(0.075, 0.22, 0.24), 0.018, Vector2(0.50, 0.65), Vector2(1.05, 0.95)),
+				trim_mat, Vector3(0.0, 0.13, -0.82)
 			)
 			LowPolyMeshes.add_detail(
 				_custom_weapon_node, "AxeSpike",
 				LowPolyMeshes.crystal("wpn_axe_spike", 0.065, 0.24, 4),
-				trim_mat, Vector3(0.0, 0.0, -1.32), Vector3(-90.0, 0.0, 0.0)
+				trim_mat, Vector3(0.0, 0.0, -1.16), Vector3(-90.0, 0.0, 0.0)
 			)
+			tip_marker = Marker3D.new()
+			tip_marker.name = "WeaponTipMarker"
+			tip_marker.position = Vector3(0.0, -0.44, -0.98)
+			_custom_weapon_node.add_child(tip_marker)
+
+			inner_marker = Marker3D.new()
+			inner_marker.name = "WeaponInnerMarker"
+			inner_marker.position = Vector3(0.0, -0.14, -0.64)
+			_custom_weapon_node.add_child(inner_marker)
 		"dagger":
-			# Sleek compact twin-edged dirk
+			# Sleek compact twin-edged dirk along -Z with sharp edges aligned along +/-Y
 			LowPolyMeshes.add_detail(
 				_custom_weapon_node, "DaggerGrip",
-				LowPolyMeshes.lathe("wpn_dag_grip", [
+				LowPolyMeshes.lathe("wpn_dag_grip_v2", [
 					Vector3(0.042, -0.10, 0.88),
 					Vector3(0.036, 0.0, 0.96),
 					Vector3(0.044, 0.10, 1.02),
 				], 6),
-				wood_mat, Vector3(0.0, 0.0, -0.02), Vector3(-90.0, 0.0, 0.0)
+				wood_mat, Vector3(0.0, 0.0, 0.0), Vector3(-90.0, 0.0, 0.0)
 			)
 			LowPolyMeshes.add_detail(
 				_custom_weapon_node, "DaggerGuard",
-				LowPolyMeshes.beveled_block("wpn_dag_guard", Vector3(0.26, 0.06, 0.07), 0.015),
-				trim_mat, Vector3(0.0, 0.0, -0.14)
-			)
-			LowPolyMeshes.add_detail(
-				_custom_weapon_node, "DaggerBlade",
-				LowPolyMeshes.crystal("wpn_dag_blade", 0.065, 0.62, 4),
-				primary_mat, Vector3(0.0, 0.0, -0.44), Vector3(-90.0, 0.0, 0.0), Vector3(1.15, 1.0, 0.38)
-			)
-		"bow":
-			# Sculpted arched low-poly bow held upright + bowstring + nocked arrow
-			var bow_wood: StandardMaterial3D = LowPolyMeshes.make_mat(primary, 0.18, 0.56, blade_emit, blade_emit_e * 0.6)
-			var string_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.90, 0.92, 0.96, 1.0), 0.0, 0.4, Color(0.85, 0.90, 1.0, 1.0), 0.4)
-			LowPolyMeshes.add_detail(
-				_custom_weapon_node, "BowRiser",
-				LowPolyMeshes.beveled_block("wpn_bow_riser", Vector3(0.07, 0.34, 0.09), 0.018),
+				LowPolyMeshes.beveled_block("wpn_dag_guard_v2", Vector3(0.06, 0.26, 0.07), 0.015),
 				trim_mat, Vector3(0.0, 0.0, -0.12)
 			)
 			LowPolyMeshes.add_detail(
-				_custom_weapon_node, "BowLimbTop",
-				LowPolyMeshes.beveled_block("wpn_bow_limb", Vector3(0.055, 0.52, 0.07), 0.015, Vector2(0.7, 0.7), Vector2(1.0, 1.0)),
-				bow_wood, Vector3(0.0, 0.36, -0.02), Vector3(24.0, 0.0, 0.0)
+				_custom_weapon_node, "DaggerBlade",
+				LowPolyMeshes.sword_blade("wpn_dag_blade_v2", 0.64, 0.115, 0.044, 0.34, 0.0, 1.12),
+				primary_mat, Vector3(0.0, 0.0, -0.44), Vector3(0.0, 0.0, 90.0)
 			)
+			tip_marker = Marker3D.new()
+			tip_marker.name = "WeaponTipMarker"
+			tip_marker.position = Vector3(0.0, 0.0, -0.76)
+			_custom_weapon_node.add_child(tip_marker)
+
+			inner_marker = Marker3D.new()
+			inner_marker.name = "WeaponInnerMarker"
+			inner_marker.position = Vector3(0.0, 0.0, -0.36)
+			_custom_weapon_node.add_child(inner_marker)
+		"bow":
+			# Sculpted recurve bow with articulated flexing limbs, 2-segment V-bowstring, and charge-glowing arrow
+			var bow_wood: StandardMaterial3D = LowPolyMeshes.make_mat(primary, 0.18, 0.56, blade_emit, blade_emit_e * 0.6)
+			var string_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.95, 0.96, 1.0, 1.0), 0.0, 0.35, Color(0.92, 0.96, 1.0, 1.0), 0.85)
+			var w_elem_bow: String = str(def.get("weapon_element", ""))
+			var arrow_glow_col: Color = ElementalVFX.get_element_color(w_elem_bow) if w_elem_bow in ["fire", "frost", "lightning", "poison"] else trim
+			_bow_arrow_mat = LowPolyMeshes.make_mat(arrow_glow_col.lightened(0.12), 0.35, 0.32, arrow_glow_col, 0.35)
 			LowPolyMeshes.add_detail(
-				_custom_weapon_node, "BowLimbBot",
-				LowPolyMeshes.beveled_block("wpn_bow_limb", Vector3(0.055, 0.52, 0.07), 0.015, Vector2(1.0, 1.0), Vector2(0.7, 0.7)),
-				bow_wood, Vector3(0.0, -0.36, -0.02), Vector3(-24.0, 0.0, 0.0)
+				_custom_weapon_node, "BowRiser",
+				LowPolyMeshes.beveled_block("wpn_bow_riser", Vector3(0.075, 0.34, 0.095), 0.018),
+				trim_mat, Vector3(0.0, 0.0, 0.0)
 			)
+			_bow_limb_top_pivot = Node3D.new()
+			_bow_limb_top_pivot.name = "BowLimbTopPivot"
+			_bow_limb_top_pivot.position = Vector3(0.0, 0.15, 0.0)
+			_custom_weapon_node.add_child(_bow_limb_top_pivot)
 			LowPolyMeshes.add_detail(
-				_custom_weapon_node, "BowString",
-				LowPolyMeshes.beveled_block("wpn_bow_string", Vector3(0.016, 1.12, 0.016), 0.004),
-				string_mat, Vector3(0.0, 0.0, 0.12)
+				_bow_limb_top_pivot, "BowLimbTop",
+				LowPolyMeshes.beveled_block("wpn_bow_limb_top_v2", Vector3(0.058, 0.54, 0.072), 0.015, Vector2(0.62, 0.66), Vector2(1.0, 1.0)),
+				bow_wood, Vector3(0.0, 0.27, 0.0)
 			)
+
+			_bow_limb_bot_pivot = Node3D.new()
+			_bow_limb_bot_pivot.name = "BowLimbBotPivot"
+			_bow_limb_bot_pivot.position = Vector3(0.0, -0.15, 0.0)
+			_custom_weapon_node.add_child(_bow_limb_bot_pivot)
 			LowPolyMeshes.add_detail(
+				_bow_limb_bot_pivot, "BowLimbBot",
+				LowPolyMeshes.beveled_block("wpn_bow_limb_bot_v2", Vector3(0.058, 0.54, 0.072), 0.015, Vector2(1.0, 1.0), Vector2(0.62, 0.66)),
+				bow_wood, Vector3(0.0, -0.27, 0.0)
+			)
+
+			_bow_string_upper = LowPolyMeshes.add_detail(
+				_custom_weapon_node, "BowStringUpper",
+				LowPolyMeshes.beveled_block("wpn_bow_string_seg", Vector3(0.022, 1.0, 0.022), 0.005),
+				string_mat, Vector3(0.0, 0.32, 0.20)
+			)
+			_bow_string_lower = LowPolyMeshes.add_detail(
+				_custom_weapon_node, "BowStringLower",
+				LowPolyMeshes.beveled_block("wpn_bow_string_seg", Vector3(0.022, 1.0, 0.022), 0.005),
+				string_mat, Vector3(0.0, -0.32, 0.20)
+			)
+			_bow_arrow_node = LowPolyMeshes.add_detail(
 				_custom_weapon_node, "NockedArrow",
-				LowPolyMeshes.beveled_block("wpn_bow_arrow", Vector3(0.024, 0.024, 0.78), 0.006),
-				trim_mat, Vector3(0.0, 0.02, -0.22)
+				LowPolyMeshes.lathe("wpn_bow_arrow_v2", [
+					Vector3(0.0, -0.44, 1.15),
+					Vector3(0.062, -0.29, 1.08),
+					Vector3(0.022, -0.25, 0.96),
+					Vector3(0.022, 0.30, 0.92),
+					Vector3(0.064, 0.39, 1.04),
+					Vector3(0.0, 0.44, 0.90),
+				], 5, 1.0, 1.0, false, false),
+				_bow_arrow_mat, Vector3(0.0, 0.02, -0.24), Vector3(90.0, 0.0, 0.0)
 			)
+			_weapon_muzzle_marker = Marker3D.new()
+			_weapon_muzzle_marker.name = "WeaponMuzzle"
+			_weapon_muzzle_marker.position = Vector3(0.0, 0.02, -0.58)
+			_custom_weapon_node.add_child(_weapon_muzzle_marker)
+			_update_bow_geometry(0.0, 0.0, true)
 		"staff":
-			# Tall arcane spellstaff + crown prongs + glowing elemental orb
+			# Tall arcane spellstaff held upright at rest, sweeping forward along aim when casting
 			var shaft_mat: StandardMaterial3D = LowPolyMeshes.make_mat(primary, 0.18, 0.52)
 			var spell_col: Color = progression.get_active_spell_info()["color"] if progression else trim
 			_staff_orb_mat = LowPolyMeshes.make_mat(spell_col.lightened(0.18), 0.12, 0.20, spell_col, 2.6)
 			LowPolyMeshes.add_detail(
 				_custom_weapon_node, "StaffShaft",
-				LowPolyMeshes.lathe("wpn_staff_shaft", [
-					Vector3(0.038, -0.58, 0.88),
-					Vector3(0.044, 0.20, 0.96),
-					Vector3(0.056, 0.95, 1.06),
+				LowPolyMeshes.lathe("wpn_staff_shaft_v2", [
+					Vector3(0.036, -0.60, 0.86),
+					Vector3(0.042, 0.22, 0.96),
+					Vector3(0.056, 1.04, 1.06),
 				], 6),
-				shaft_mat, Vector3(0.0, 0.0, -0.30), Vector3(-90.0, 0.0, 0.0)
+				shaft_mat, Vector3(0.0, 0.0, 0.0), Vector3(-90.0, 0.0, 0.0)
 			)
 			LowPolyMeshes.add_detail(
 				_custom_weapon_node, "StaffCollar",
 				LowPolyMeshes.beveled_block("wpn_staff_collar", Vector3(0.16, 0.16, 0.14), 0.03),
-				trim_mat, Vector3(0.0, 0.0, -1.22)
+				trim_mat, Vector3(0.0, 0.0, -1.02)
+			)
+			LowPolyMeshes.add_detail(
+				_custom_weapon_node, "StaffProngU",
+				LowPolyMeshes.curved_horn("wpn_staff_prong", 0.26, 0.036, 0.014, Vector3(0.0, 0.0, 0.07), 3, 4),
+				trim_mat, Vector3(0.0, 0.06, -1.06), Vector3(-90.0, 0.0, 0.0)
+			)
+			LowPolyMeshes.add_detail(
+				_custom_weapon_node, "StaffProngD",
+				LowPolyMeshes.curved_horn("wpn_staff_prong", 0.26, 0.036, 0.014, Vector3(0.0, 0.0, 0.07), 3, 4),
+				trim_mat, Vector3(0.0, -0.06, -1.06), Vector3(-90.0, 0.0, 180.0)
 			)
 			LowPolyMeshes.add_detail(
 				_custom_weapon_node, "StaffOrb",
 				LowPolyMeshes.crystal("wpn_staff_orb", 0.16, 0.34, 6),
-				_staff_orb_mat, Vector3(0.0, 0.0, -1.42)
+				_staff_orb_mat, Vector3(0.0, 0.0, -1.26)
 			)
+			_weapon_muzzle_marker = Marker3D.new()
+			_weapon_muzzle_marker.name = "WeaponMuzzle"
+			_weapon_muzzle_marker.position = Vector3(0.0, 0.0, -1.44)
+			_custom_weapon_node.add_child(_weapon_muzzle_marker)
 		"wand":
 			# Slender focusing wand + faceted radiant arcane gem tip
 			var wand_mat: StandardMaterial3D = LowPolyMeshes.make_mat(primary, 0.22, 0.48)
@@ -1697,18 +2491,32 @@ func _sync_weapon_visual() -> void:
 			_staff_orb_mat = LowPolyMeshes.make_mat(spell_col_w.lightened(0.20), 0.10, 0.18, spell_col_w, 2.8)
 			LowPolyMeshes.add_detail(
 				_custom_weapon_node, "WandShaft",
-				LowPolyMeshes.lathe("wpn_wand_shaft", [
-					Vector3(0.036, -0.10, 0.92),
-					Vector3(0.026, 0.26, 0.98),
-					Vector3(0.018, 0.62, 1.04),
+				LowPolyMeshes.lathe("wpn_wand_shaft_v2", [
+					Vector3(0.034, -0.10, 0.90),
+					Vector3(0.026, 0.28, 0.98),
+					Vector3(0.017, 0.68, 1.06),
 				], 6),
-				wand_mat, Vector3(0.0, 0.0, -0.20), Vector3(-90.0, 0.0, 0.0)
+				wand_mat, Vector3(0.0, 0.0, 0.0), Vector3(-90.0, 0.0, 0.0)
+			)
+			LowPolyMeshes.add_detail(
+				_custom_weapon_node, "WandCollar",
+				LowPolyMeshes.beveled_block("wpn_wand_collar", Vector3(0.072, 0.072, 0.06), 0.014),
+				trim_mat, Vector3(0.0, 0.0, -0.12)
 			)
 			LowPolyMeshes.add_detail(
 				_custom_weapon_node, "WandTip",
 				LowPolyMeshes.crystal("wpn_wand_tip", 0.085, 0.22, 5),
-				_staff_orb_mat, Vector3(0.0, 0.0, -0.84), Vector3(-90.0, 0.0, 0.0)
+				_staff_orb_mat, Vector3(0.0, 0.0, -0.76), Vector3(-90.0, 0.0, 0.0)
 			)
+			_weapon_muzzle_marker = Marker3D.new()
+			_weapon_muzzle_marker.name = "WeaponMuzzle"
+			_weapon_muzzle_marker.position = Vector3(0.0, 0.0, -0.88)
+			_custom_weapon_node.add_child(_weapon_muzzle_marker)
+
+	if tip_marker != null and inner_marker != null:
+		_bind_weapon_trail_markers(tip_marker, inner_marker)
+	else:
+		_bind_weapon_trail_markers(_default_sword_tip_marker, _default_sword_inner_marker)
 
 
 func _on_inventory_changed(snapshot: Dictionary) -> void:

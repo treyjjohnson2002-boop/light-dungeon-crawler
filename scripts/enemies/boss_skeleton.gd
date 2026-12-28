@@ -286,7 +286,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 			_lunge_dir = _facing_dir
 			_state_timer -= delta * spd_mult * tempo
 			var t: float = 1.0 - clampf(_state_timer / 0.58, 0.0, 1.0)
-			weapon_pivot.rotation = Vector3(lerpf(0.0, 1.1, t), lerpf(0.0, -1.4, t), 0.25)
+			weapon_pivot.rotation = Vector3(lerpf(0.0, 1.1, t), lerpf(0.0, -1.4, t), lerpf(0.0, -1.11, t))
 			if _state_timer <= 0.0:
 				_state = State.CLEAVE_STRIKE
 				_state_timer = 0.26
@@ -298,7 +298,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 			velocity.x = _lunge_dir.x * 11.5 * spd_mult
 			velocity.z = _lunge_dir.z * 11.5 * spd_mult
 			var t: float = 1.0 - clampf(_state_timer / 0.26, 0.0, 1.0)
-			weapon_pivot.rotation = Vector3(lerpf(1.1, -0.35, t), lerpf(-1.4, 1.5, t), -0.25)
+			weapon_pivot.rotation = Vector3(lerpf(1.1, -0.35, t), lerpf(-1.4, 1.5, t), -1.11)
 			if _state_timer <= 0.0:
 				cleave_mesh.visible = false
 				cleave_hitbox.deactivate()

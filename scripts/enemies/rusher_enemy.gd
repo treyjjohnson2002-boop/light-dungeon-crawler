@@ -111,7 +111,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 			_lunge_dir = _facing_dir
 			_state_timer -= delta * spd_mult
 			var t: float = 1.0 - clampf(_state_timer / maxf(0.01, windup_duration), 0.0, 1.0)
-			weapon_pivot.rotation = Vector3(lerpf(0.0, 1.05, t), lerpf(0.0, -0.95, t), 0.0)
+			weapon_pivot.rotation = Vector3(lerpf(0.0, 1.05, t), lerpf(0.0, -0.95, t), lerpf(0.0, 0.59, t))
 			if _body_material and _hit_flash_timer <= 0.0:
 				_body_material.emission_enabled = true
 				_body_material.emission = _windup_glow
@@ -124,7 +124,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 			velocity.x = _lunge_dir.x * lunge_speed * spd_mult
 			velocity.z = _lunge_dir.z * lunge_speed * spd_mult
 			var t: float = 1.0 - clampf(_state_timer / maxf(0.01, lunge_duration), 0.0, 1.0)
-			weapon_pivot.rotation = Vector3(lerpf(1.05, -0.45, t), lerpf(-0.95, 1.3, t), 0.0)
+			weapon_pivot.rotation = Vector3(lerpf(1.05, -0.45, t), lerpf(-0.95, 1.3, t), 0.59)
 			if _state_timer <= 0.0:
 				_start_recover()
 

@@ -177,20 +177,32 @@ func _process(delta: float) -> void:
 	if player:
 		var stam_cur: float = player.get_stamina()
 		var stam_max: float = player.get_max_stamina()
+		var bow_drawing: bool = player.is_bow_drawing()
+		var bow_draw_pct: int = int(round(player.get_bow_draw_ratio() * 100.0))
 		dash_bar.value = player.get_stamina_ratio() * 100.0
-		dash_label.text = "Stamina: %d / %d (Shift Dash | Space Jump)" % [int(round(stam_cur)), int(round(stam_max))]
+		if bow_drawing:
+			dash_label.text = "Stamina: %d / %d (Draining — Holding Bow!)" % [int(round(stam_cur)), int(round(stam_max))]
+		else:
+			dash_label.text = "Stamina: %d / %d (Shift Dash | Space Jump)" % [int(round(stam_cur)), int(round(stam_max))]
 		if player.is_stamina_flashing():
 			dash_label.add_theme_color_override("font_color", Color(1.0, 0.34, 0.30, 1.0))
+		elif bow_drawing:
+			dash_label.add_theme_color_override("font_color", Color(1.0, 0.84, 0.32, 1.0))
 		elif stam_cur < player.dash_stamina_cost:
 			dash_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.36, 1.0))
 		else:
 			dash_label.add_theme_color_override("font_color", Color(0.76, 0.96, 0.88, 1.0))
-		ranged_bar.value = player.get_ranged_ready_ratio() * 100.0
+		ranged_bar.value = (player.get_bow_draw_ratio() * 100.0) if bow_drawing else (player.get_ranged_ready_ratio() * 100.0)
 		var cm: Dictionary = player.get_combat_mode_summary()
 		var w_tag: String = str(cm["weapon_class"]).to_upper()
 		var pitch_deg: int = int(round(float(cm["pitch_deg"])))
 		var pitch_txt: String = "  |  Aim %+d°" % pitch_deg if abs(pitch_deg) >= 3 else ""
-		if bool(cm["can_cast"]):
+		if bow_drawing:
+			var draw_mode: String = "VOLLEY" if player.is_bow_draw_volley() else "ARROW"
+			var state_txt: String = "FULL DRAW!" if bow_draw_pct >= 98 else ("DRAWING %d%%" % bow_draw_pct)
+			ranged_label.text = "BOW %s: %s (Release to Fire)%s" % [draw_mode, state_txt, pitch_txt]
+			ranged_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.36, 1.0) if bow_draw_pct >= 98 else Color(0.96, 0.84, 0.56, 1.0))
+		elif bool(cm["can_cast"]):
 			ranged_label.text = "%s: %s / %s [%s]%s" % [w_tag, str(cm["lmb"]), str(cm["rmb"]), _last_spell_label, pitch_txt]
 			ranged_label.add_theme_color_override("font_color", _last_spell_color.lerp(Color.WHITE, 0.25))
 		else:

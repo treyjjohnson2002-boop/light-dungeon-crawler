@@ -172,7 +172,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 			_lunge_dir = _facing_dir
 			_state_timer -= delta * spd_mult * tempo
 			var t: float = 1.0 - clampf(_state_timer / 0.55, 0.0, 1.0)
-			weapon_pivot.rotation = Vector3(lerpf(0.0, 1.15, t), lerpf(0.0, -1.35, t), 0.2)
+			weapon_pivot.rotation = Vector3(lerpf(0.0, 1.15, t), lerpf(0.0, -1.35, t), lerpf(0.0, 0.49, t))
 			if _state_timer <= 0.0:
 				_state = State.CLEAVE_STRIKE
 				_state_timer = 0.24
@@ -184,7 +184,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 			velocity.x = _lunge_dir.x * 10.5 * spd_mult
 			velocity.z = _lunge_dir.z * 10.5 * spd_mult
 			var t: float = 1.0 - clampf(_state_timer / 0.24, 0.0, 1.0)
-			weapon_pivot.rotation = Vector3(lerpf(1.15, -0.35, t), lerpf(-1.35, 1.45, t), -0.2)
+			weapon_pivot.rotation = Vector3(lerpf(1.15, -0.35, t), lerpf(-1.35, 1.45, t), 0.49)
 			if _state_timer <= 0.0:
 				cleave_mesh.visible = false
 				cleave_hitbox.deactivate()
@@ -208,7 +208,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 			velocity.z = move_toward(velocity.z, 0.0, 26.0 * delta)
 			_state_timer -= delta * spd_mult * tempo
 			var t: float = 1.0 - clampf(_state_timer / 0.92, 0.0, 1.0)
-			weapon_pivot.rotation = Vector3(lerpf(0.0, 1.7, t), 0.0, 0.0)
+			weapon_pivot.rotation = Vector3(lerpf(0.0, 1.7, t), 0.0, lerpf(0.0, PI * 0.5, t))
 			telegraph_ring.scale = Vector3(lerpf(0.3, 1.0, t), 1.0, lerpf(0.3, 1.0, t))
 			if _telegraph_mat:
 				_telegraph_mat.albedo_color = Color(1.0, lerpf(0.5, 0.12, t), 0.08, 0.35 + t * 0.4)
@@ -227,7 +227,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 			velocity.z = 0.0
 			_state_timer -= delta
 			var t: float = 1.0 - clampf(_state_timer / 0.2, 0.0, 1.0)
-			weapon_pivot.rotation = Vector3(lerpf(1.7, -0.5, t), 0.0, 0.0)
+			weapon_pivot.rotation = Vector3(lerpf(1.7, -0.5, t), 0.0, PI * 0.5)
 			shockwave_mesh.scale = Vector3(lerpf(0.45, 1.12, t), 1.0, lerpf(0.45, 1.12, t))
 			if _state_timer <= 0.0:
 				shockwave_mesh.visible = false

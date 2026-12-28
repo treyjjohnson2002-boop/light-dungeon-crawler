@@ -218,9 +218,11 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 			a_sigil.rotation_degrees = Vector3(0.0, 0.0, 0.0)
 			a_sigil.scale = Vector3(1.0, 1.0, 0.48)
 
-	# 7. Articulated Right Sword Arm (shoulder + bent elbow + forearm + sculpted broadsword)
+	# 7. Articulated Right Sword Arm (shoulder + bent elbow + forearm + wrist WeaponHandPivot + sculpted broadsword)
 	var right_arm_rig: Node3D = null
 	var right_elbow_pivot: Node3D = null
+	var weapon_hand_pivot: Node3D = null
+	var default_sword_root: Node3D = null
 	var sword_tip_marker: Marker3D = null
 	var sword_inner_marker: Marker3D = null
 	var w_pivot: Node3D = visual.get_node_or_null("WeaponPivot") as Node3D
@@ -277,15 +279,27 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 			steel_mat, Vector3(0.0, 0.0, -0.25)
 		)
 
+		# Dedicated wrist/hand socket so every weapon pivots cleanly around the grip
+		# and dynamically orients its blade edge & tip along the motion of attack.
+		# Standard weapon local frame: -Z = length toward tip, -Y = primary cutting edge.
+		weapon_hand_pivot = Node3D.new()
+		weapon_hand_pivot.name = "WeaponHandPivot"
+		weapon_hand_pivot.position = Vector3(0.0, 0.0, -0.32)
+		right_elbow_pivot.add_child(weapon_hand_pivot)
+
+		default_sword_root = Node3D.new()
+		default_sword_root.name = "DefaultSwordRoot"
+		weapon_hand_pivot.add_child(default_sword_root)
+
 		var pommel: MeshInstance3D = w_pivot.get_node_or_null("PommelMesh") as MeshInstance3D
 		if pommel:
-			pommel.reparent(right_elbow_pivot, false)
+			pommel.reparent(default_sword_root, false)
 			LowPolyMeshes.swap_mesh(pommel, LowPolyMeshes.crystal("hero_pommel", 0.085, 0.16, 6))
-			pommel.position = Vector3(0.0, 0.0, -0.23)
+			pommel.position = Vector3(0.0, 0.0, 0.14)
 			pommel.rotation_degrees = Vector3.ZERO
 		var grip: MeshInstance3D = w_pivot.get_node_or_null("GripMesh") as MeshInstance3D
 		if grip:
-			grip.reparent(right_elbow_pivot, false)
+			grip.reparent(default_sword_root, false)
 			LowPolyMeshes.swap_mesh(
 				grip,
 				LowPolyMeshes.lathe("hero_grip", [
@@ -294,17 +308,18 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 					Vector3(0.052, 0.13, 1.05),
 				], 6)
 			)
-			grip.position = Vector3(0.0, 0.0, -0.35)
+			grip.position = Vector3(0.0, 0.0, 0.0)
 			grip.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
 		var guard: MeshInstance3D = w_pivot.get_node_or_null("CrossguardMesh") as MeshInstance3D
 		if guard:
-			guard.reparent(right_elbow_pivot, false)
+			guard.reparent(default_sword_root, false)
 			LowPolyMeshes.swap_mesh(
 				guard,
 				LowPolyMeshes.beveled_block("hero_crossguard", Vector3(0.42, 0.10, 0.12), 0.028, Vector2(1.05, 0.9), Vector2(0.88, 1.0))
 			)
-			guard.position = Vector3(0.0, 0.0, -0.49)
-			guard.rotation_degrees = Vector3.ZERO
+			guard.position = Vector3(0.0, 0.0, -0.15)
+			# Rotate 90 deg around Z so crossguard wings align with the +/-Y blade cutting edges
+			guard.rotation_degrees = Vector3(0.0, 0.0, 90.0)
 			LowPolyMeshes.add_detail(
 				guard, "GuardWingL",
 				LowPolyMeshes.curved_horn("hero_guard_wing", 0.14, 0.045, 0.015, Vector3(0.0, 0.0, -0.05), 2, 4),
@@ -317,13 +332,14 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 			)
 		var sword: MeshInstance3D = w_pivot.get_node_or_null("SwordMesh") as MeshInstance3D
 		if sword:
-			sword.reparent(right_elbow_pivot, false)
+			sword.reparent(default_sword_root, false)
 			LowPolyMeshes.swap_mesh(
 				sword,
 				LowPolyMeshes.sword_blade("hero_broadsword", 1.24, 0.16, 0.065, 0.24, 0.0, 1.18)
 			)
-			sword.position = Vector3(0.0, 0.0, -1.10)
-			sword.rotation_degrees = Vector3.ZERO
+			sword.position = Vector3(0.0, 0.0, -0.77)
+			# Rotate 90 deg around Z so sharp cutting edges sit at +/-Y (standard -Y primary edge)
+			sword.rotation_degrees = Vector3(0.0, 0.0, 90.0)
 
 			# Markers right near the sword tip for the sleek ghost wind crescent trail!
 			sword_tip_marker = Marker3D.new()
@@ -333,7 +349,7 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 
 			sword_inner_marker = Marker3D.new()
 			sword_inner_marker.name = "SwordInnerMarker"
-			sword_inner_marker.position = Vector3(0.0, 0.0, -0.34)
+			sword_inner_marker.position = Vector3(0.0, 0.0, -0.28)
 			sword.add_child(sword_inner_marker)
 
 	# 8. Articulated Left Casting Arm (shoulder + bent elbow + wrist cuff + spinning crystal)
@@ -410,6 +426,8 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 		"armor_trim_nodes": armor_trim_nodes,
 		"right_arm_rig": right_arm_rig,
 		"right_elbow_pivot": right_elbow_pivot,
+		"weapon_hand_pivot": weapon_hand_pivot,
+		"default_sword_root": default_sword_root,
 		"left_elbow_pivot": left_elbow_pivot,
 		"sword_tip_marker": sword_tip_marker,
 		"sword_inner_marker": sword_inner_marker,
