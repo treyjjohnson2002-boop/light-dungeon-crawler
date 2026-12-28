@@ -231,6 +231,8 @@ func _upgrade_visual_model() -> void:
 			bite_mat
 		)
 
+	SpiderRealism.enhance(self, variant_id)
+
 
 func _on_enemy_ready() -> void:
 	_weave_phase = randf() * TAU

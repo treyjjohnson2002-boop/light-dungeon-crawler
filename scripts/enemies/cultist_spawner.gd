@@ -417,6 +417,7 @@ func _on_health_changed(_current: int, _max_hp: int) -> void:
 func _on_damaged(amount: int, _knockback: Vector3, _source_id: int) -> void:
 	_hit_flash_timer = 0.14
 	_refresh_visual_state()
+	DamageNumber.spawn(self, amount, 2.6)
 	GameState.log_event("Hit %s for %d damage" % [spawner_name, amount])
 
 

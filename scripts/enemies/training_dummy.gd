@@ -101,6 +101,7 @@ func _on_damaged(amount: int, knockback: Vector3, _source_id: int) -> void:
 	_knockback_velocity = knockback
 	_hit_flash_timer = 0.14
 	_refresh_status_visual()
+	DamageNumber.spawn(self, amount, 2.0)
 	GameState.log_event("Hit %s for %d damage" % [dummy_name, amount])
 
 
