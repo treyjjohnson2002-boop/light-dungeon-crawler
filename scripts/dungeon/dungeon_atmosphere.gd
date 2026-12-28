@@ -69,6 +69,7 @@ func rebuild_for_room(
 	if not is_boss and not skip_random_terrain:
 		_build_randomized_terrain_features(half_w, half_d, theme_id, wall_color, accent_color, avoid_points)
 	_build_braziers(half_w, half_d, theme_id, torch_color, torch_energy)
+	RealismPass.enhance_tree(_dynamic_root, 1.2)
 
 	if _dust_particles:
 		_dust_particles.emission_box_extents = Vector3(maxf(4.0, half_w - 1.4), 0.6, maxf(4.0, half_d - 1.4))

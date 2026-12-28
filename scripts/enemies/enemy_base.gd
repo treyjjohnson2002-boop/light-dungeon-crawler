@@ -58,6 +58,7 @@ func _ready() -> void:
 	_last_progress_pos = global_position
 	_apply_variant_config()
 	_upgrade_visual_model()
+	RealismPass.enhance_enemy(self)
 	_body_material = _duplicate_mesh_material(body_mesh)
 	if visual:
 		_leg_pivot_l = visual.get_node_or_null("LegPivotL") as Node3D
