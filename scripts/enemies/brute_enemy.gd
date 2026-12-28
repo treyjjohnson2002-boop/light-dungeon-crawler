@@ -45,6 +45,7 @@ func _apply_variant_config() -> void:
 
 func _upgrade_visual_model() -> void:
 	LowPolyStylizer.upgrade_brute(self, variant_id)
+	HumanoidEnemies.humanize_brute(self, variant_id)
 
 
 func _on_enemy_ready() -> void:
