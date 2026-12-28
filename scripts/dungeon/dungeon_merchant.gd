@@ -22,6 +22,7 @@ var stock_items: Array = []
 
 
 func _ready() -> void:
+	add_to_group("interactables")
 	_build_low_poly_merchant()
 	_build_merchant_stock()
 
@@ -367,11 +368,12 @@ func _process(delta: float) -> void:
 		_npc_pivot.rotation.y = lerp_angle(_npc_pivot.rotation.y, target_yaw, 5.0 * delta)
 
 	if _prompt_label:
+		var touch_on: bool = GameState.is_touch_controls_active()
 		if dist <= interact_radius:
-			_prompt_label.text = "%s\n[E] Buy Resistance Gear & Sell Loot" % merchant_name.to_upper()
+			_prompt_label.text = "%s\n%s" % [merchant_name.to_upper(), "Tap SHOP to Trade" if touch_on else "[E] Buy Resistance Gear & Sell Loot"]
 			_prompt_label.modulate = Color(1.0, 0.96, 0.56, 1.0)
 		else:
-			_prompt_label.text = "%s\n(Merchant — Walk up & press E)" % merchant_name.to_upper()
+			_prompt_label.text = "%s\n%s" % [merchant_name.to_upper(), "(Merchant — Walk up to Trade)" if touch_on else "(Merchant — Walk up & press E)"]
 			_prompt_label.modulate = Color(0.86, 0.80, 0.58, 0.92)
 
 	if _interact_cooldown > 0.0:
@@ -380,3 +382,16 @@ func _process(delta: float) -> void:
 	if not get_tree().paused and _interact_cooldown <= 0.0 and dist <= interact_radius and Input.is_action_just_pressed("interact"):
 		_interact_cooldown = 0.30
 		GameState.request_merchant_open(merchant_name, stock_items)
+
+
+func get_interact_prompt_info(player_pos: Vector3) -> Dictionary:
+	if _rising:
+		return {"available": false}
+	var to_player: Vector3 = player_pos - global_position
+	to_player.y = 0.0
+	var dist: float = to_player.length()
+	return {
+		"available": dist <= interact_radius,
+		"distance": dist,
+		"label": "SHOP",
+	}

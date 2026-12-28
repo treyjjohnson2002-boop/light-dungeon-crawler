@@ -5,6 +5,10 @@ extends CanvasLayer
 ## pause menu (with camera toggle), and post-run difficulty tier selector.
 
 @onready var crosshair_container: CenterContainer = $CrosshairContainer
+@onready var stats_margin: MarginContainer = $MarginContainer
+@onready var top_center_container: MarginContainer = $TopCenterContainer
+@onready var controls_margin: MarginContainer = $ControlsMargin
+@onready var event_margin: MarginContainer = $EventMargin
 @onready var hp_bar: ProgressBar = $MarginContainer/VBoxContainer/StatsPanel/StatsVBox/HpBar
 @onready var hp_label: Label = $MarginContainer/VBoxContainer/StatsPanel/StatsVBox/HpLabel
 @onready var xp_label: Label = $MarginContainer/VBoxContainer/StatsPanel/StatsVBox/XpLabel
@@ -33,10 +37,13 @@ extends CanvasLayer
 @onready var choice_btn_3: Button = $LevelUpOverlay/LevelUpPanel/LevelUpVBox/ChoiceButton3
 
 @onready var inventory_overlay: CenterContainer = $InventoryOverlay
+@onready var inventory_vbox: VBoxContainer = $InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox
 @onready var inv_stats_label: Label = $InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/InvStatsLabel
 @onready var hero_preview_rect: TextureRect = $InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/EquipmentRow/PreviewVBox/HeroPreviewRect
 @onready var preview_caption_label: Label = $InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/EquipmentRow/PreviewVBox/PreviewCaptionLabel
+@onready var equipped_header: Label = $InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/EquipmentRow/EquippedVBox/EquippedHeader
 @onready var equipped_grid: GridContainer = $InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/EquipmentRow/EquippedVBox/EquippedGrid
+@onready var bag_header_label: Label = $InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/BagHeaderLabel
 @onready var bag_grid: GridContainer = $InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/BagCenter/BagGrid
 @onready var close_inv_button: Button = $InventoryOverlay/InventoryPanel/InvMargin/InventoryVBox/CloseInvButton
 
@@ -61,6 +68,7 @@ extends CanvasLayer
 @onready var tooltip_hint_label: Label = $ItemTooltipPanel/TooltipMargin/TooltipVBox/TooltipHintLabel
 
 @onready var pause_overlay: CenterContainer = $PauseOverlay
+@onready var pause_vbox: VBoxContainer = $PauseOverlay/PausePanel/PauseVBox
 @onready var pause_status_label: Label = $PauseOverlay/PausePanel/PauseVBox/PauseStatusLabel
 @onready var resume_button: Button = $PauseOverlay/PausePanel/PauseVBox/ResumeButton
 @onready var pause_inventory_button: Button = $PauseOverlay/PausePanel/PauseVBox/PauseInventoryButton
@@ -94,6 +102,17 @@ var _merchant_tab: String = "buy"
 var _last_spell_label: String = "Arcane Bolt"
 var _last_spell_color: Color = Color(0.45, 0.85, 1.0, 1.0)
 
+var _mobile_controls: MobileTouchControls = null
+var _pause_touch_button: Button = null
+var _touch_inv_bar: PanelContainer = null
+var _touch_inv_info_label: Label = null
+var _touch_inv_primary_btn: Button = null
+var _touch_inv_remove_btn: Button = null
+var _selected_inv_kind: String = "" # "equipped" or "bag"
+var _selected_inv_slot: String = ""
+var _selected_inv_bag_idx: int = -1
+var _selected_merchant_sell_idx: int = -1
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -107,6 +126,8 @@ func _ready() -> void:
 	banner_container.visible = false
 	buff_label.visible = false
 	tooltip_panel.visible = false
+
+	_setup_mobile_ui()
 
 	choice_btn_1.pressed.connect(func() -> void: _select_choice(0))
 	choice_btn_2.pressed.connect(func() -> void: _select_choice(1))
@@ -143,6 +164,8 @@ func _ready() -> void:
 	GameState.difficulty_select_requested.connect(_on_difficulty_select_requested)
 	GameState.camera_mode_changed.connect(_on_camera_mode_changed)
 	GameState.merchant_open_requested.connect(_on_merchant_open_requested)
+	GameState.touch_controls_changed.connect(_on_touch_controls_changed)
+	get_viewport().size_changed.connect(_sync_mobile_hud_layout)
 
 	var player: Player = _get_local_player()
 	if player:
@@ -155,7 +178,159 @@ func _ready() -> void:
 		if player.inventory:
 			_on_player_inventory_changed(player.peer_id, player.inventory.get_snapshot())
 	_style_stamina_bar()
+	_sync_mobile_hud_layout()
 	_sync_crosshair()
+
+
+func _setup_mobile_ui() -> void:
+	_mobile_controls = MobileTouchControls.new()
+	add_child(_mobile_controls)
+	# Place right after CrosshairContainer so modal overlays always render above touch controls
+	move_child(_mobile_controls, 1)
+	_mobile_controls.inventory_requested.connect(func() -> void:
+		if inventory_overlay.visible:
+			_close_inventory()
+		elif not level_up_overlay.visible and not game_over_overlay.visible and not difficulty_overlay.visible:
+			pause_overlay.visible = false
+			merchant_overlay.visible = false
+			_open_inventory()
+	)
+	_mobile_controls.camera_toggle_requested.connect(_on_toggle_camera_pressed)
+	_mobile_controls.pause_requested.connect(func() -> void:
+		if pause_overlay.visible:
+			_close_pause_menu()
+		elif not level_up_overlay.visible and not game_over_overlay.visible and not difficulty_overlay.visible:
+			_open_pause_menu()
+	)
+
+	# Pause menu button to cycle Touch Controls (Auto / On / Off)
+	_pause_touch_button = Button.new()
+	_pause_touch_button.custom_minimum_size = Vector2(0, 38)
+	_pause_touch_button.pressed.connect(_on_toggle_touch_controls_pressed)
+	pause_vbox.add_child(_pause_touch_button)
+	var cam_idx: int = pause_camera_button.get_index()
+	pause_vbox.move_child(_pause_touch_button, cam_idx + 1)
+
+	# Inline Touch Item Action Bar for Inventory (replaces hover + right-click on iPhone)
+	_touch_inv_bar = PanelContainer.new()
+	_touch_inv_bar.visible = false
+	_touch_inv_bar.add_theme_stylebox_override("panel", _make_slot_style(Color(0.84, 0.72, 0.34, 0.7), Color(0.08, 0.09, 0.14, 0.96), 1))
+	var bar_margin := MarginContainer.new()
+	bar_margin.add_theme_constant_override("margin_left", 10)
+	bar_margin.add_theme_constant_override("margin_top", 6)
+	bar_margin.add_theme_constant_override("margin_right", 10)
+	bar_margin.add_theme_constant_override("margin_bottom", 6)
+	_touch_inv_bar.add_child(bar_margin)
+
+	var bar_hbox := HBoxContainer.new()
+	bar_hbox.add_theme_constant_override("separation", 8)
+	bar_margin.add_child(bar_hbox)
+
+	_touch_inv_info_label = Label.new()
+	_touch_inv_info_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_touch_inv_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_touch_inv_info_label.add_theme_font_size_override("font_size", 12)
+	_touch_inv_info_label.text = "Tap any item slot to inspect, equip, use, or drop."
+	bar_hbox.add_child(_touch_inv_info_label)
+
+	_touch_inv_primary_btn = Button.new()
+	_touch_inv_primary_btn.custom_minimum_size = Vector2(96, 36)
+	_touch_inv_primary_btn.text = "Equip"
+	_touch_inv_primary_btn.disabled = true
+	_touch_inv_primary_btn.pressed.connect(_on_touch_inv_primary_pressed)
+	bar_hbox.add_child(_touch_inv_primary_btn)
+
+	_touch_inv_remove_btn = Button.new()
+	_touch_inv_remove_btn.custom_minimum_size = Vector2(78, 36)
+	_touch_inv_remove_btn.text = "Drop"
+	_touch_inv_remove_btn.disabled = true
+	_touch_inv_remove_btn.add_theme_color_override("font_color", Color(1.0, 0.56, 0.48, 1.0))
+	_touch_inv_remove_btn.pressed.connect(_on_touch_inv_remove_pressed)
+	bar_hbox.add_child(_touch_inv_remove_btn)
+
+	inventory_vbox.add_child(_touch_inv_bar)
+	inventory_vbox.move_child(_touch_inv_bar, close_inv_button.get_index())
+
+
+func _on_toggle_touch_controls_pressed() -> void:
+	GameState.cycle_touch_controls_mode()
+	_refresh_pause_touch_label()
+
+
+func _on_touch_controls_changed(_enabled: bool) -> void:
+	_sync_mobile_hud_layout()
+	_refresh_pause_touch_label()
+	if inventory_overlay.visible:
+		_refresh_inventory_panel()
+
+
+func _refresh_pause_touch_label() -> void:
+	if _pause_touch_button:
+		_pause_touch_button.text = "Touch Controls: %s" % GameState.get_touch_controls_mode_label()
+
+
+func _sync_mobile_hud_layout() -> void:
+	var touch_on: bool = GameState.is_touch_controls_active()
+	var vp_size: Vector2 = get_viewport().get_visible_rect().size
+	var insets: Dictionary = GameState.get_safe_area_insets(vp_size)
+	var pad_l: int = maxi(16, int(round(float(insets["left"]) + 10.0)))
+	var pad_t: int = maxi(12, int(round(float(insets["top"]) + 8.0)))
+
+	if _mobile_controls:
+		_mobile_controls.visible = touch_on
+		if not touch_on:
+			_mobile_controls.reset_touches()
+
+	if controls_margin:
+		controls_margin.visible = not touch_on
+
+	if stats_margin:
+		stats_margin.add_theme_constant_override("margin_left", pad_l)
+		stats_margin.add_theme_constant_override("margin_top", pad_t)
+
+	if top_center_container:
+		top_center_container.add_theme_constant_override("margin_top", pad_t)
+
+	if event_margin:
+		if touch_on:
+			# Move event toast to upper-center below objective so it never overlaps the thumbstick
+			event_margin.anchor_left = 0.5
+			event_margin.anchor_right = 0.5
+			event_margin.anchor_top = 0.0
+			event_margin.anchor_bottom = 0.0
+			event_margin.offset_left = -280.0
+			event_margin.offset_right = 280.0
+			event_margin.offset_top = float(pad_t) + 74.0
+			event_margin.offset_bottom = float(pad_t) + 106.0
+			event_margin.add_theme_constant_override("margin_left", 0)
+			event_margin.add_theme_constant_override("margin_bottom", 0)
+			event_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		else:
+			event_margin.anchor_left = 0.0
+			event_margin.anchor_right = 0.0
+			event_margin.anchor_top = 1.0
+			event_margin.anchor_bottom = 1.0
+			event_margin.offset_left = 0.0
+			event_margin.offset_right = 880.0
+			event_margin.offset_top = -50.0
+			event_margin.offset_bottom = 0.0
+			event_margin.add_theme_constant_override("margin_left", 16)
+			event_margin.add_theme_constant_override("margin_bottom", 16)
+			event_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+
+	if quit_button:
+		quit_button.visible = not (GameState.is_mobile_platform() or GameState.is_web_platform())
+
+	if equipped_header:
+		equipped_header.text = "Equipped (Tap to inspect / unequip):" if touch_on else "Equipped (6 Slots — Hover for stats, Click to unequip):"
+	if bag_header_label:
+		bag_header_label.text = "Backpack (Tap to inspect, Tap again to Use/Equip):" if touch_on else "Backpack (Left-Click: Use/Equip  |  Right-Click: Remove):"
+	if close_inv_button:
+		close_inv_button.text = "Close Inventory" if touch_on else "Close Inventory (I / Tab)"
+	if _touch_inv_bar:
+		_touch_inv_bar.visible = touch_on
+	_refresh_pause_touch_label()
+	_refresh_pause_camera_label()
 
 
 func _style_stamina_bar() -> void:
@@ -173,6 +348,7 @@ func _style_stamina_bar() -> void:
 
 
 func _process(delta: float) -> void:
+	var touch_on: bool = GameState.is_touch_controls_active()
 	var player: Player = _get_local_player()
 	if player:
 		var stam_cur: float = player.get_stamina()
@@ -181,7 +357,9 @@ func _process(delta: float) -> void:
 		var bow_draw_pct: int = int(round(player.get_bow_draw_ratio() * 100.0))
 		dash_bar.value = player.get_stamina_ratio() * 100.0
 		if bow_drawing:
-			dash_label.text = "Stamina: %d / %d (Draining — Holding Bow!)" % [int(round(stam_cur)), int(round(stam_max))]
+			dash_label.text = "Stamina: %d / %d (Holding Bow!)" % [int(round(stam_cur)), int(round(stam_max))]
+		elif touch_on:
+			dash_label.text = "Stamina: %d / %d" % [int(round(stam_cur)), int(round(stam_max))]
 		else:
 			dash_label.text = "Stamina: %d / %d (Shift Dash | Space Jump)" % [int(round(stam_cur)), int(round(stam_max))]
 		if player.is_stamina_flashing():
@@ -203,10 +381,10 @@ func _process(delta: float) -> void:
 			ranged_label.text = "BOW %s: %s (Release to Fire)%s" % [draw_mode, state_txt, pitch_txt]
 			ranged_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.36, 1.0) if bow_draw_pct >= 98 else Color(0.96, 0.84, 0.56, 1.0))
 		elif bool(cm["can_cast"]):
-			ranged_label.text = "%s: %s / %s [%s]%s" % [w_tag, str(cm["lmb"]), str(cm["rmb"]), _last_spell_label, pitch_txt]
+			ranged_label.text = "%s  |  Spell: %s%s" % [w_tag, _last_spell_label, pitch_txt] if touch_on else "%s: %s / %s [%s]%s" % [w_tag, str(cm["lmb"]), str(cm["rmb"]), _last_spell_label, pitch_txt]
 			ranged_label.add_theme_color_override("font_color", _last_spell_color.lerp(Color.WHITE, 0.25))
 		else:
-			ranged_label.text = "%s: %s / %s (Equip Staff/Wand/Ring for Spells)%s" % [w_tag, str(cm["lmb"]), str(cm["rmb"]), pitch_txt]
+			ranged_label.text = "%s: %s / %s%s" % [w_tag, str(cm["lmb"]), str(cm["rmb"]), pitch_txt] if touch_on else "%s: %s / %s (Equip Staff/Wand/Ring for Spells)%s" % [w_tag, str(cm["lmb"]), str(cm["rmb"]), pitch_txt]
 			ranged_label.add_theme_color_override("font_color", Color(0.95, 0.86, 0.62, 1.0))
 		var status_parts: Array = []
 		var status_col: Color = Color(1.0, 0.65, 0.2, 1.0)
@@ -230,7 +408,7 @@ func _process(delta: float) -> void:
 			banner_container.visible = false
 
 	if tooltip_panel.visible:
-		if not inventory_overlay.visible and not merchant_overlay.visible:
+		if touch_on or (not inventory_overlay.visible and not merchant_overlay.visible):
 			tooltip_panel.visible = false
 		else:
 			_position_tooltip_at_mouse()
@@ -241,6 +419,8 @@ func _process(delta: float) -> void:
 func _sync_crosshair() -> void:
 	var any_modal: bool = level_up_overlay.visible or inventory_overlay.visible or merchant_overlay.visible or pause_overlay.visible or difficulty_overlay.visible or game_over_overlay.visible
 	crosshair_container.visible = GameState.first_person_camera and not any_modal
+	if _mobile_controls:
+		_mobile_controls.set_modal_blocked(any_modal)
 
 
 func _position_tooltip_at_mouse() -> void:
@@ -458,6 +638,7 @@ func _close_difficulty_menu() -> void:
 func _open_inventory() -> void:
 	tooltip_panel.visible = false
 	merchant_overlay.visible = false
+	_clear_touch_inv_selection()
 	var player: Player = _get_local_player()
 	if player and player.inventory:
 		_last_inv_snapshot = player.inventory.get_snapshot()
@@ -468,6 +649,7 @@ func _open_inventory() -> void:
 
 func _close_inventory() -> void:
 	tooltip_panel.visible = false
+	_clear_touch_inv_selection()
 	inventory_overlay.visible = false
 	if not level_up_overlay.visible and not merchant_overlay.visible and not pause_overlay.visible and not difficulty_overlay.visible:
 		get_tree().paused = false
@@ -484,6 +666,7 @@ func _open_merchant_shop() -> void:
 	tooltip_panel.visible = false
 	inventory_overlay.visible = false
 	pause_overlay.visible = false
+	_selected_merchant_sell_idx = -1
 	var player: Player = _get_local_player()
 	if player and player.inventory:
 		_last_inv_snapshot = player.inventory.get_snapshot()
@@ -496,6 +679,7 @@ func _open_merchant_shop() -> void:
 
 func _close_merchant_shop() -> void:
 	tooltip_panel.visible = false
+	_selected_merchant_sell_idx = -1
 	merchant_overlay.visible = false
 	if not level_up_overlay.visible and not inventory_overlay.visible and not pause_overlay.visible and not difficulty_overlay.visible:
 		get_tree().paused = false
@@ -538,7 +722,18 @@ func _create_item_slot_box(entry: Dictionary, empty_label: String, is_equipped: 
 	var fill_col: Color = Color(r_col.r * 0.18 + 0.08, r_col.g * 0.18 + 0.08, r_col.b * 0.18 + 0.10, 0.96)
 	var hover_fill: Color = Color(r_col.r * 0.30 + 0.12, r_col.g * 0.30 + 0.12, r_col.b * 0.30 + 0.14, 0.98)
 
-	btn.add_theme_stylebox_override("normal", _make_slot_style(r_col, fill_col, 2))
+	var is_selected: bool = (
+		GameState.is_touch_controls_active()
+		and (
+			(is_equipped and _selected_inv_kind == "equipped" and _selected_inv_slot == slot_type)
+			or (not is_equipped and _selected_inv_kind == "bag" and _selected_inv_bag_idx == bag_idx)
+		)
+	)
+	var normal_border: Color = Color(1.0, 0.92, 0.42, 1.0) if is_selected else r_col
+	var normal_bw: int = 3 if is_selected else 2
+	var normal_fill: Color = hover_fill if is_selected else fill_col
+
+	btn.add_theme_stylebox_override("normal", _make_slot_style(normal_border, normal_fill, normal_bw))
 	btn.add_theme_stylebox_override("hover", _make_slot_style(r_col.lightened(0.25), hover_fill, 3))
 	btn.add_theme_stylebox_override("pressed", _make_slot_style(Color.WHITE, hover_fill, 3))
 	btn.icon = InventoryArt.get_item_icon(str(entry["id"]))
@@ -564,12 +759,19 @@ func _create_item_slot_box(entry: Dictionary, empty_label: String, is_equipped: 
 		btn.add_child(qty_lbl)
 
 	var item_copy: Dictionary = entry.duplicate(true)
-	btn.mouse_entered.connect(func() -> void: _show_item_tooltip(item_copy, is_equipped))
+	btn.mouse_entered.connect(func() -> void:
+		if not GameState.is_touch_controls_active():
+			_show_item_tooltip(item_copy, is_equipped)
+	)
 	btn.mouse_exited.connect(_hide_item_tooltip)
 
 	btn.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and ev.pressed:
 			var mb: InputEventMouseButton = ev as InputEventMouseButton
+			if GameState.is_touch_controls_active():
+				if mb.button_index == MOUSE_BUTTON_LEFT:
+					_on_touch_inv_slot_tapped(is_equipped, slot_type, bag_idx)
+				return
 			if is_equipped:
 				if mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT:
 					_on_unequip_clicked(slot_type)
@@ -693,13 +895,17 @@ func _create_merchant_slot_box(entry: Dictionary, bag_idx: int) -> Button:
 	btn.add_child(price_lbl)
 
 	var item_copy: Dictionary = entry.duplicate(true)
-	btn.mouse_entered.connect(func() -> void: _show_item_tooltip(item_copy, false, true))
+	btn.mouse_entered.connect(func() -> void:
+		if not GameState.is_touch_controls_active():
+			_show_item_tooltip(item_copy, false, true)
+	)
 	btn.mouse_exited.connect(_hide_item_tooltip)
 	btn.pressed.connect(func() -> void: _on_merchant_item_sell_clicked(bag_idx))
 	return btn
 
 
 func _switch_merchant_tab(tab_id: String) -> void:
+	_selected_merchant_sell_idx = -1
 	_merchant_tab = tab_id
 	_refresh_merchant_panel()
 
@@ -790,7 +996,10 @@ func _refresh_merchant_buy_list() -> void:
 		var tip_entry: Dictionary = def.duplicate(true)
 		tip_entry["qty"] = 1
 		var p_copy: int = price
-		btn.mouse_entered.connect(func() -> void: _show_item_tooltip(tip_entry, false, false, p_copy))
+		btn.mouse_entered.connect(func() -> void:
+			if not GameState.is_touch_controls_active():
+				_show_item_tooltip(tip_entry, false, false, p_copy)
+		)
 		btn.mouse_exited.connect(_hide_item_tooltip)
 		merchant_buy_list.add_child(btn)
 
@@ -826,6 +1035,20 @@ func _on_merchant_item_sell_clicked(bag_index: int) -> void:
 	var player: Player = _get_local_player()
 	if player == null:
 		return
+	var bag: Array = _last_inv_snapshot.get("bag", [])
+	if GameState.is_touch_controls_active() and bag_index >= 0 and bag_index < bag.size():
+		if _selected_merchant_sell_idx != bag_index:
+			_selected_merchant_sell_idx = bag_index
+			var entry: Dictionary = bag[bag_index]
+			var sell_val: int = InventoryComponent.get_sell_value(str(entry.get("id", "")))
+			merchant_feedback_label.text = "%s (%s) — Tap again to sell for +%dg!" % [
+				str(entry.get("name", "Item")),
+				str(entry.get("description", "")),
+				sell_val,
+			]
+			merchant_feedback_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.42, 1.0))
+			return
+	_selected_merchant_sell_idx = -1
 	var res: Dictionary = player.sell_bag_item(bag_index)
 	if bool(res.get("ok", false)):
 		merchant_feedback_label.text = "Sold %s for +%dg! (Treasury: %dg)" % [str(res["name"]), int(res["gold"]), GameState.banked_gold]
@@ -839,6 +1062,7 @@ func _on_sell_all_gear_pressed() -> void:
 	var player: Player = _get_local_player()
 	if player == null:
 		return
+	_selected_merchant_sell_idx = -1
 	var res: Dictionary = player.sell_all_extra_gear()
 	if bool(res.get("ok", false)):
 		merchant_feedback_label.text = "Sold %d extra gear item(s) for +%dg! (Treasury: %dg)" % [int(res["count"]), int(res["gold"]), GameState.banked_gold]
@@ -846,6 +1070,95 @@ func _on_sell_all_gear_pressed() -> void:
 	if player.inventory:
 		_last_inv_snapshot = player.inventory.get_snapshot()
 	_refresh_merchant_panel()
+
+
+func _clear_touch_inv_selection() -> void:
+	_selected_inv_kind = ""
+	_selected_inv_slot = ""
+	_selected_inv_bag_idx = -1
+
+
+func _on_touch_inv_slot_tapped(is_equipped: bool, slot_type: String, bag_idx: int) -> void:
+	if is_equipped:
+		if _selected_inv_kind == "equipped" and _selected_inv_slot == slot_type:
+			_clear_touch_inv_selection()
+			_on_unequip_clicked(slot_type)
+			return
+		_selected_inv_kind = "equipped"
+		_selected_inv_slot = slot_type
+		_selected_inv_bag_idx = -1
+	else:
+		if _selected_inv_kind == "bag" and _selected_inv_bag_idx == bag_idx:
+			_clear_touch_inv_selection()
+			_on_bag_item_clicked(bag_idx)
+			return
+		_selected_inv_kind = "bag"
+		_selected_inv_slot = ""
+		_selected_inv_bag_idx = bag_idx
+	_refresh_inventory_panel()
+
+
+func _on_touch_inv_primary_pressed() -> void:
+	if _selected_inv_kind == "equipped" and not _selected_inv_slot.is_empty():
+		var slot_to_unequip: String = _selected_inv_slot
+		_clear_touch_inv_selection()
+		_on_unequip_clicked(slot_to_unequip)
+	elif _selected_inv_kind == "bag" and _selected_inv_bag_idx >= 0:
+		var idx: int = _selected_inv_bag_idx
+		_clear_touch_inv_selection()
+		_on_bag_item_clicked(idx)
+
+
+func _on_touch_inv_remove_pressed() -> void:
+	if _selected_inv_kind == "bag" and _selected_inv_bag_idx >= 0:
+		var idx: int = _selected_inv_bag_idx
+		_clear_touch_inv_selection()
+		_on_remove_bag_item_clicked(idx)
+
+
+func _refresh_touch_inv_action_bar() -> void:
+	if _touch_inv_bar == null:
+		return
+	var touch_on: bool = GameState.is_touch_controls_active()
+	_touch_inv_bar.visible = touch_on
+	if not touch_on:
+		return
+
+	var entry: Dictionary = {}
+	if _selected_inv_kind == "equipped" and not _selected_inv_slot.is_empty():
+		entry = _last_inv_snapshot.get(_selected_inv_slot, {})
+	elif _selected_inv_kind == "bag" and _selected_inv_bag_idx >= 0:
+		var bag: Array = _last_inv_snapshot.get("bag", [])
+		if _selected_inv_bag_idx < bag.size():
+			entry = bag[_selected_inv_bag_idx]
+
+	if entry.is_empty():
+		_clear_touch_inv_selection()
+		_touch_inv_info_label.text = "Tap any item slot to inspect its stats, equip/use, or drop."
+		_touch_inv_info_label.add_theme_color_override("font_color", Color(0.76, 0.80, 0.88, 1.0))
+		_touch_inv_primary_btn.disabled = true
+		_touch_inv_primary_btn.text = "Equip"
+		_touch_inv_remove_btn.disabled = true
+		return
+
+	var rarity: String = str(entry.get("rarity", "common"))
+	var r_col: Color = InventoryComponent.get_rarity_color(rarity)
+	var item_type: String = str(entry.get("type", "consumable"))
+	var sell_val: int = InventoryComponent.get_sell_value(str(entry.get("id", "")))
+	_touch_inv_info_label.text = "%s (%s) — %s  |  Sell: %dg" % [
+		str(entry.get("name", "Item")),
+		rarity.capitalize(),
+		str(entry.get("description", "")),
+		sell_val,
+	]
+	_touch_inv_info_label.add_theme_color_override("font_color", r_col.lerp(Color.WHITE, 0.25))
+	_touch_inv_primary_btn.disabled = false
+	if _selected_inv_kind == "equipped":
+		_touch_inv_primary_btn.text = "Unequip"
+		_touch_inv_remove_btn.disabled = true
+	else:
+		_touch_inv_primary_btn.text = "Use" if item_type == "consumable" else "Equip"
+		_touch_inv_remove_btn.disabled = false
 
 
 func _refresh_inventory_panel() -> void:
@@ -908,6 +1221,7 @@ func _refresh_inventory_panel() -> void:
 	for i in range(max_slots):
 		var entry: Dictionary = bag[i] if i < bag.size() else {}
 		bag_grid.add_child(_create_item_slot_box(entry, "", false, i, ""))
+	_refresh_touch_inv_action_bar()
 
 
 func _on_bag_item_clicked(bag_index: int) -> void:
@@ -981,7 +1295,7 @@ func _on_player_element_changed(peer_id: int, _element_id: String, label: String
 		return
 	_last_spell_label = label
 	_last_spell_color = color
-	ranged_label.text = "Spell: %s (Q swap)" % label
+	ranged_label.text = "Spell: %s" % label if GameState.is_touch_controls_active() else "Spell: %s (Q swap)" % label
 	ranged_label.add_theme_color_override("font_color", color.lerp(Color.WHITE, 0.25))
 
 
@@ -989,12 +1303,16 @@ func _on_player_inventory_changed(peer_id: int, snapshot: Dictionary) -> void:
 	if peer_id != _local_peer_id:
 		return
 	_last_inv_snapshot = snapshot
-	loot_summary_label.text = "Gold: %dg  |  Potions (H): %d  |  Bag (I): %d/%d" % [
-		int(snapshot.get("gold", 0)),
-		int(snapshot.get("potions", 0)),
-		int(snapshot.get("bag_count", 0)),
-		int(snapshot.get("max_slots", GameState.get_max_inventory_slots())),
-	]
+	var g_val: int = int(snapshot.get("gold", 0))
+	var pot_val: int = int(snapshot.get("potions", 0))
+	var bag_cnt: int = int(snapshot.get("bag_count", 0))
+	var max_sl: int = int(snapshot.get("max_slots", GameState.get_max_inventory_slots()))
+	if GameState.is_touch_controls_active():
+		loot_summary_label.text = "Gold: %dg  |  Potions: %d  |  Bag: %d/%d" % [g_val, pot_val, bag_cnt, max_sl]
+	else:
+		loot_summary_label.text = "Gold: %dg  |  Potions (H): %d  |  Bag (I): %d/%d" % [g_val, pot_val, bag_cnt, max_sl]
+	if _mobile_controls:
+		_mobile_controls.update_status_summary(bag_cnt, max_sl, pot_val)
 	loot_summary_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.45, 1.0))
 	_refresh_hp_label()
 	if inventory_overlay.visible:

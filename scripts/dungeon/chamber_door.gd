@@ -41,6 +41,7 @@ func setup(
 	_door_width = width
 	_door_height = height
 	_target_angle = swing_sign * deg_to_rad(98.0)
+	add_to_group("interactables")
 	_build_door(theme_id, stone_color, accent_color)
 
 
@@ -187,12 +188,26 @@ func _process(delta: float) -> void:
 	var dist: float = flat_diff.length()
 
 	if _prompt_label:
+		var touch_on: bool = GameState.is_touch_controls_active()
 		if dist <= interact_radius:
-			_prompt_label.text = "%s\n[E] Open Door" % room_title.to_upper()
+			_prompt_label.text = "%s\n%s" % [room_title.to_upper(), "Tap OPEN" if touch_on else "[E] Open Door"]
 			_prompt_label.modulate = Color(1.0, 0.96, 0.54, 1.0)
 		else:
-			_prompt_label.text = "%s\n(Closed — Press E nearby)" % room_title.to_upper()
+			_prompt_label.text = "%s\n%s" % [room_title.to_upper(), "(Closed — Walk up to Open)" if touch_on else "(Closed — Press E nearby)"]
 			_prompt_label.modulate = Color(0.88, 0.78, 0.56, 0.90)
 
 	if not get_tree().paused and dist <= interact_radius and Input.is_action_just_pressed("interact"):
 		open_door()
+
+
+func get_interact_prompt_info(player_pos: Vector3) -> Dictionary:
+	if is_open:
+		return {"available": false}
+	var flat_diff: Vector3 = player_pos - global_position
+	flat_diff.y = 0.0
+	var dist: float = flat_diff.length()
+	return {
+		"available": dist <= interact_radius,
+		"distance": dist,
+		"label": "OPEN",
+	}

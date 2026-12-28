@@ -26,6 +26,7 @@ signal trophy_kill_recorded(category_id: String, new_count: int)
 signal camera_mode_changed(is_first_person: bool)
 signal merchant_open_requested(merchant_name: String)
 signal victory_menu_requested
+signal touch_controls_changed(enabled: bool)
 
 const PROGRESS_PATH: String = "user://dungeon_progress.json"
 const TOTAL_RUN_ROOMS: int = 13
@@ -394,10 +395,122 @@ var owned_auras: Array = ["none"]
 var equipped_cape: String = "crimson_royal"
 var equipped_aura: String = "none"
 var kill_counts: Dictionary = {}
+var touch_controls_mode: String = "auto" # "auto", "on", "off"
+
+# Runtime mobile / iPhone touch input state (populated by MobileTouchControls)
+var mobile_move_vector: Vector2 = Vector2.ZERO
+var mobile_aim_vector: Vector2 = Vector2.ZERO
+var mobile_melee_held: bool = false
+var mobile_ranged_held: bool = false
+var mobile_dash_queued: bool = false
+var mobile_jump_queued: bool = false
+var mobile_cycle_spell_queued: bool = false
+var mobile_use_potion_queued: bool = false
+var mobile_fp_look_delta: Vector2 = Vector2.ZERO
+var _cached_web_touch_checked: bool = false
+var _cached_web_touch_result: bool = false
 
 
 func _ready() -> void:
 	_load_progress()
+
+
+func is_web_platform() -> bool:
+	return OS.has_feature("web")
+
+
+func is_mobile_platform() -> bool:
+	if OS.has_feature("ios") or OS.has_feature("android") or OS.has_feature("mobile"):
+		return true
+	if OS.has_feature("web_ios") or OS.has_feature("web_android"):
+		return true
+	if OS.has_feature("web"):
+		if not _cached_web_touch_checked:
+			_cached_web_touch_checked = true
+			if Engine.has_singleton("JavaScriptBridge"):
+				var js_bridge = Engine.get_singleton("JavaScriptBridge")
+				var res = js_bridge.call("eval", "Boolean(('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent))", true)
+				_cached_web_touch_result = bool(res)
+		if _cached_web_touch_result:
+			return true
+	return false
+
+
+func is_touch_controls_active() -> bool:
+	if touch_controls_mode == "on":
+		return true
+	if touch_controls_mode == "off":
+		return false
+	return is_mobile_platform() or DisplayServer.is_touchscreen_available()
+
+
+func set_touch_controls_mode(mode: String) -> void:
+	var normalized: String = mode if mode in ["auto", "on", "off"] else "auto"
+	if touch_controls_mode == normalized:
+		return
+	touch_controls_mode = normalized
+	clear_mobile_inputs()
+	_save_progress()
+	touch_controls_changed.emit(is_touch_controls_active())
+	meta_progress_changed.emit()
+
+
+func cycle_touch_controls_mode() -> String:
+	var order: Array = ["auto", "on", "off"]
+	var idx: int = order.find(touch_controls_mode)
+	var next_mode: String = str(order[(idx + 1) % order.size()])
+	set_touch_controls_mode(next_mode)
+	return next_mode
+
+
+func get_touch_controls_mode_label() -> String:
+	match touch_controls_mode:
+		"on":
+			return "On"
+		"off":
+			return "Off"
+		_:
+			return "Auto (%s)" % ("Touch" if is_touch_controls_active() else "Desk")
+
+
+func clear_mobile_inputs() -> void:
+	mobile_move_vector = Vector2.ZERO
+	mobile_aim_vector = Vector2.ZERO
+	mobile_melee_held = false
+	mobile_ranged_held = false
+	mobile_dash_queued = false
+	mobile_jump_queued = false
+	mobile_cycle_spell_queued = false
+	mobile_use_potion_queued = false
+	mobile_fp_look_delta = Vector2.ZERO
+
+
+func get_safe_area_insets(viewport_size: Vector2) -> Dictionary:
+	var insets: Dictionary = {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
+	if viewport_size.x <= 1.0 or viewport_size.y <= 1.0:
+		return insets
+	if OS.has_feature("ios") or OS.has_feature("android"):
+		var screen_size: Vector2i = DisplayServer.screen_get_size()
+		var safe: Rect2i = DisplayServer.get_display_safe_area()
+		if screen_size.x > 0 and screen_size.y > 0 and safe.size.x > 0 and safe.size.y > 0:
+			var sx: float = viewport_size.x / float(screen_size.x)
+			var sy: float = viewport_size.y / float(screen_size.y)
+			insets["left"] = maxf(0.0, float(safe.position.x) * sx)
+			insets["top"] = maxf(0.0, float(safe.position.y) * sy)
+			insets["right"] = maxf(0.0, float(screen_size.x - (safe.position.x + safe.size.x)) * sx)
+			insets["bottom"] = maxf(0.0, float(screen_size.y - (safe.position.y + safe.size.y)) * sy)
+	elif OS.has_feature("web") and Engine.has_singleton("JavaScriptBridge"):
+		var js_bridge = Engine.get_singleton("JavaScriptBridge")
+		var raw = js_bridge.call("eval", "(function(){var s=window.__LDC_SAFE_INSETS__; if(!s) return ''; var w=Math.max(1,window.innerWidth); var h=Math.max(1,window.innerHeight); return [s.left/w,s.top/h,s.right/w,s.bottom/h].join(',');})()", true)
+		var raw_str: String = str(raw)
+		if not raw_str.is_empty():
+			var parts: PackedStringArray = raw_str.split(",")
+			if parts.size() == 4:
+				insets["left"] = clampf(float(parts[0]) * viewport_size.x, 0.0, viewport_size.x * 0.14)
+				insets["top"] = clampf(float(parts[1]) * viewport_size.y, 0.0, viewport_size.y * 0.14)
+				insets["right"] = clampf(float(parts[2]) * viewport_size.x, 0.0, viewport_size.x * 0.14)
+				insets["bottom"] = clampf(float(parts[3]) * viewport_size.y, 0.0, viewport_size.y * 0.14)
+	return insets
 
 
 func get_max_inventory_slots() -> int:
@@ -818,6 +931,7 @@ func _save_progress() -> void:
 		"equipped_cape": equipped_cape,
 		"equipped_aura": equipped_aura,
 		"kill_counts": kill_counts,
+		"touch_controls_mode": touch_controls_mode,
 	}
 	var f: FileAccess = FileAccess.open(PROGRESS_PATH, FileAccess.WRITE)
 	if f:
@@ -840,6 +954,8 @@ func _load_progress() -> void:
 		banked_gold = maxi(0, int(parsed.get("banked_gold", 0)))
 		backpack_level = clampi(int(parsed.get("backpack_level", 0)), 0, BACKPACK_UPGRADE_COSTS.size())
 		first_person_camera = bool(parsed.get("first_person_camera", false))
+		var saved_touch_mode: String = str(parsed.get("touch_controls_mode", "auto"))
+		touch_controls_mode = saved_touch_mode if saved_touch_mode in ["auto", "on", "off"] else "auto"
 		if parsed.get("owned_starters") is Array:
 			owned_starters = parsed["owned_starters"]
 		if parsed.get("enabled_starters") is Array:

@@ -24,6 +24,7 @@ var _pulse_phase: float = 0.0
 func setup(floor_loop: int, loot_parent: Node3D) -> void:
 	_floor_loop = maxi(1, floor_loop)
 	_loot_parent = loot_parent
+	add_to_group("interactables")
 	_build_chest()
 
 
@@ -129,6 +130,17 @@ func _process(delta: float) -> void:
 	var dist: float = global_position.distance_to(player.global_position)
 	if dist <= 1.65 or (dist <= 3.4 and Input.is_action_just_pressed("interact")):
 		_open_chest(player)
+
+
+func get_interact_prompt_info(player_pos: Vector3) -> Dictionary:
+	if _opened or _rising:
+		return {"available": false}
+	var dist: float = global_position.distance_to(player_pos)
+	return {
+		"available": dist <= 3.4,
+		"distance": dist,
+		"label": "CHEST",
+	}
 
 
 func _open_chest(opener: Node3D) -> void:

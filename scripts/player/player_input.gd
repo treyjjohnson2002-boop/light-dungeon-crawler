@@ -35,12 +35,18 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func poll_local_input(camera: Camera3D, origin: Vector3) -> void:
 	var raw_move: Vector2 = Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	melee_pressed = Input.is_action_pressed("attack_melee")
-	ranged_pressed = Input.is_action_pressed("attack_ranged")
-	dash_pressed = Input.is_action_just_pressed("dash")
-	jump_pressed = Input.is_action_just_pressed("jump")
-	cycle_spell_pressed = Input.is_action_just_pressed("cycle_spell")
-	use_potion_pressed = Input.is_action_just_pressed("use_potion")
+	if GameState.mobile_move_vector.length_squared() > 0.001:
+		raw_move = GameState.mobile_move_vector
+	melee_pressed = Input.is_action_pressed("attack_melee") or GameState.mobile_melee_held
+	ranged_pressed = Input.is_action_pressed("attack_ranged") or GameState.mobile_ranged_held
+	dash_pressed = Input.is_action_just_pressed("dash") or GameState.mobile_dash_queued
+	jump_pressed = Input.is_action_just_pressed("jump") or GameState.mobile_jump_queued
+	cycle_spell_pressed = Input.is_action_just_pressed("cycle_spell") or GameState.mobile_cycle_spell_queued
+	use_potion_pressed = Input.is_action_just_pressed("use_potion") or GameState.mobile_use_potion_queued
+	GameState.mobile_dash_queued = false
+	GameState.mobile_jump_queued = false
+	GameState.mobile_cycle_spell_queued = false
+	GameState.mobile_use_potion_queued = false
 
 	if GameState.first_person_camera and camera != null:
 		var cam_dir_3d: Vector3 = (-camera.global_transform.basis.z).normalized()
@@ -68,6 +74,19 @@ func poll_local_input(camera: Camera3D, origin: Vector3) -> void:
 		return
 
 	move_vector = raw_move
+	if GameState.is_touch_controls_active():
+		var touch_aim: Dictionary = _sample_mobile_iso_aim_3d(origin)
+		var touch_flat: Vector3 = touch_aim.get("flat", Vector3.ZERO)
+		if touch_flat.length_squared() > 0.001:
+			aim_direction = touch_flat
+			aim_direction_3d = touch_aim.get("dir_3d", touch_flat)
+			aim_pitch = float(touch_aim.get("pitch", 0.0))
+		elif move_vector.length_squared() > 0.01:
+			aim_direction = Vector3(move_vector.x, 0.0, move_vector.y).normalized()
+			aim_pitch = 0.0
+			aim_direction_3d = aim_direction
+		return
+
 	var aim_sample: Dictionary = _sample_mouse_aim_3d(camera, origin)
 	var updated_flat: Vector3 = aim_sample.get("flat", Vector3.ZERO)
 	if updated_flat.length_squared() > 0.001:
@@ -78,6 +97,79 @@ func poll_local_input(camera: Camera3D, origin: Vector3) -> void:
 		aim_direction = Vector3(move_vector.x, 0.0, move_vector.y).normalized()
 		aim_pitch = clampf(_manual_iso_pitch, MIN_ISO_PITCH, MAX_ISO_PITCH)
 		aim_direction_3d = (aim_direction * cos(aim_pitch) + Vector3.UP * sin(aim_pitch)).normalized()
+
+
+func _sample_mobile_iso_aim_3d(origin: Vector3) -> Dictionary:
+	var eye_origin: Vector3 = origin + Vector3(0.0, 1.05, 0.0)
+	var manual_2d: Vector2 = GameState.mobile_aim_vector
+
+	# 1. Explicit manual twin-stick aim (drag on ATK/SPELL or right aim pad)
+	if manual_2d.length_squared() > 0.04:
+		var flat: Vector3 = Vector3(manual_2d.x, 0.0, manual_2d.y).normalized()
+		var assisted_pitch: float = _find_pitch_for_cone(eye_origin, flat, 0.84, 24.0)
+		var dir_3d: Vector3 = (flat * cos(assisted_pitch) + Vector3.UP * sin(assisted_pitch)).normalized()
+		return {"flat": flat, "dir_3d": dir_3d, "pitch": assisted_pitch}
+
+	# 2. Smart soft auto-aim onto nearest live enemy within 16m (prioritizing enemies in movement direction)
+	var move_flat: Vector3 = Vector3(move_vector.x, 0.0, move_vector.y)
+	var has_move: bool = move_flat.length_squared() > 0.04
+	if has_move:
+		move_flat = move_flat.normalized()
+
+	var best_target_pos: Vector3 = Vector3.ZERO
+	var best_score: float = INF
+	var found_target: bool = false
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if not is_instance_valid(enemy) or not (enemy is Node3D):
+			continue
+		var hp = enemy.get_node_or_null("HealthComponent")
+		if hp is HealthComponent and hp.is_dead:
+			continue
+		var target_pos: Vector3 = (enemy as Node3D).global_position + Vector3(0.0, 1.0, 0.0)
+		var to_e: Vector3 = target_pos - eye_origin
+		var flat_dist: float = Vector2(to_e.x, to_e.z).length()
+		if flat_dist < 0.25 or flat_dist > 16.5:
+			continue
+		var score: float = flat_dist
+		if has_move:
+			var dir_flat: Vector3 = Vector3(to_e.x, 0.0, to_e.z).normalized()
+			var align: float = dir_flat.dot(move_flat)
+			score -= align * 2.4
+		if score < best_score:
+			best_score = score
+			best_target_pos = target_pos
+			found_target = true
+
+	if found_target:
+		var to_best: Vector3 = best_target_pos - eye_origin
+		var flat_dir: Vector3 = Vector3(to_best.x, 0.0, to_best.z).normalized()
+		var raw_pitch: float = atan2(to_best.y, maxf(0.1, Vector2(to_best.x, to_best.z).length()))
+		var clamped_pitch: float = clampf(raw_pitch, MIN_ISO_PITCH, MAX_ISO_PITCH)
+		var dir_3d_out: Vector3 = (flat_dir * cos(clamped_pitch) + Vector3.UP * sin(clamped_pitch)).normalized()
+		return {"flat": flat_dir, "dir_3d": dir_3d_out, "pitch": clamped_pitch}
+
+	return {}
+
+
+func _find_pitch_for_cone(eye_origin: Vector3, flat_aim: Vector3, min_dot: float, max_range: float) -> float:
+	var best_pitch: float = 0.0
+	var best_dist: float = INF
+	for enemy in get_tree().get_nodes_in_group("enemies"):
+		if not is_instance_valid(enemy) or not (enemy is Node3D):
+			continue
+		var hp = enemy.get_node_or_null("HealthComponent")
+		if hp is HealthComponent and hp.is_dead:
+			continue
+		var target_pos: Vector3 = (enemy as Node3D).global_position + Vector3(0.0, 1.0, 0.0)
+		var to_e: Vector3 = target_pos - eye_origin
+		var flat_len: float = Vector2(to_e.x, to_e.z).length()
+		if flat_len < 0.3 or flat_len > max_range:
+			continue
+		var dir_flat: Vector3 = Vector3(to_e.x, 0.0, to_e.z) / flat_len
+		if dir_flat.dot(flat_aim) >= min_dot and flat_len < best_dist:
+			best_dist = flat_len
+			best_pitch = clampf(atan2(to_e.y, flat_len), MIN_ISO_PITCH, MAX_ISO_PITCH)
+	return best_pitch
 
 
 func _sample_mouse_aim_3d(camera: Camera3D, origin: Vector3) -> Dictionary:

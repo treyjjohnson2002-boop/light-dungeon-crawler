@@ -5,7 +5,11 @@ A lightweight, modular 3D dungeon crawler designed for solo play first and clean
 ## How to Open & Run
 1. Copy the `dungeon_crawler/` folder to your computer.
 2. Open **Godot 4.2+** -> click **Import** -> select `dungeon_crawler/project.godot`.
-3. Press **F5** (Play) to launch the Week 1 combat arena (`scenes/main.tscn`).
+3. Press **F5** (Play) to launch (`scenes/main_menu.tscn`).
+
+## Play on iPhone (PWA & Native iOS)
+- Includes full landscape dual-thumb touch controls, safe-area HUD, touch-friendly Inventory/Merchant menus, custom iPhone Home Screen PWA shell, and Godot `Web (iPhone PWA)` + `iOS (iPhone Native)` export presets.
+- See [`docs/IPHONE_LAUNCH_GUIDE.md`](docs/IPHONE_LAUNCH_GUIDE.md) for step-by-step instructions to launch on your iPhone via Safari **Add to Home Screen** (Local Wi-Fi, Netlify, or GitHub Pages) or **Xcode**.
 
 ## Controls
 | Action | Input |

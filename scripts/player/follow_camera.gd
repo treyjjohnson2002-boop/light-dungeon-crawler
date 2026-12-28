@@ -11,6 +11,7 @@ extends Camera3D
 @export var south_wall_pull_in: float = 2.2
 @export var side_wall_inward_shift: float = 1.5
 @export var mouse_sensitivity: float = 0.0028
+@export var touch_look_sensitivity: float = 0.0056
 @export var fp_eye_height: float = 1.48
 
 var _shake_intensity: float = 0.0
@@ -64,7 +65,12 @@ func _sync_mouse_mode() -> void:
 		var hp = players[0].get_node_or_null("HealthComponent")
 		if hp is HealthComponent and hp.is_dead:
 			local_dead = true
-	var should_capture: bool = GameState.first_person_camera and not get_tree().paused and not local_dead
+	var should_capture: bool = (
+		GameState.first_person_camera
+		and not GameState.is_touch_controls_active()
+		and not get_tree().paused
+		and not local_dead
+	)
 	var desired: Input.MouseMode = Input.MOUSE_MODE_CAPTURED if should_capture else Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode != desired:
 		Input.mouse_mode = desired
@@ -80,6 +86,7 @@ func _on_camera_shake_requested(intensity: float, duration: float) -> void:
 func _process(delta: float) -> void:
 	_sync_mouse_mode()
 	if get_tree().paused:
+		GameState.mobile_fp_look_delta = Vector2.ZERO
 		return
 
 	var active_players: Array = GameState.get_all_players()
@@ -100,6 +107,14 @@ func _process(delta: float) -> void:
 		)
 
 	if GameState.first_person_camera:
+		if GameState.mobile_fp_look_delta.length_squared() > 0.0001:
+			_fp_yaw -= GameState.mobile_fp_look_delta.x * touch_look_sensitivity
+			_fp_pitch = clampf(
+				_fp_pitch - GameState.mobile_fp_look_delta.y * touch_look_sensitivity,
+				deg_to_rad(-38.0),
+				deg_to_rad(54.0)
+			)
+			GameState.mobile_fp_look_delta = Vector2.ZERO
 		var local_player: Node3D = active_players[0]
 		fov = lerpf(fov, 74.0, 10.0 * delta)
 		global_position = local_player.global_position + Vector3(0.0, fp_eye_height, 0.0) + shake_offset

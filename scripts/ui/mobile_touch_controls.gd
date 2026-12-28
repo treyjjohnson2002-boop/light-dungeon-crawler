@@ -1,0 +1,689 @@
+class_name MobileTouchControls
+extends Control
+## Ergonomic landscape iPhone/mobile touch overlay:
+## - Left floating virtual thumbstick for 360° analog movement
+## - Right-side drag-to-look (1st-Person) / drag-to-aim (Isometric)
+## - Action buttons with hold-to-draw bow & twin-stick drag-aim on Attack/Special
+## - Contextual Interact button (Doors, Merchants, Boss Chests)
+## - Top-right compact utility bar (Bag, Camera, Pause)
+
+signal inventory_requested
+signal camera_toggle_requested
+signal pause_requested
+
+const JOY_RADIUS: float = 84.0
+const JOY_KNOB_RADIUS: float = 34.0
+const JOY_MAX_TRAVEL: float = 68.0
+const JOY_DEADZONE: float = 0.12
+const AIM_DRAG_THRESHOLD: float = 14.0
+const AIM_DRAG_MAX: float = 76.0
+
+var _top_bar: HBoxContainer = null
+var _bag_btn: Button = null
+var _cam_btn: Button = null
+var _pause_btn: Button = null
+
+var _joy_default_center: Vector2 = Vector2(140.0, 560.0)
+var _joy_center: Vector2 = Vector2(140.0, 560.0)
+var _joy_knob_offset: Vector2 = Vector2.ZERO
+var _joy_touch_id: int = -1
+
+var _look_touch_id: int = -1
+var _look_origin: Vector2 = Vector2.ZERO
+var _look_current: Vector2 = Vector2.ZERO
+
+# Action buttons geometry rebuilt whenever viewport resizes
+var _buttons: Dictionary = {}
+var _btn_touch_ids: Dictionary = {} # button_id -> finger index (-1 if idle)
+var _btn_drag_vec: Dictionary = {}  # button_id -> Vector2 normalized aim offset
+
+var _interact_active: bool = false
+var _interact_label: String = "OPEN"
+var _interact_release_frames: int = 0
+var _pulse_time: float = 0.0
+
+# Cached player telemetry for button visuals
+var _weapon_short: String = "SWD"
+var _ranged_short: String = "SPELL"
+var _spell_color: Color = Color(0.42, 0.84, 1.0, 1.0)
+var _bow_draw_ratio: float = 0.0
+var _ranged_ready_ratio: float = 1.0
+var _can_dash: bool = true
+var _can_jump: bool = true
+var _potion_count: int = 0
+var _can_cast: bool = false
+var _modal_blocked: bool = false
+
+
+func _ready() -> void:
+	name = "MobileTouchControls"
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_top_bar()
+	_rebuild_layout()
+	resized.connect(_rebuild_layout)
+
+
+func _exit_tree() -> void:
+	reset_touches()
+
+
+func _build_top_bar() -> void:
+	_top_bar = HBoxContainer.new()
+	_top_bar.name = "MobileTopBar"
+	_top_bar.anchor_left = 1.0
+	_top_bar.anchor_top = 0.0
+	_top_bar.anchor_right = 1.0
+	_top_bar.anchor_bottom = 0.0
+	_top_bar.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_top_bar.add_theme_constant_override("separation", 8)
+	add_child(_top_bar)
+
+	_bag_btn = _make_pill_button("BAG", Color(0.96, 0.84, 0.44, 1.0), 86.0)
+	_bag_btn.pressed.connect(func() -> void: inventory_requested.emit())
+	_top_bar.add_child(_bag_btn)
+
+	_cam_btn = _make_pill_button("ISO", Color(0.58, 0.90, 1.0, 1.0), 72.0)
+	_cam_btn.pressed.connect(func() -> void: camera_toggle_requested.emit())
+	_top_bar.add_child(_cam_btn)
+
+	_pause_btn = _make_pill_button("||", Color(0.94, 0.94, 0.98, 1.0), 54.0)
+	_pause_btn.pressed.connect(func() -> void: pause_requested.emit())
+	_top_bar.add_child(_pause_btn)
+
+
+func _make_pill_button(label_text: String, accent: Color, min_w: float) -> Button:
+	var btn := Button.new()
+	btn.text = label_text
+	btn.custom_minimum_size = Vector2(min_w, 44.0)
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.add_theme_font_size_override("font_size", 14)
+	btn.add_theme_color_override("font_color", accent)
+
+	var normal := StyleBoxFlat.new()
+	normal.bg_color = Color(0.06, 0.07, 0.11, 0.78)
+	normal.border_color = Color(accent.r, accent.g, accent.b, 0.65)
+	normal.set_border_width_all(2)
+	normal.set_corner_radius_all(12)
+
+	var pressed := StyleBoxFlat.new()
+	pressed.bg_color = Color(accent.r * 0.32, accent.g * 0.32, accent.b * 0.32, 0.92)
+	pressed.border_color = accent
+	pressed.set_border_width_all(2)
+	pressed.set_corner_radius_all(12)
+
+	btn.add_theme_stylebox_override("normal", normal)
+	btn.add_theme_stylebox_override("hover", normal)
+	btn.add_theme_stylebox_override("pressed", pressed)
+	return btn
+
+
+func set_modal_blocked(blocked: bool) -> void:
+	if _modal_blocked != blocked:
+		_modal_blocked = blocked
+		if _modal_blocked:
+			reset_touches()
+		if _top_bar:
+			_top_bar.visible = not _modal_blocked
+		queue_redraw()
+
+
+func update_status_summary(bag_count: int, max_slots: int, potions: int) -> void:
+	_potion_count = potions
+	if _bag_btn:
+		_bag_btn.text = "BAG %d/%d" % [bag_count, max_slots]
+	if _cam_btn:
+		_cam_btn.text = "1ST" if GameState.first_person_camera else "ISO"
+
+
+func reset_touches() -> void:
+	_joy_touch_id = -1
+	_joy_knob_offset = Vector2.ZERO
+	_joy_center = _joy_default_center
+	_look_touch_id = -1
+	_look_origin = Vector2.ZERO
+	_look_current = Vector2.ZERO
+	for key in _btn_touch_ids.keys():
+		_btn_touch_ids[key] = -1
+		_btn_drag_vec[key] = Vector2.ZERO
+	if _interact_release_frames > 0:
+		_interact_release_frames = 0
+		Input.action_release("interact")
+	GameState.clear_mobile_inputs()
+	queue_redraw()
+
+
+func _rebuild_layout() -> void:
+	var vp_size: Vector2 = size
+	if vp_size.x < 10.0 or vp_size.y < 10.0:
+		vp_size = get_viewport_rect().size
+	var insets: Dictionary = GameState.get_safe_area_insets(vp_size)
+	var pad_l: float = maxf(24.0, float(insets["left"]) + 16.0)
+	var pad_r: float = maxf(24.0, float(insets["right"]) + 16.0)
+	var pad_t: float = maxf(14.0, float(insets["top"]) + 10.0)
+	var pad_b: float = maxf(22.0, float(insets["bottom"]) + 14.0)
+
+	if _top_bar:
+		_top_bar.offset_right = -pad_r
+		_top_bar.offset_top = pad_t
+		_top_bar.offset_left = -pad_r - 240.0
+		_top_bar.offset_bottom = pad_t + 46.0
+
+	_joy_default_center = Vector2(pad_l + 114.0, vp_size.y - pad_b - 112.0)
+	if _joy_touch_id == -1:
+		_joy_center = _joy_default_center
+
+	var br: Vector2 = Vector2(vp_size.x - pad_r, vp_size.y - pad_b)
+	_buttons = {
+		"atk": {
+			"center": br + Vector2(-92.0, -96.0),
+			"radius": 58.0,
+			"aimable": true,
+		},
+		"ranged": {
+			"center": br + Vector2(-212.0, -158.0),
+			"radius": 44.0,
+			"aimable": true,
+		},
+		"dash": {
+			"center": br + Vector2(-224.0, -56.0),
+			"radius": 40.0,
+			"aimable": false,
+		},
+		"jump": {
+			"center": br + Vector2(-104.0, -214.0),
+			"radius": 36.0,
+			"aimable": false,
+		},
+		"potion": {
+			"center": br + Vector2(-322.0, -68.0),
+			"radius": 34.0,
+			"aimable": false,
+		},
+		"swap": {
+			"center": br + Vector2(-312.0, -162.0),
+			"radius": 30.0,
+			"aimable": false,
+		},
+		"interact": {
+			"center": Vector2(vp_size.x * 0.5, vp_size.y - pad_b - 78.0),
+			"radius": 46.0,
+			"aimable": false,
+		},
+	}
+	for key in _buttons.keys():
+		if not _btn_touch_ids.has(key):
+			_btn_touch_ids[key] = -1
+			_btn_drag_vec[key] = Vector2.ZERO
+	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	if _interact_release_frames > 0:
+		_interact_release_frames -= 1
+		if _interact_release_frames <= 0:
+			Input.action_release("interact")
+
+	if not visible:
+		return
+
+	_pulse_time += delta
+	if _cam_btn:
+		_cam_btn.text = "1ST" if GameState.first_person_camera else "ISO"
+
+	if _modal_blocked or get_tree().paused:
+		return
+
+	_poll_player_telemetry()
+	_poll_nearby_interactables()
+	_sync_mobile_aim_vector()
+	queue_redraw()
+
+
+func _poll_player_telemetry() -> void:
+	var players: Array = GameState.get_all_players()
+	if players.is_empty():
+		return
+	var p = players[0]
+	if not is_instance_valid(p) or not (p is Player):
+		return
+	var player: Player = p as Player
+	var cm: Dictionary = player.get_combat_mode_summary()
+	var wc: String = str(cm.get("weapon_class", "sword"))
+	match wc:
+		"axe":
+			_weapon_short = "AXE"
+		"dagger":
+			_weapon_short = "DGR"
+		"bow":
+			_weapon_short = "BOW"
+		"staff":
+			_weapon_short = "STF"
+		"wand":
+			_weapon_short = "WND"
+		_:
+			_weapon_short = "SWD"
+
+	_can_cast = bool(cm.get("can_cast", false))
+	if wc == "bow":
+		_ranged_short = "VOLLEY"
+	elif _can_cast:
+		_ranged_short = "SPELL"
+	else:
+		_ranged_short = "HEAVY"
+
+	_bow_draw_ratio = player.get_bow_draw_ratio() if player.is_bow_drawing() else 0.0
+	_ranged_ready_ratio = player.get_ranged_ready_ratio()
+	var stam: float = player.get_stamina()
+	_can_dash = stam >= player.dash_stamina_cost
+	_can_jump = stam >= player.jump_stamina_cost
+	if player.progression:
+		var sp: Dictionary = player.progression.get_active_spell_info()
+		_spell_color = sp.get("color", Color(0.42, 0.84, 1.0, 1.0))
+	if player.inventory:
+		var snap: Dictionary = player.inventory.get_snapshot()
+		_potion_count = int(snap.get("potions", 0))
+		if _bag_btn:
+			_bag_btn.text = "BAG %d/%d" % [
+				int(snap.get("bag_count", 0)),
+				int(snap.get("max_slots", GameState.get_max_inventory_slots())),
+			]
+
+
+func _poll_nearby_interactables() -> void:
+	_interact_active = false
+	var players: Array = GameState.get_all_players()
+	if players.is_empty():
+		return
+	var player: Node3D = players[0]
+	if not is_instance_valid(player):
+		return
+	var best_dist: float = INF
+	var best_label: String = "OPEN"
+	for node in get_tree().get_nodes_in_group("interactables"):
+		if not is_instance_valid(node) or not node.has_method("get_interact_prompt_info"):
+			continue
+		var info: Dictionary = node.call("get_interact_prompt_info", player.global_position)
+		if bool(info.get("available", false)):
+			var d: float = float(info.get("distance", INF))
+			if d < best_dist:
+				best_dist = d
+				best_label = str(info.get("label", "OPEN"))
+				_interact_active = true
+	if _interact_active:
+		_interact_label = best_label
+
+
+func _sync_mobile_aim_vector() -> void:
+	# Priority: active aim drag on ATK button -> RANGED button -> right-side aim pad
+	var atk_vec: Vector2 = _btn_drag_vec.get("atk", Vector2.ZERO)
+	if atk_vec.length_squared() > 0.04:
+		GameState.mobile_aim_vector = atk_vec
+		return
+	var rng_vec: Vector2 = _btn_drag_vec.get("ranged", Vector2.ZERO)
+	if rng_vec.length_squared() > 0.04:
+		GameState.mobile_aim_vector = rng_vec
+		return
+	if _look_touch_id != -1 and not GameState.first_person_camera:
+		var delta_v: Vector2 = _look_current - _look_origin
+		if delta_v.length() >= AIM_DRAG_THRESHOLD:
+			GameState.mobile_aim_vector = delta_v.normalized()
+			return
+	GameState.mobile_aim_vector = Vector2.ZERO
+
+
+func _input(event: InputEvent) -> void:
+	if not visible or _modal_blocked or get_tree().paused:
+		return
+
+	if event is InputEventScreenTouch:
+		var st: InputEventScreenTouch = event as InputEventScreenTouch
+		if st.pressed:
+			if _handle_pointer_down(st.index, st.position):
+				get_viewport().set_input_as_handled()
+		else:
+			if _handle_pointer_up(st.index):
+				get_viewport().set_input_as_handled()
+		return
+
+	if event is InputEventScreenDrag:
+		var sd: InputEventScreenDrag = event as InputEventScreenDrag
+		if _handle_pointer_drag(sd.index, sd.position, sd.relative):
+			get_viewport().set_input_as_handled()
+		return
+
+	# Allow single-pointer mouse testing on desktop only when user explicitly toggles Touch Controls ON
+	if not GameState.is_mobile_platform() and not DisplayServer.is_touchscreen_available():
+		if event is InputEventMouseButton:
+			var mb: InputEventMouseButton = event as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT:
+				if mb.pressed:
+					if _handle_pointer_down(99, mb.position):
+						get_viewport().set_input_as_handled()
+				else:
+					if _handle_pointer_up(99):
+						get_viewport().set_input_as_handled()
+		elif event is InputEventMouseMotion:
+			var mm: InputEventMouseMotion = event as InputEventMouseMotion
+			if _is_pointer_tracked(99):
+				if _handle_pointer_drag(99, mm.position, mm.relative):
+					get_viewport().set_input_as_handled()
+
+
+func _is_pointer_tracked(pointer_id: int) -> bool:
+	if _joy_touch_id == pointer_id or _look_touch_id == pointer_id:
+		return true
+	for key in _btn_touch_ids.keys():
+		if int(_btn_touch_ids[key]) == pointer_id:
+			return true
+	return false
+
+
+func _is_in_top_bar(pos: Vector2) -> bool:
+	if _top_bar == null or not _top_bar.visible:
+		return false
+	return _top_bar.get_global_rect().grow(8.0).has_point(pos)
+
+
+func _handle_pointer_down(pointer_id: int, pos: Vector2) -> bool:
+	if _is_in_top_bar(pos):
+		return false
+
+	# 1. Check action buttons first (exact circle hit with comfortable +10px touch forgiveness)
+	var hit_btn: String = _hit_test_button(pos)
+	if not hit_btn.is_empty():
+		_press_button(hit_btn, pointer_id, pos)
+		return true
+
+	var vp_size: Vector2 = size if size.x > 10.0 else get_viewport_rect().size
+
+	# 2. Left lower zone -> floating virtual movement joystick
+	if _joy_touch_id == -1 and pos.x < vp_size.x * 0.44 and pos.y > vp_size.y * 0.28:
+		_joy_touch_id = pointer_id
+		var insets: Dictionary = GameState.get_safe_area_insets(vp_size)
+		var min_x: float = maxf(24.0, float(insets["left"]) + 16.0) + JOY_RADIUS
+		var max_x: float = vp_size.x * 0.36
+		var min_y: float = vp_size.y * 0.48
+		var max_y: float = vp_size.y - maxf(22.0, float(insets["bottom"]) + 14.0) - JOY_RADIUS
+		_joy_center = Vector2(clampf(pos.x, min_x, max_x), clampf(pos.y, min_y, max_y))
+		_update_joystick(pos)
+		queue_redraw()
+		return true
+
+	# 3. Right / open arena zone -> camera look (1st-Person) or drag-to-aim (Isometric)
+	if _look_touch_id == -1 and pos.x >= vp_size.x * 0.44 and pos.y > 76.0:
+		_look_touch_id = pointer_id
+		_look_origin = pos
+		_look_current = pos
+		queue_redraw()
+		return true
+
+	return false
+
+
+func _handle_pointer_drag(pointer_id: int, pos: Vector2, relative: Vector2) -> bool:
+	if pointer_id == _joy_touch_id:
+		_update_joystick(pos)
+		queue_redraw()
+		return true
+
+	for key in _btn_touch_ids.keys():
+		if int(_btn_touch_ids[key]) == pointer_id:
+			var cfg: Dictionary = _buttons[key]
+			if bool(cfg.get("aimable", false)):
+				var delta_v: Vector2 = pos - (cfg["center"] as Vector2)
+				if delta_v.length() >= AIM_DRAG_THRESHOLD:
+					_btn_drag_vec[key] = delta_v.normalized()
+				else:
+					_btn_drag_vec[key] = Vector2.ZERO
+				_sync_mobile_aim_vector()
+				queue_redraw()
+			return true
+
+	if pointer_id == _look_touch_id:
+		_look_current = pos
+		if GameState.first_person_camera:
+			GameState.mobile_fp_look_delta += relative
+		else:
+			_sync_mobile_aim_vector()
+		queue_redraw()
+		return true
+
+	return false
+
+
+func _handle_pointer_up(pointer_id: int) -> bool:
+	if pointer_id == _joy_touch_id:
+		_joy_touch_id = -1
+		_joy_knob_offset = Vector2.ZERO
+		_joy_center = _joy_default_center
+		GameState.mobile_move_vector = Vector2.ZERO
+		queue_redraw()
+		return true
+
+	for key in _btn_touch_ids.keys():
+		if int(_btn_touch_ids[key]) == pointer_id:
+			_release_button(key)
+			return true
+
+	if pointer_id == _look_touch_id:
+		_look_touch_id = -1
+		_look_origin = Vector2.ZERO
+		_look_current = Vector2.ZERO
+		_sync_mobile_aim_vector()
+		queue_redraw()
+		return true
+
+	return false
+
+
+func _hit_test_button(pos: Vector2) -> String:
+	var best_key: String = ""
+	var best_dist: float = INF
+	for key in _buttons.keys():
+		if key == "interact" and not _interact_active:
+			continue
+		if int(_btn_touch_ids.get(key, -1)) != -1:
+			continue
+		var cfg: Dictionary = _buttons[key]
+		var center: Vector2 = cfg["center"]
+		var radius: float = float(cfg["radius"]) + 10.0
+		var d: float = pos.distance_to(center)
+		if d <= radius and d < best_dist:
+			best_dist = d
+			best_key = key
+	return best_key
+
+
+func _press_button(key: String, pointer_id: int, pos: Vector2) -> void:
+	_btn_touch_ids[key] = pointer_id
+	_btn_drag_vec[key] = Vector2.ZERO
+	match key:
+		"atk":
+			GameState.mobile_melee_held = true
+			var delta_v: Vector2 = pos - (_buttons["atk"]["center"] as Vector2)
+			if delta_v.length() >= AIM_DRAG_THRESHOLD:
+				_btn_drag_vec["atk"] = delta_v.normalized()
+		"ranged":
+			GameState.mobile_ranged_held = true
+			var delta_v: Vector2 = pos - (_buttons["ranged"]["center"] as Vector2)
+			if delta_v.length() >= AIM_DRAG_THRESHOLD:
+				_btn_drag_vec["ranged"] = delta_v.normalized()
+		"dash":
+			GameState.mobile_dash_queued = true
+		"jump":
+			GameState.mobile_jump_queued = true
+		"potion":
+			GameState.mobile_use_potion_queued = true
+		"swap":
+			GameState.mobile_cycle_spell_queued = true
+		"interact":
+			Input.action_press("interact")
+			_interact_release_frames = 2
+	_sync_mobile_aim_vector()
+	queue_redraw()
+
+
+func _release_button(key: String) -> void:
+	_btn_touch_ids[key] = -1
+	_btn_drag_vec[key] = Vector2.ZERO
+	match key:
+		"atk":
+			GameState.mobile_melee_held = false
+		"ranged":
+			GameState.mobile_ranged_held = false
+	_sync_mobile_aim_vector()
+	queue_redraw()
+
+
+func _update_joystick(pos: Vector2) -> void:
+	var offset: Vector2 = pos - _joy_center
+	var dist: float = offset.length()
+	if dist > JOY_MAX_TRAVEL:
+		offset = offset.normalized() * JOY_MAX_TRAVEL
+	_joy_knob_offset = offset
+	var norm_mag: float = clampf(dist / JOY_MAX_TRAVEL, 0.0, 1.0)
+	if norm_mag < JOY_DEADZONE:
+		GameState.mobile_move_vector = Vector2.ZERO
+	else:
+		var scaled: float = (norm_mag - JOY_DEADZONE) / (1.0 - JOY_DEADZONE)
+		GameState.mobile_move_vector = offset.normalized() * scaled
+
+
+func _draw() -> void:
+	if _modal_blocked or get_tree().paused:
+		return
+
+	var font: Font = ThemeDB.fallback_font
+	_draw_joystick()
+	_draw_action_buttons(font)
+	_draw_isometric_aim_indicator()
+
+
+func _draw_joystick() -> void:
+	var active: bool = (_joy_touch_id != -1)
+	var base_alpha: float = 0.52 if active else 0.30
+	var rim_col: Color = Color(0.96, 0.80, 0.38, 0.82 if active else 0.45)
+
+	draw_circle(_joy_center, JOY_RADIUS, Color(0.05, 0.06, 0.10, base_alpha))
+	draw_arc(_joy_center, JOY_RADIUS, 0.0, TAU, 48, rim_col, 2.5, true)
+	draw_arc(_joy_center, JOY_RADIUS * 0.56, 0.0, TAU, 32, Color(0.85, 0.78, 0.58, 0.22), 1.5, true)
+
+	# Cardinal ticks
+	for i in range(4):
+		var a: float = float(i) * PI * 0.5
+		var p1: Vector2 = _joy_center + Vector2(cos(a), sin(a)) * (JOY_RADIUS - 12.0)
+		var p2: Vector2 = _joy_center + Vector2(cos(a), sin(a)) * (JOY_RADIUS - 4.0)
+		draw_line(p1, p2, Color(0.95, 0.86, 0.58, 0.45), 2.0, true)
+
+	var knob_pos: Vector2 = _joy_center + _joy_knob_offset
+	draw_circle(knob_pos, JOY_KNOB_RADIUS, Color(0.14, 0.16, 0.24, 0.86 if active else 0.62))
+	draw_circle(knob_pos, JOY_KNOB_RADIUS - 5.0, Color(0.92, 0.76, 0.36, 0.42 if active else 0.20))
+	draw_arc(knob_pos, JOY_KNOB_RADIUS, 0.0, TAU, 36, Color(1.0, 0.88, 0.50, 0.92 if active else 0.55), 2.5, true)
+
+
+func _draw_action_buttons(font: Font) -> void:
+	# Primary Attack / Bow button
+	_draw_circle_button(
+		"atk",
+		_weapon_short,
+		"HOLD" if _weapon_short == "BOW" else "ATK",
+		Color(1.0, 0.80, 0.30, 1.0),
+		_bow_draw_ratio if _bow_draw_ratio > 0.01 else 1.0,
+		_bow_draw_ratio > 0.01,
+		font,
+		18
+	)
+
+	# Special / Spell button
+	var ranged_col: Color = _spell_color if _can_cast else Color(0.96, 0.64, 0.32, 1.0)
+	_draw_circle_button(
+		"ranged",
+		_ranged_short,
+		"",
+		ranged_col,
+		_ranged_ready_ratio,
+		_ranged_ready_ratio < 0.99,
+		font,
+		13
+	)
+
+	# Dash button
+	var dash_col: Color = Color(0.32, 0.92, 0.76, 1.0) if _can_dash else Color(0.45, 0.50, 0.54, 0.75)
+	_draw_circle_button("dash", "DASH", "", dash_col, 1.0, false, font, 13)
+
+	# Jump button
+	var jump_col: Color = Color(0.56, 0.84, 1.0, 1.0) if _can_jump else Color(0.45, 0.50, 0.54, 0.75)
+	_draw_circle_button("jump", "JUMP", "", jump_col, 1.0, false, font, 12)
+
+	# Potion button
+	var pot_col: Color = Color(0.96, 0.36, 0.42, 1.0) if _potion_count > 0 else Color(0.46, 0.42, 0.46, 0.70)
+	_draw_circle_button("potion", "POT", "x%d" % _potion_count, pot_col, 1.0, false, font, 12)
+
+	# Cycle Spell button
+	var swap_col: Color = _spell_color.lerp(Color(0.84, 0.66, 1.0, 1.0), 0.35)
+	_draw_circle_button("swap", "SWAP", "", swap_col, 1.0, false, font, 11)
+
+	# Contextual Interact button
+	if _interact_active:
+		var pulse: float = 0.5 + 0.5 * sin(_pulse_time * 5.0)
+		var interact_col: Color = Color(1.0, 0.88, 0.32, 1.0).lerp(Color(1.0, 0.98, 0.78, 1.0), pulse * 0.45)
+		_draw_circle_button("interact", _interact_label, "TAP", interact_col, 1.0, false, font, 15)
+
+
+func _draw_circle_button(
+	key: String,
+	title: String,
+	subtitle: String,
+	accent: Color,
+	arc_ratio: float,
+	show_progress_arc: bool,
+	font: Font,
+	font_size: int
+) -> void:
+	if not _buttons.has(key):
+		return
+	var cfg: Dictionary = _buttons[key]
+	var center: Vector2 = cfg["center"]
+	var radius: float = float(cfg["radius"])
+	var is_pressed: bool = int(_btn_touch_ids.get(key, -1)) != -1
+
+	var bg_col: Color = Color(accent.r * 0.30, accent.g * 0.30, accent.b * 0.30, 0.82) if is_pressed else Color(0.06, 0.07, 0.11, 0.62)
+	var border_col: Color = accent if is_pressed else Color(accent.r, accent.g, accent.b, 0.72)
+
+	draw_circle(center, radius, bg_col)
+	draw_arc(center, radius, 0.0, TAU, 40, border_col, 3.0 if is_pressed else 2.2, true)
+
+	if show_progress_arc:
+		var clamped: float = clampf(arc_ratio, 0.0, 1.0)
+		draw_arc(center, radius + 5.0, -PI * 0.5, -PI * 0.5 + TAU * clamped, 36, Color(1.0, 0.94, 0.46, 0.95), 4.0, true)
+
+	# Twin-stick aim direction indicator while dragging on Attack / Special button
+	var drag_dir: Vector2 = _btn_drag_vec.get(key, Vector2.ZERO)
+	if drag_dir.length_squared() > 0.04:
+		var tip: Vector2 = center + drag_dir * (radius + 22.0)
+		var base_p: Vector2 = center + drag_dir * (radius + 4.0)
+		draw_line(base_p, tip, Color(1.0, 0.92, 0.48, 0.95), 4.0, true)
+		draw_circle(tip, 6.0, Color(1.0, 0.94, 0.56, 0.95))
+
+	if font:
+		var text_y: float = center.y + float(font_size) * 0.34 if subtitle.is_empty() else center.y + float(font_size) * 0.10
+		var t_size: Vector2 = font.get_string_size(title, HORIZONTAL_ALIGNMENT_CENTER, -1, font_size)
+		draw_string(font, Vector2(center.x - t_size.x * 0.5, text_y), title, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(0.98, 0.98, 1.0, 0.96))
+		if not subtitle.is_empty():
+			var sub_fs: int = maxi(10, font_size - 4)
+			var s_size: Vector2 = font.get_string_size(subtitle, HORIZONTAL_ALIGNMENT_CENTER, -1, sub_fs)
+			draw_string(font, Vector2(center.x - s_size.x * 0.5, center.y + float(sub_fs) + 6.0), subtitle, HORIZONTAL_ALIGNMENT_LEFT, -1, sub_fs, accent.lerp(Color.WHITE, 0.25))
+
+
+func _draw_isometric_aim_indicator() -> void:
+	if _look_touch_id == -1 or GameState.first_person_camera:
+		return
+	var delta_v: Vector2 = _look_current - _look_origin
+	if delta_v.length() < AIM_DRAG_THRESHOLD:
+		return
+	var clamped_end: Vector2 = _look_origin + delta_v.normalized() * minf(delta_v.length(), AIM_DRAG_MAX)
+	draw_circle(_look_origin, 18.0, Color(1.0, 0.88, 0.42, 0.20))
+	draw_line(_look_origin, clamped_end, Color(1.0, 0.88, 0.42, 0.80), 3.0, true)
+	draw_circle(clamped_end, 8.0, Color(1.0, 0.92, 0.52, 0.92))

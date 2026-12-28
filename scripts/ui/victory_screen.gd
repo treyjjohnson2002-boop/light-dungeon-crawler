@@ -3,6 +3,8 @@ extends Control
 ## Post-run 3D Victory Screen displaying the Hero dragging their gilded treasure chest
 ## out of the cave mouth beside a roaring fire pit, with Next Difficulty & Keep Gear options.
 
+@onready var victory_panel: PanelContainer = $PanelRoot/VictoryPanel
+@onready var caption_label: Label = $CaptionLabel
 @onready var title_label: Label = $PanelRoot/VictoryPanel/Margin/VBox/TitleLabel
 @onready var subtitle_label: Label = $PanelRoot/VictoryPanel/Margin/VBox/SubtitleLabel
 @onready var stats_label: Label = $PanelRoot/VictoryPanel/Margin/VBox/StatsLabel
@@ -18,6 +20,7 @@ var _selected_tier: int = 1
 func _ready() -> void:
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	GameState.clear_mobile_inputs()
 
 	var summary: Dictionary = GameState.last_victory_summary
 	var cleared_name: String = str(summary.get("cleared_tier_name", GameState.get_difficulty_info()["name"]))
@@ -55,7 +58,23 @@ func _ready() -> void:
 
 	next_run_button.pressed.connect(_on_next_run_pressed)
 	main_menu_button.pressed.connect(_on_main_menu_pressed)
+	resized.connect(_apply_mobile_safe_areas)
+	_apply_mobile_safe_areas()
 	_refresh_difficulty_buttons()
+
+
+func _apply_mobile_safe_areas() -> void:
+	var vp_size: Vector2 = size if size.x > 10.0 else get_viewport_rect().size
+	var insets: Dictionary = GameState.get_safe_area_insets(vp_size)
+	var pad_l: float = maxf(24.0, float(insets["left"]) + 16.0)
+	var pad_r: float = float(insets["right"])
+	var pad_b: float = maxf(14.0, float(insets["bottom"]) + 10.0)
+	if caption_label:
+		caption_label.offset_left = pad_l
+		caption_label.offset_bottom = -pad_b
+		caption_label.offset_top = -pad_b - 28.0
+	if victory_panel:
+		victory_panel.offset_right = -pad_r
 
 
 func _refresh_difficulty_buttons() -> void:

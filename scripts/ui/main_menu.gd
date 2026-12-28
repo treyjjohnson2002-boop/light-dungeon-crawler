@@ -18,6 +18,9 @@ extends Control
 @onready var trophy_tab_btn: Button = $TopBar/ShopTabsRow/TrophyTabButton
 @onready var toggle_drawer_btn: Button = $TopBar/ShopTabsRow/ToggleDrawerButton
 
+@onready var top_bar: Control = $TopBar
+@onready var launch_dock: PanelContainer = $LaunchDock
+@onready var quick_actions_row: HBoxContainer = $LaunchDock/DockMargin/DockVBox/QuickActionsRow
 @onready var play_button: Button = $LaunchDock/DockMargin/DockVBox/PlayButton
 @onready var difficulty_box: HBoxContainer = $LaunchDock/DockMargin/DockVBox/DifficultyBox
 @onready var camera_mode_button: Button = $LaunchDock/DockMargin/DockVBox/QuickActionsRow/CameraModeButton
@@ -32,6 +35,7 @@ extends Control
 @onready var close_drawer_btn: Button = $SideDrawer/DrawerMargin/DrawerVBox/DrawerHeaderRow/CloseDrawerButton
 @onready var shop_list: VBoxContainer = $SideDrawer/DrawerMargin/DrawerVBox/ShopScroll/ShopList
 
+var _touch_mode_button: Button = null
 var _active_tab: String = "" # "", "starters", "cosmetics", "trophies"
 var _showing_trophy_bg: bool = false
 var _focused_trophy_id: String = ""
@@ -42,7 +46,10 @@ var _feedback_timer: float = 0.0
 func _ready() -> void:
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	GameState.clear_mobile_inputs()
 	GameState.carried_run_state = {}
+
+	_setup_mobile_menu_controls()
 
 	camera_mode_button.pressed.connect(_on_camera_mode_clicked)
 	play_button.pressed.connect(_on_play_pressed)
@@ -55,9 +62,55 @@ func _ready() -> void:
 	close_drawer_btn.pressed.connect(_close_drawer)
 
 	GameState.meta_progress_changed.connect(_refresh_all)
+	resized.connect(_apply_mobile_safe_areas)
 	_apply_background_mode(false)
 	side_drawer.visible = false
+	_apply_mobile_safe_areas()
 	_refresh_all()
+
+
+func _setup_mobile_menu_controls() -> void:
+	_touch_mode_button = Button.new()
+	_touch_mode_button.custom_minimum_size = Vector2(90, 28)
+	_touch_mode_button.add_theme_font_size_override("font_size", 11)
+	_touch_mode_button.pressed.connect(_on_touch_mode_clicked)
+	quick_actions_row.add_child(_touch_mode_button)
+	quick_actions_row.move_child(_touch_mode_button, reset_progress_button.get_index())
+
+	if GameState.is_mobile_platform() or GameState.is_web_platform():
+		quit_button.visible = false
+
+
+func _apply_mobile_safe_areas() -> void:
+	var vp_size: Vector2 = size if size.x > 10.0 else get_viewport_rect().size
+	var insets: Dictionary = GameState.get_safe_area_insets(vp_size)
+	var pad_l: float = maxf(18.0, float(insets["left"]) + 14.0)
+	var pad_r: float = maxf(18.0, float(insets["right"]) + 14.0)
+	var pad_t: float = maxf(14.0, float(insets["top"]) + 10.0)
+	var pad_b: float = maxf(16.0, float(insets["bottom"]) + 12.0)
+
+	if top_bar:
+		top_bar.offset_left = pad_l
+		top_bar.offset_right = -pad_r
+		top_bar.offset_top = pad_t
+		top_bar.offset_bottom = pad_t + 78.0
+	if launch_dock:
+		launch_dock.offset_left = pad_l
+		launch_dock.offset_right = pad_l + 372.0
+		launch_dock.offset_bottom = -pad_b
+		launch_dock.offset_top = -pad_b - 170.0
+	if feedback_label:
+		feedback_label.offset_left = pad_l + 388.0
+		feedback_label.offset_bottom = -pad_b
+		feedback_label.offset_top = -pad_b - 34.0
+	if side_drawer:
+		side_drawer.offset_right = -pad_r + 18.0
+		side_drawer.offset_bottom = -pad_b + 16.0
+
+
+func _on_touch_mode_clicked() -> void:
+	GameState.cycle_touch_controls_mode()
+	_show_feedback("Touch Controls: %s" % GameState.get_touch_controls_mode_label(), Color(0.55, 0.94, 1.0, 1.0))
 
 
 func _process(delta: float) -> void:
@@ -158,7 +211,10 @@ func _refresh_all() -> void:
 	]
 
 	var cam_txt: String = "1st-Person" if GameState.first_person_camera else "Isometric"
-	camera_mode_button.text = "Cam: %s (V)" % cam_txt
+	camera_mode_button.text = ("Cam: %s" % cam_txt) if GameState.is_touch_controls_active() else ("Cam: %s (V)" % cam_txt)
+	if _touch_mode_button:
+		var t_short: String = "On" if GameState.touch_controls_mode == "on" else ("Off" if GameState.touch_controls_mode == "off" else "Auto")
+		_touch_mode_button.text = "Touch: %s" % t_short
 
 	if cave_scene != null and is_instance_valid(cave_scene):
 		cave_scene.refresh_hero_look()

@@ -13,6 +13,7 @@ config_version=5
 config/name="Light Dungeon Crawler"
 run/main_scene="res://scenes/main_menu.tscn"
 config/features=PackedStringArray("4.2", "GL Compatibility")
+config/icon="res://assets/mobile/icon-512.png"
 
 [autoload]
 
@@ -22,6 +23,12 @@ GameState="*res://scripts/autoload/game_state.gd"
 
 window/size/viewport_width=1280
 window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=0
+window/ios/hide_home_indicator=true
+window/ios/hide_status_bar=true
+window/ios/suppress_ui_gesture=true
 
 [input]
 
@@ -109,6 +116,10 @@ toggle_camera={
 ]
 }
 
+[input_devices]
+
+pointing/emulate_mouse_from_touch=true
+
 [layer_names]
 
 3d_physics/layer_1="world"
@@ -121,3 +132,4 @@ toggle_camera={
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
