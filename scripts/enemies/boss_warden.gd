@@ -47,6 +47,7 @@ var _core_mat: StandardMaterial3D
 
 func _upgrade_visual_model() -> void:
 	LowPolyStylizer.upgrade_boss_warden(self)
+	BossRevampWarden.apply(self)
 
 
 func _on_enemy_ready() -> void:

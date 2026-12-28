@@ -200,6 +200,7 @@ func _upgrade_visual_model() -> void:
 				_leg_pivots_l.append(pivot)
 			else:
 				_leg_pivots_r.append(pivot)
+	BossRevampSpider.apply(self)
 
 
 func _on_enemy_ready() -> void:

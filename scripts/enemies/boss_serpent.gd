@@ -163,6 +163,7 @@ func _upgrade_visual_model() -> void:
 	var aura_vfx: Node3D = ElementalVFX.attach_element_vfx(visual, "poison", 0.48, false, "SerpentAuraVFX")
 	if aura_vfx:
 		aura_vfx.position = Vector3(0.0, 1.35, -0.25)
+	BossRevampSerpent.apply(self)
 
 
 func _on_enemy_ready() -> void:

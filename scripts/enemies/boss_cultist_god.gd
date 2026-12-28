@@ -159,6 +159,7 @@ func _upgrade_visual_model() -> void:
 	var vfx: Node3D = ElementalVFX.attach_element_vfx(visual, "lightning", 0.65, false, "AzarothAuraVFX")
 	if vfx:
 		vfx.position = Vector3(0.0, 2.35, 0.0)
+	BossRevampCultistGod.apply(self)
 
 
 func _on_enemy_ready() -> void:

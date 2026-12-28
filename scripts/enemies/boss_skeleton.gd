@@ -153,6 +153,7 @@ func _upgrade_visual_model() -> void:
 	var frost_vfx: Node3D = ElementalVFX.attach_element_vfx(visual, "frost", 0.55, false, "BoneColossusVFX")
 	if frost_vfx:
 		frost_vfx.position = Vector3(0.0, 2.1, 0.0)
+	BossRevampSkeleton.apply(self)
 
 
 func _on_enemy_ready() -> void:
