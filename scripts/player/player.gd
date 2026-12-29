@@ -104,6 +104,8 @@ var _bow_string_upper: Node3D = null
 var _bow_string_lower: Node3D = null
 var _bow_arrow_node: Node3D = null
 var _bow_arrow_mat: StandardMaterial3D = null
+var _bow_limb_base_y: float = 0.15
+var _bow_limb_len: float = 0.54
 var _custom_weapon_node: Node3D = null
 var _custom_weapon_id: String = ""
 var _staff_orb_mat: StandardMaterial3D = null
@@ -1687,10 +1689,8 @@ func _update_bow_geometry(draw_amount: float, twang_z: float = 0.0, show_arrow: 
 	if _bow_limb_bot_pivot != null and is_instance_valid(_bow_limb_bot_pivot):
 		_bow_limb_bot_pivot.rotation = Vector3(-limb_rad, 0.0, 0.0)
 
-	const LIMB_BASE_Y: float = 0.15
-	const LIMB_LEN: float = 0.54
-	var tip_y: float = LIMB_BASE_Y + LIMB_LEN * cos(limb_rad)
-	var tip_z: float = LIMB_LEN * sin(limb_rad)
+	var tip_y: float = _bow_limb_base_y + _bow_limb_len * cos(limb_rad)
+	var tip_z: float = _bow_limb_len * sin(limb_rad)
 	var tip_top: Vector3 = Vector3(0.0, tip_y, tip_z)
 	var tip_bot: Vector3 = Vector3(0.0, -tip_y, tip_z)
 	var nock_z: float = lerpf(tip_z, 0.68, d) + twang_z
@@ -2388,31 +2388,12 @@ func _sync_weapon_visual() -> void:
 	var weapon_id: String = str(inventory.equipped_weapon.get("id", "iron_shortsword"))
 	var def: Dictionary = InventoryComponent.get_item_def(weapon_id)
 	var w_class: String = str(def.get("weapon_class", "sword"))
-	var primary: Color = def.get("color", Color(0.82, 0.86, 0.92, 1.0))
 	var trim: Color = def.get("trim_color", Color(0.95, 0.78, 0.30, 1.0))
-	var rarity: String = str(def.get("rarity", "common"))
 
 	if w_class != "bow":
 		_cancel_bow_draw()
 
-	if w_class == "sword":
-		_set_default_sword_visible(true)
-		if _custom_weapon_node != null and is_instance_valid(_custom_weapon_node):
-			_custom_weapon_node.visible = false
-		_staff_orb_mat = null
-		_weapon_muzzle_marker = null
-		_bow_limb_top_pivot = null
-		_bow_limb_bot_pivot = null
-		_bow_string_upper = null
-		_bow_string_lower = null
-		_bow_arrow_node = null
-		_bow_arrow_mat = null
-		_custom_weapon_id = weapon_id
-		_bind_weapon_trail_markers(_default_sword_tip_marker, _default_sword_inner_marker)
-		if _sword_glow_timer <= 0.0:
-			_restore_sword_base_material()
-		return
-
+	# Hide generic scene sword — every sword & weapon tier gets its own bespoke 3D model!
 	_set_default_sword_visible(false)
 	var holder: Node3D = _weapon_hand_pivot if _weapon_hand_pivot != null else (_right_elbow_pivot if _right_elbow_pivot != null else weapon_pivot)
 	if holder == null:
@@ -2433,6 +2414,8 @@ func _sync_weapon_visual() -> void:
 		if _bow_arrow_node is MeshInstance3D:
 			var arr_mat: Material = (_bow_arrow_node as MeshInstance3D).get_surface_override_material(0)
 			_bow_arrow_mat = arr_mat as StandardMaterial3D if arr_mat is StandardMaterial3D else null
+		if w_class == "sword" and _sword_glow_timer <= 0.0:
+			_restore_sword_base_material()
 		return
 
 	if _custom_weapon_node != null and is_instance_valid(_custom_weapon_node):
@@ -2446,6 +2429,8 @@ func _sync_weapon_visual() -> void:
 	_bow_string_lower = null
 	_bow_arrow_node = null
 	_bow_arrow_mat = null
+	_bow_limb_base_y = 0.15
+	_bow_limb_len = 0.54
 	_custom_weapon_id = weapon_id
 
 	_custom_weapon_node = Node3D.new()
@@ -2454,213 +2439,38 @@ func _sync_weapon_visual() -> void:
 	_custom_weapon_node.position = Vector3.ZERO if _weapon_hand_pivot != null else (Vector3(0.0, 0.0, -0.32) if _right_elbow_pivot != null else Vector3(0.46, 0.0, -0.35))
 	holder.add_child(_custom_weapon_node)
 
-	var wood_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.42, 0.25, 0.14, 1.0), 0.08, 0.72)
-	var blade_emit: Color = trim if rarity in ["epic", "legendary"] else Color.BLACK
-	var blade_emit_e: float = 1.25 if rarity == "legendary" else (0.70 if rarity == "epic" else 0.0)
-	var primary_mat: StandardMaterial3D = LowPolyMeshes.make_mat(primary, 0.74, 0.26, blade_emit, blade_emit_e)
-	var trim_mat: StandardMaterial3D = LowPolyMeshes.make_mat(trim, 0.65, 0.28, trim, 1.1 if rarity in ["rare", "epic", "legendary"] else 0.35)
+	var active_spell_col: Color = progression.get_active_spell_info()["color"] if progression else trim
+	var built: Dictionary = WeaponModels.build_weapon(_custom_weapon_node, weapon_id, def, active_spell_col)
 
-	var tip_marker: Marker3D = null
-	var inner_marker: Marker3D = null
+	var blade_mat = built.get("blade_mat", null)
+	if blade_mat is StandardMaterial3D:
+		_sword_material = blade_mat as StandardMaterial3D
+		if _sword_glow_timer <= 0.0:
+			_restore_sword_base_material()
 
-	match w_class:
-		"axe":
-			# Stout battleaxe along -Z with primary crescent cutting blade oriented along -Y
-			# so dynamic edge-alignment roll always leads with the gleaming crescent edge.
-			LowPolyMeshes.add_detail(
-				_custom_weapon_node, "AxeHaft",
-				LowPolyMeshes.lathe("wpn_axe_haft_v2", [
-					Vector3(0.044, -0.26, 0.88),
-					Vector3(0.042, 0.30, 0.96),
-					Vector3(0.054, 1.06, 1.04),
-				], 6),
-				wood_mat, Vector3(0.0, 0.0, 0.0), Vector3(-90.0, 0.0, 0.0)
-			)
-			LowPolyMeshes.add_detail(
-				_custom_weapon_node, "AxeBladeMain",
-				LowPolyMeshes.beveled_block("wpn_axe_head_v2", Vector3(0.088, 0.44, 0.46), 0.020, Vector2(1.12, 0.72), Vector2(0.32, 1.20)),
-				primary_mat, Vector3(0.0, -0.20, -0.82)
-			)
-			LowPolyMeshes.add_detail(
-				_custom_weapon_node, "AxeEdgeBevel",
-				LowPolyMeshes.beveled_block("wpn_axe_edge_v2", Vector3(0.036, 0.08, 0.56), 0.012, Vector2(1.0, 0.96), Vector2(0.35, 1.05)),
-				trim_mat, Vector3(0.0, -0.40, -0.82)
-			)
-			LowPolyMeshes.add_detail(
-				_custom_weapon_node, "AxeBladeBack",
-				LowPolyMeshes.beveled_block("wpn_axe_back_v2", Vector3(0.075, 0.22, 0.24), 0.018, Vector2(0.50, 0.65), Vector2(1.05, 0.95)),
-				trim_mat, Vector3(0.0, 0.13, -0.82)
-			)
-			LowPolyMeshes.add_detail(
-				_custom_weapon_node, "AxeSpike",
-				LowPolyMeshes.crystal("wpn_axe_spike", 0.065, 0.24, 4),
-				trim_mat, Vector3(0.0, 0.0, -1.16), Vector3(-90.0, 0.0, 0.0)
-			)
-			tip_marker = Marker3D.new()
-			tip_marker.name = "WeaponTipMarker"
-			tip_marker.position = Vector3(0.0, -0.44, -0.98)
-			_custom_weapon_node.add_child(tip_marker)
+	var orb_mat = built.get("staff_orb_mat", null)
+	if orb_mat is StandardMaterial3D:
+		_staff_orb_mat = orb_mat as StandardMaterial3D
 
-			inner_marker = Marker3D.new()
-			inner_marker.name = "WeaponInnerMarker"
-			inner_marker.position = Vector3(0.0, -0.14, -0.64)
-			_custom_weapon_node.add_child(inner_marker)
-		"dagger":
-			# Sleek compact twin-edged dirk along -Z with sharp edges aligned along +/-Y
-			LowPolyMeshes.add_detail(
-				_custom_weapon_node, "DaggerGrip",
-				LowPolyMeshes.lathe("wpn_dag_grip_v2", [
-					Vector3(0.042, -0.10, 0.88),
-					Vector3(0.036, 0.0, 0.96),
-					Vector3(0.044, 0.10, 1.02),
-				], 6),
-				wood_mat, Vector3(0.0, 0.0, 0.0), Vector3(-90.0, 0.0, 0.0)
-			)
-			LowPolyMeshes.add_detail(
-				_custom_weapon_node, "DaggerGuard",
-				LowPolyMeshes.beveled_block("wpn_dag_guard_v2", Vector3(0.06, 0.26, 0.07), 0.015),
-				trim_mat, Vector3(0.0, 0.0, -0.12)
-			)
-			LowPolyMeshes.add_detail(
-				_custom_weapon_node, "DaggerBlade",
-				LowPolyMeshes.sword_blade("wpn_dag_blade_v2", 0.64, 0.115, 0.044, 0.34, 0.0, 1.12),
-				primary_mat, Vector3(0.0, 0.0, -0.44), Vector3(0.0, 0.0, 90.0)
-			)
-			tip_marker = Marker3D.new()
-			tip_marker.name = "WeaponTipMarker"
-			tip_marker.position = Vector3(0.0, 0.0, -0.76)
-			_custom_weapon_node.add_child(tip_marker)
+	var arrow_mat = built.get("bow_arrow_mat", null)
+	if arrow_mat is StandardMaterial3D:
+		_bow_arrow_mat = arrow_mat as StandardMaterial3D
 
-			inner_marker = Marker3D.new()
-			inner_marker.name = "WeaponInnerMarker"
-			inner_marker.position = Vector3(0.0, 0.0, -0.36)
-			_custom_weapon_node.add_child(inner_marker)
-		"bow":
-			# Sculpted recurve bow with articulated flexing limbs, 2-segment V-bowstring, and charge-glowing arrow
-			var bow_wood: StandardMaterial3D = LowPolyMeshes.make_mat(primary, 0.18, 0.56, blade_emit, blade_emit_e * 0.6)
-			var string_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.95, 0.96, 1.0, 1.0), 0.0, 0.35, Color(0.92, 0.96, 1.0, 1.0), 0.85)
-			var w_elem_bow: String = str(def.get("weapon_element", ""))
-			var arrow_glow_col: Color = ElementalVFX.get_element_color(w_elem_bow) if w_elem_bow in ["fire", "frost", "lightning", "poison"] else trim
-			_bow_arrow_mat = LowPolyMeshes.make_mat(arrow_glow_col.lightened(0.12), 0.35, 0.32, arrow_glow_col, 0.35)
-			LowPolyMeshes.add_detail(
-				_custom_weapon_node, "BowRiser",
-				LowPolyMeshes.beveled_block("wpn_bow_riser", Vector3(0.075, 0.34, 0.095), 0.018),
-				trim_mat, Vector3(0.0, 0.0, 0.0)
-			)
-			_bow_limb_top_pivot = Node3D.new()
-			_bow_limb_top_pivot.name = "BowLimbTopPivot"
-			_bow_limb_top_pivot.position = Vector3(0.0, 0.15, 0.0)
-			_custom_weapon_node.add_child(_bow_limb_top_pivot)
-			LowPolyMeshes.add_detail(
-				_bow_limb_top_pivot, "BowLimbTop",
-				LowPolyMeshes.beveled_block("wpn_bow_limb_top_v2", Vector3(0.058, 0.54, 0.072), 0.015, Vector2(0.62, 0.66), Vector2(1.0, 1.0)),
-				bow_wood, Vector3(0.0, 0.27, 0.0)
-			)
+	_weapon_muzzle_marker = built.get("weapon_muzzle", null) as Marker3D
+	_bow_limb_top_pivot = built.get("bow_limb_top_pivot", null) as Node3D
+	_bow_limb_bot_pivot = built.get("bow_limb_bot_pivot", null) as Node3D
+	_bow_string_upper = built.get("bow_string_upper", null) as Node3D
+	_bow_string_lower = built.get("bow_string_lower", null) as Node3D
+	_bow_arrow_node = built.get("bow_arrow_node", null) as Node3D
+	if built.has("bow_limb_base_y"):
+		_bow_limb_base_y = float(built["bow_limb_base_y"])
+	if built.has("bow_limb_len"):
+		_bow_limb_len = float(built["bow_limb_len"])
+	if w_class == "bow":
+		_update_bow_geometry(0.0, 0.0, true)
 
-			_bow_limb_bot_pivot = Node3D.new()
-			_bow_limb_bot_pivot.name = "BowLimbBotPivot"
-			_bow_limb_bot_pivot.position = Vector3(0.0, -0.15, 0.0)
-			_custom_weapon_node.add_child(_bow_limb_bot_pivot)
-			LowPolyMeshes.add_detail(
-				_bow_limb_bot_pivot, "BowLimbBot",
-				LowPolyMeshes.beveled_block("wpn_bow_limb_bot_v2", Vector3(0.058, 0.54, 0.072), 0.015, Vector2(1.0, 1.0), Vector2(0.62, 0.66)),
-				bow_wood, Vector3(0.0, -0.27, 0.0)
-			)
-
-			_bow_string_upper = LowPolyMeshes.add_detail(
-				_custom_weapon_node, "BowStringUpper",
-				LowPolyMeshes.beveled_block("wpn_bow_string_seg", Vector3(0.022, 1.0, 0.022), 0.005),
-				string_mat, Vector3(0.0, 0.32, 0.20)
-			)
-			_bow_string_lower = LowPolyMeshes.add_detail(
-				_custom_weapon_node, "BowStringLower",
-				LowPolyMeshes.beveled_block("wpn_bow_string_seg", Vector3(0.022, 1.0, 0.022), 0.005),
-				string_mat, Vector3(0.0, -0.32, 0.20)
-			)
-			_bow_arrow_node = LowPolyMeshes.add_detail(
-				_custom_weapon_node, "NockedArrow",
-				LowPolyMeshes.lathe("wpn_bow_arrow_v2", [
-					Vector3(0.0, -0.44, 1.15),
-					Vector3(0.062, -0.29, 1.08),
-					Vector3(0.022, -0.25, 0.96),
-					Vector3(0.022, 0.30, 0.92),
-					Vector3(0.064, 0.39, 1.04),
-					Vector3(0.0, 0.44, 0.90),
-				], 5, 1.0, 1.0, false, false),
-				_bow_arrow_mat, Vector3(0.0, 0.02, -0.24), Vector3(90.0, 0.0, 0.0)
-			)
-			_weapon_muzzle_marker = Marker3D.new()
-			_weapon_muzzle_marker.name = "WeaponMuzzle"
-			_weapon_muzzle_marker.position = Vector3(0.0, 0.02, -0.58)
-			_custom_weapon_node.add_child(_weapon_muzzle_marker)
-			_update_bow_geometry(0.0, 0.0, true)
-		"staff":
-			# Tall arcane spellstaff held upright at rest, sweeping forward along aim when casting
-			var shaft_mat: StandardMaterial3D = LowPolyMeshes.make_mat(primary, 0.18, 0.52)
-			var spell_col: Color = progression.get_active_spell_info()["color"] if progression else trim
-			_staff_orb_mat = LowPolyMeshes.make_mat(spell_col.lightened(0.18), 0.12, 0.20, spell_col, 2.6)
-			LowPolyMeshes.add_detail(
-				_custom_weapon_node, "StaffShaft",
-				LowPolyMeshes.lathe("wpn_staff_shaft_v2", [
-					Vector3(0.036, -0.60, 0.86),
-					Vector3(0.042, 0.22, 0.96),
-					Vector3(0.056, 1.04, 1.06),
-				], 6),
-				shaft_mat, Vector3(0.0, 0.0, 0.0), Vector3(-90.0, 0.0, 0.0)
-			)
-			LowPolyMeshes.add_detail(
-				_custom_weapon_node, "StaffCollar",
-				LowPolyMeshes.beveled_block("wpn_staff_collar", Vector3(0.16, 0.16, 0.14), 0.03),
-				trim_mat, Vector3(0.0, 0.0, -1.02)
-			)
-			LowPolyMeshes.add_detail(
-				_custom_weapon_node, "StaffProngU",
-				LowPolyMeshes.curved_horn("wpn_staff_prong", 0.26, 0.036, 0.014, Vector3(0.0, 0.0, 0.07), 3, 4),
-				trim_mat, Vector3(0.0, 0.06, -1.06), Vector3(-90.0, 0.0, 0.0)
-			)
-			LowPolyMeshes.add_detail(
-				_custom_weapon_node, "StaffProngD",
-				LowPolyMeshes.curved_horn("wpn_staff_prong", 0.26, 0.036, 0.014, Vector3(0.0, 0.0, 0.07), 3, 4),
-				trim_mat, Vector3(0.0, -0.06, -1.06), Vector3(-90.0, 0.0, 180.0)
-			)
-			LowPolyMeshes.add_detail(
-				_custom_weapon_node, "StaffOrb",
-				LowPolyMeshes.crystal("wpn_staff_orb", 0.16, 0.34, 6),
-				_staff_orb_mat, Vector3(0.0, 0.0, -1.26)
-			)
-			_weapon_muzzle_marker = Marker3D.new()
-			_weapon_muzzle_marker.name = "WeaponMuzzle"
-			_weapon_muzzle_marker.position = Vector3(0.0, 0.0, -1.44)
-			_custom_weapon_node.add_child(_weapon_muzzle_marker)
-		"wand":
-			# Slender focusing wand + faceted radiant arcane gem tip
-			var wand_mat: StandardMaterial3D = LowPolyMeshes.make_mat(primary, 0.22, 0.48)
-			var spell_col_w: Color = progression.get_active_spell_info()["color"] if progression else trim
-			_staff_orb_mat = LowPolyMeshes.make_mat(spell_col_w.lightened(0.20), 0.10, 0.18, spell_col_w, 2.8)
-			LowPolyMeshes.add_detail(
-				_custom_weapon_node, "WandShaft",
-				LowPolyMeshes.lathe("wpn_wand_shaft_v2", [
-					Vector3(0.034, -0.10, 0.90),
-					Vector3(0.026, 0.28, 0.98),
-					Vector3(0.017, 0.68, 1.06),
-				], 6),
-				wand_mat, Vector3(0.0, 0.0, 0.0), Vector3(-90.0, 0.0, 0.0)
-			)
-			LowPolyMeshes.add_detail(
-				_custom_weapon_node, "WandCollar",
-				LowPolyMeshes.beveled_block("wpn_wand_collar", Vector3(0.072, 0.072, 0.06), 0.014),
-				trim_mat, Vector3(0.0, 0.0, -0.12)
-			)
-			LowPolyMeshes.add_detail(
-				_custom_weapon_node, "WandTip",
-				LowPolyMeshes.crystal("wpn_wand_tip", 0.085, 0.22, 5),
-				_staff_orb_mat, Vector3(0.0, 0.0, -0.76), Vector3(-90.0, 0.0, 0.0)
-			)
-			_weapon_muzzle_marker = Marker3D.new()
-			_weapon_muzzle_marker.name = "WeaponMuzzle"
-			_weapon_muzzle_marker.position = Vector3(0.0, 0.0, -0.88)
-			_custom_weapon_node.add_child(_weapon_muzzle_marker)
-
+	var tip_marker: Marker3D = built.get("tip_marker", null) as Marker3D
+	var inner_marker: Marker3D = built.get("inner_marker", null) as Marker3D
 	if tip_marker != null and inner_marker != null:
 		_bind_weapon_trail_markers(tip_marker, inner_marker)
 	else:

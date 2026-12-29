@@ -97,8 +97,8 @@ func rebuild_for_room(
 	RealismPass.enhance_tree(_dynamic_root, 1.2)
 
 	if _dust_particles:
-		_dust_particles.emission_box_extents = Vector3(maxf(4.0, half_w - 1.4), 0.45, maxf(4.0, half_d - 1.4))
-		_dust_particles.position = Vector3(0.0, 2.4, 0.0)
+		_dust_particles.emission_box_extents = Vector3(maxf(4.0, half_w - 1.4), 0.35, maxf(4.0, half_d - 1.4))
+		_dust_particles.position = Vector3(0.0, 2.85, 0.0)
 
 	set_theme(torch_color, torch_energy, accent_color)
 	_apply_active_state()

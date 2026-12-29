@@ -103,12 +103,13 @@ void fragment() {
 			}
 		}
 	} else {
-		if (length(v_world_pos - cutout_cam_pos) < 0.36) {
+		vec3 cam_world = INV_VIEW_MATRIX[3].xyz;
+		if (length(v_world_pos - cam_world) < 0.42) {
 			discard;
 		}
 	}
 
-	ALBEDO = albedo_color.rgb * COLOR.rgb;
+	ALBEDO = clamp(albedo_color.rgb * COLOR.rgb, vec3(0.0), vec3(3.0));
 	METALLIC = metallic_val;
 	ROUGHNESS = roughness_val;
 
@@ -117,6 +118,6 @@ void fragment() {
 		emit_col += vec3(0.35, 0.72, 1.0) * rim_glow;
 	}
 	if (length(emit_col) > 0.001) {
-		EMISSION = emit_col;
+		EMISSION = clamp(emit_col, vec3(0.0), vec3(3.2));
 	}
 }

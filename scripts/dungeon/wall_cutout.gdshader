@@ -24,7 +24,8 @@ varying vec3 v_world_normal;
 
 void vertex() {
 	v_world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	v_world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	vec3 wn_raw = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	v_world_normal = wn_raw / max(length(wn_raw), 0.0001);
 }
 
 float bayer4x4(vec2 p) {
@@ -57,6 +58,7 @@ vec2 parallax_offset(vec2 base_uv, vec2 view_tan, float view_n, float depth) {
 }
 
 void fragment() {
+	vec3 cam_world = INV_VIEW_MATRIX[3].xyz;
 	float rim_glow = 0.0;
 	if (cutout_enabled > 0.5) {
 		float bayer = bayer4x4(FRAGCOORD.xy);
@@ -116,20 +118,23 @@ void fragment() {
 			}
 		}
 	} else {
-		// First-person lens-clip guard: player capsule radius is 0.40m, so anything within 0.36m
-		// of the eye is non-colliding decor/arch/gate geometry intruding into the camera lens.
-		if (length(v_world_pos - cutout_cam_pos) < 0.36) {
+		// First-person lens-clip guard using live GPU camera position (zero uniform lag):
+		// player capsule radius is 0.40m, so anything within 0.42m of the eye is non-colliding
+		// decor/arch/gate geometry intruding into the FP camera lens.
+		if (length(v_world_pos - cam_world) < 0.42) {
 			discard;
 		}
 	}
 
-	// Triplanar stone sampling with 3D parallax relief, skipping near-zero axes for speed
-	vec3 wn = normalize(v_world_normal);
-	vec3 blend = pow(abs(wn), vec3(4.0));
+	// Triplanar stone sampling with 3D parallax relief (100% NaN-safe on iOS Safari Metal WebGL2)
+	vec3 wn = v_world_normal / max(length(v_world_normal), 0.0001);
+	vec3 aw = abs(wn);
+	vec3 aw2 = aw * aw;
+	vec3 blend = aw2 * aw2;
 	blend /= max(blend.x + blend.y + blend.z, 0.0001);
 
-	vec3 cam_world = INV_VIEW_MATRIX[3].xyz;
-	vec3 view_w = normalize(cam_world - v_world_pos);
+	vec3 to_cam = cam_world - v_world_pos;
+	vec3 view_w = to_cam / max(length(to_cam), 0.0001);
 	float p_depth = parallax_depth * (1.0 - ceiling_prop * 0.65);
 
 	vec3 tex_alb = vec3(0.0);
@@ -144,7 +149,8 @@ void fragment() {
 		vec4 nx_s = texture(normal_tex, uv_x);
 		h_tri += nx_s.a * blend.x;
 		vec3 nx = (nx_s.rgb * 2.0 - 1.0) * vec3(normal_strength, normal_strength, 1.0);
-		accum_wn += normalize(vec3(wn.x, nx.y, nx.x)) * blend.x;
+		vec3 vx = vec3(wn.x, nx.y, nx.x);
+		accum_wn += (vx / max(length(vx), 0.0001)) * blend.x;
 	}
 	if (blend.y > 0.02) {
 		vec2 uv_y = parallax_offset(v_world_pos.xz * uv_scale, view_w.xz, wn.y, p_depth * 0.55);
@@ -153,7 +159,8 @@ void fragment() {
 		vec4 ny_s = texture(normal_tex, uv_y);
 		h_tri += ny_s.a * blend.y;
 		vec3 ny = (ny_s.rgb * 2.0 - 1.0) * vec3(normal_strength, normal_strength, 1.0);
-		accum_wn += normalize(vec3(ny.x, wn.y, ny.y)) * blend.y;
+		vec3 vy = vec3(ny.x, wn.y, ny.y);
+		accum_wn += (vy / max(length(vy), 0.0001)) * blend.y;
 	}
 	if (blend.z > 0.02) {
 		vec2 uv_z = parallax_offset(v_world_pos.xy * uv_scale, view_w.xy, wn.z, p_depth);
@@ -162,25 +169,27 @@ void fragment() {
 		vec4 nz_s = texture(normal_tex, uv_z);
 		h_tri += nz_s.a * blend.z;
 		vec3 nz = (nz_s.rgb * 2.0 - 1.0) * vec3(normal_strength, normal_strength, 1.0);
-		accum_wn += normalize(vec3(nz.x, nz.y, wn.z)) * blend.z;
+		vec3 vz = vec3(nz.x, nz.y, wn.z);
+		accum_wn += (vz / max(length(vz), 0.0001)) * blend.z;
 	}
 
-	vec3 final_wn = normalize(accum_wn);
+	vec3 final_wn = accum_wn / max(length(accum_wn), 0.0001);
 
 	// Cavity AO: deeply recessed mortar stays dark while protruding stone faces pop brightly
 	float cavity_ao = mix(0.46, 1.12, smoothstep(0.05, 0.58, h_tri));
 
-	vec3 final_albedo = tex_alb * albedo_color.rgb * cavity_ao;
+	vec3 final_albedo = clamp(tex_alb * albedo_color.rgb * cavity_ao, vec3(0.0), vec3(3.0));
 	ALBEDO = final_albedo;
 	ROUGHNESS = clamp(tex_rough, 0.42, 0.99);
 	METALLIC = metallic_val;
 	SPECULAR = mix(0.18, 0.62, smoothstep(0.12, 0.65, h_tri));
-	NORMAL = normalize((VIEW_MATRIX * vec4(final_wn, 0.0)).xyz);
+	vec3 view_n = (VIEW_MATRIX * vec4(final_wn, 0.0)).xyz;
+	NORMAL = view_n / max(length(view_n), 0.0001);
 	vec3 emit_col = final_albedo * self_illumination;
 	if (rim_glow > 0.01) {
 		emit_col += vec3(0.35, 0.72, 1.0) * rim_glow;
 	}
 	if (length(emit_col) > 0.001) {
-		EMISSION = emit_col;
+		EMISSION = clamp(emit_col, vec3(0.0), vec3(3.2));
 	}
 }
