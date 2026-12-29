@@ -19,6 +19,12 @@ const BOSS_SCENE: PackedScene = preload("res://scenes/enemies/boss_warden.tscn")
 const BOSS_CULTIST_GOD_SCENE: PackedScene = preload("res://scenes/enemies/boss_cultist_god.tscn")
 const HAZARD_ORB_SCENE: PackedScene = preload("res://scenes/enemies/hazard_orb.tscn")
 
+# Boss-milestone difficulty scaling: steps up at every boss fight (5 boss rooms total),
+# reaching +100% HP (2.0x), +35% damage, and +12% speed by the final boss (+20% HP / +7% DMG / +2.4% SPD per boss).
+const BOSS_PROGRESS_HP_BONUS: float = 1.0
+const BOSS_PROGRESS_DMG_BONUS: float = 0.35
+const BOSS_PROGRESS_SPD_BONUS: float = 0.12
+
 @export var arena_path: NodePath = NodePath("../Arena")
 @export var world_env_path: NodePath = NodePath("../WorldEnvironment")
 @export var enemy_container_path: NodePath = NodePath("../Enemies")
@@ -721,13 +727,38 @@ func _count_sealed_enemies() -> int:
 	return total
 
 
+func _get_zone_difficulty_multipliers() -> Dictionary:
+	var diff: Dictionary = GameState.get_difficulty_info()
+	var loop_hp: float = 1.0 + float(_floor_loop - 1) * 0.35
+	var loop_dmg: float = 1.0 + float(_floor_loop - 1) * 0.25
+	var loop_spd: float = 1.0 + minf(0.35, float(_floor_loop - 1) * 0.06)
+
+	var total_boss_rooms: int = 0
+	var boss_tier: int = 0
+	for i in range(_zones.size()):
+		if bool(_zones[i].get("is_boss", false)):
+			total_boss_rooms += 1
+			if i <= _current_zone_index:
+				boss_tier += 1
+	var boss_progress: float = clampf(float(boss_tier) / float(maxi(1, total_boss_rooms)), 0.0, 1.0)
+	var tier_hp: float = 1.0 + boss_progress * BOSS_PROGRESS_HP_BONUS
+	var tier_dmg: float = 1.0 + boss_progress * BOSS_PROGRESS_DMG_BONUS
+	var tier_spd: float = 1.0 + boss_progress * BOSS_PROGRESS_SPD_BONUS
+
+	# Baseline 1.28x HP pacing stretches full 13-room Adventurer runs closer to ~20 minutes
+	return {
+		"hp_mult": float(diff["hp_mult"]) * loop_hp * tier_hp * 1.28,
+		"dmg_mult": float(diff["damage_mult"]) * loop_dmg * tier_dmg,
+		"spd_mult": float(diff["speed_mult"]) * loop_spd * tier_spd,
+	}
+
+
 func _spawn_zone_encounters(zone: Dictionary) -> void:
 	if _enemy_container == null or _current_chunk == null:
 		return
 
-	var diff: Dictionary = GameState.get_difficulty_info()
-	var loop_spd: float = 1.0 + minf(0.35, float(_floor_loop - 1) * 0.06)
-	var spd_mult: float = float(diff["speed_mult"]) * loop_spd
+	var mults: Dictionary = _get_zone_difficulty_multipliers()
+	var spd_mult: float = float(mults["spd_mult"])
 	var chunk_origin: Vector3 = _current_chunk.global_position
 	var layout: Dictionary = _current_chunk.layout_data
 
@@ -751,14 +782,10 @@ func _spawn_zone_encounters(zone: Dictionary) -> void:
 func _spawn_enemy_specs(specs: Array) -> void:
 	if _enemy_container == null or _current_chunk == null:
 		return
-	var diff: Dictionary = GameState.get_difficulty_info()
-	var loop_hp: float = 1.0 + float(_floor_loop - 1) * 0.35
-	var loop_dmg: float = 1.0 + float(_floor_loop - 1) * 0.25
-	var loop_spd: float = 1.0 + minf(0.35, float(_floor_loop - 1) * 0.06)
-	# Baseline 1.28x HP pacing stretches full 13-room Adventurer runs closer to ~20 minutes
-	var hp_mult: float = float(diff["hp_mult"]) * loop_hp * 1.28
-	var dmg_mult: float = float(diff["damage_mult"]) * loop_dmg
-	var spd_mult: float = float(diff["speed_mult"]) * loop_spd
+	var mults: Dictionary = _get_zone_difficulty_multipliers()
+	var hp_mult: float = float(mults["hp_mult"])
+	var dmg_mult: float = float(mults["dmg_mult"])
+	var spd_mult: float = float(mults["spd_mult"])
 	var chunk_origin: Vector3 = _current_chunk.global_position
 
 	for e_spec in specs:
