@@ -109,7 +109,7 @@ void fragment() {
 		}
 	}
 
-	ALBEDO = clamp(albedo_color.rgb * COLOR.rgb, vec3(0.0), vec3(3.0));
+	ALBEDO = clamp(albedo_color.rgb * clamp(COLOR.rgb, vec3(0.0), vec3(2.0)), vec3(0.0), vec3(3.0));
 	METALLIC = metallic_val;
 	ROUGHNESS = roughness_val;
 
@@ -117,7 +117,5 @@ void fragment() {
 	if (rim_glow > 0.01) {
 		emit_col += vec3(0.35, 0.72, 1.0) * rim_glow;
 	}
-	if (length(emit_col) > 0.001) {
-		EMISSION = clamp(emit_col, vec3(0.0), vec3(3.2));
-	}
+	EMISSION = clamp(emit_col, vec3(0.0), vec3(3.2));
 }

@@ -189,7 +189,5 @@ void fragment() {
 	if (rim_glow > 0.01) {
 		emit_col += vec3(0.35, 0.72, 1.0) * rim_glow;
 	}
-	if (length(emit_col) > 0.001) {
-		EMISSION = clamp(emit_col, vec3(0.0), vec3(3.2));
-	}
+	EMISSION = clamp(emit_col, vec3(0.0), vec3(3.2));
 }

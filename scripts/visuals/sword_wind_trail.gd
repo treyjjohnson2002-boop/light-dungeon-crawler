@@ -128,8 +128,10 @@ func _rebuild_mesh() -> void:
 		# Taper ribbon width softly toward the tail so it ends in a pointed wind wisp
 		var tapered_inner: Vector3 = tip_p.lerp(inner_p, lerpf(0.18, 1.0, arc_ratio))
 
+		_imm_mesh.surface_set_normal(Vector3.UP)
 		_imm_mesh.surface_set_color(Color(base_wind.r, base_wind.g, base_wind.b, fade * 0.34))
 		_imm_mesh.surface_add_vertex(tip_p)
+		_imm_mesh.surface_set_normal(Vector3.UP)
 		_imm_mesh.surface_set_color(Color(base_wind.r, base_wind.g, base_wind.b, 0.0))
 		_imm_mesh.surface_add_vertex(tapered_inner)
 	_imm_mesh.surface_end()
@@ -146,8 +148,10 @@ func _rebuild_mesh() -> void:
 		# Narrow 13% tip band forming a crisp translucent ghost edge line
 		var rim_inner: Vector3 = tip_p.lerp(inner_p, lerpf(0.06, 0.14, arc_ratio))
 
+		_imm_mesh.surface_set_normal(Vector3.UP)
 		_imm_mesh.surface_set_color(Color(ghost_edge.r, ghost_edge.g, ghost_edge.b, edge_fade * 0.78))
 		_imm_mesh.surface_add_vertex(tip_p)
+		_imm_mesh.surface_set_normal(Vector3.UP)
 		_imm_mesh.surface_set_color(Color(ghost_edge.r, ghost_edge.g, ghost_edge.b, edge_fade * 0.08))
 		_imm_mesh.surface_add_vertex(rim_inner)
 	_imm_mesh.surface_end()

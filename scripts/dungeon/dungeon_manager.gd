@@ -682,6 +682,11 @@ func _on_player_entered_preloaded_chunk(chunk: DungeonRoomChunk) -> void:
 func _apply_brightness() -> void:
 	if _world_env and _world_env.environment:
 		GameState.apply_brightness_to_environment(_world_env.environment, 1.08, 0.52)
+	if GameState.is_mobile_platform():
+		var dir_light: DirectionalLight3D = get_parent().get_node_or_null("DirectionalLight3D") as DirectionalLight3D
+		if dir_light:
+			var t: float = clampf((GameState.brightness_level - 0.6) / 1.0, 0.0, 1.0)
+			dir_light.light_energy = 0.72 * lerpf(0.74, 1.36, t)
 
 
 func _apply_environment_palette(zone: Dictionary) -> void:

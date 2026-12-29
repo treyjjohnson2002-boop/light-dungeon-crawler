@@ -45,6 +45,11 @@ func setup(
 	_build_door(theme_id, stone_color, accent_color)
 
 
+func set_light_active(active: bool) -> void:
+	if _sconce_light != null and is_instance_valid(_sconce_light):
+		_sconce_light.visible = active
+
+
 func _build_door(theme_id: String, stone_color: Color, accent_color: Color) -> void:
 	if _hinge_pivot != null:
 		return

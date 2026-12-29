@@ -599,8 +599,17 @@ func apply_brightness_to_environment(env: Environment, base_exposure: float, bas
 		return
 	var b: float = clampf(brightness_level, 0.6, 1.6)
 	var t: float = clampf((b - 0.6) / 1.0, 0.0, 1.0)
-	env.tonemap_exposure = base_exposure * b
-	env.ambient_light_energy = base_ambient_energy * lerpf(0.62, 1.55, t)
+	if is_mobile_platform():
+		# Keep GL Compatibility rendering 3D directly into the default WebGL2 framebuffer
+		# on mobile/iOS (no offscreen RGBA16F HDR FBO or CopyEffects post-process blit).
+		env.glow_enabled = false
+		env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+		env.tonemap_exposure = 1.0
+		env.adjustment_enabled = false
+		env.ambient_light_energy = base_ambient_energy * clampf(base_exposure, 0.9, 1.25) * lerpf(0.68, 1.62, t)
+	else:
+		env.tonemap_exposure = base_exposure * b
+		env.ambient_light_energy = base_ambient_energy * lerpf(0.62, 1.55, t)
 
 
 func reset_settings_to_defaults() -> void:

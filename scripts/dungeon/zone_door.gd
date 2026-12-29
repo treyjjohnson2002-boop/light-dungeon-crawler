@@ -43,6 +43,11 @@ func set_theme(theme_id: String, stone_color: Color) -> void:
 		DungeonTextures.apply_cutout_wall_theme(_gate_mat, stone_color.darkened(0.12), theme_id, 0.62, 0.12 if theme_id == "cave" else 0.42)
 
 
+func set_light_active(active: bool) -> void:
+	if _beacon_light != null and is_instance_valid(_beacon_light):
+		_beacon_light.visible = active
+
+
 func _build_doorway() -> void:
 	_frame_mat = DungeonTextures.create_cutout_wall_material(Color(0.34, 0.31, 0.39, 1.0), 0.55)
 

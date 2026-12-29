@@ -35,6 +35,9 @@ var _entry_triggered: bool = false
 
 var _local_wall_rects: Array = []
 var _active_pillars: Array = []
+var _connector_light: OmniLight3D = null
+var _extra_lights: Array = []
+var _chamber_doors: Array = []
 
 
 func build_chunk(
@@ -270,6 +273,7 @@ func _build_north_connector_hallway(torch_col: Color) -> void:
 	hall_light.light_energy = 2.4
 	hall_light.omni_range = 10.5
 	add_child(hall_light)
+	_connector_light = hall_light
 
 
 func _build_north_zone_door(zone: Dictionary) -> void:
@@ -383,6 +387,7 @@ func _build_interior_structure(layout: Dictionary, zone: Dictionary) -> void:
 			float(d_spec.get("swing_sign", 1.0))
 		)
 		door.door_opened.connect(func(rid: String, d: ChamberDoor) -> void: chamber_door_opened.emit(rid, d))
+		_chamber_doors.append(door)
 
 	for l_spec in layout.get("extra_lights", []):
 		var light: OmniLight3D = OmniLight3D.new()
@@ -391,6 +396,7 @@ func _build_interior_structure(layout: Dictionary, zone: Dictionary) -> void:
 		light.light_energy = float(l_spec.get("energy", 2.3))
 		light.omni_range = 10.5
 		add_child(light)
+		_extra_lights.append(light)
 
 
 func shift_pillars(layout: Array, stone_color: Color, glow_color: Color, instant: bool = false, warning_delay: float = 0.35) -> void:
@@ -425,6 +431,16 @@ func apply_theme_shift(torch_col: Color, energy: float, accent_col: Color) -> vo
 func set_room_active(active: bool) -> void:
 	if atmosphere != null and is_instance_valid(atmosphere):
 		atmosphere.set_room_active(active)
+	if _connector_light != null and is_instance_valid(_connector_light):
+		_connector_light.visible = active
+	if zone_door != null and is_instance_valid(zone_door):
+		zone_door.set_light_active(active)
+	for extra_light in _extra_lights:
+		if is_instance_valid(extra_light):
+			(extra_light as OmniLight3D).visible = active
+	for door in _chamber_doors:
+		if is_instance_valid(door):
+			(door as ChamberDoor).set_light_active(active)
 
 
 func clamp_local_pos(raw_pos: Vector3, margin_x: float = 2.4, margin_z: float = 2.6) -> Vector3:

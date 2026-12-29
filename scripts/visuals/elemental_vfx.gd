@@ -73,7 +73,14 @@ static var _grad_cache: Dictionary = {}
 static var _active_bursts: Array = []
 static var _active_flash_lights: Array = []
 const MAX_ACTIVE_BURSTS: int = 4
+const MAX_ACTIVE_BURSTS_MOBILE: int = 2
 const MAX_ACTIVE_FLASH_LIGHTS: int = 1
+
+
+static func _particle_amount(desktop_amount: int) -> int:
+	if GameState.is_mobile_platform():
+		return maxi(4, int(round(float(desktop_amount) * 0.55)))
+	return desktop_amount
 
 
 static func _make_particle_mat(
@@ -186,7 +193,7 @@ static func _build_fire_vfx(rig: Node3D, radius: float, is_projectile: bool) -> 
 	flame.material_override = _make_particle_mat(Color(1.0, 0.92, 0.72, 1.0), true, true)
 	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	flame.local_coords = false
-	flame.amount = 20 if is_projectile else 12
+	flame.amount = _particle_amount(20 if is_projectile else 12)
 	flame.lifetime = 0.36 if is_projectile else 0.52
 	flame.preprocess = 0.1
 	flame.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
@@ -219,7 +226,7 @@ static func _build_fire_vfx(rig: Node3D, radius: float, is_projectile: bool) -> 
 	smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	smoke.local_coords = false
 	smoke.position = Vector3(0.0, 0.10, 0.0)
-	smoke.amount = 14 if is_projectile else 9
+	smoke.amount = _particle_amount(14 if is_projectile else 9)
 	smoke.lifetime = 0.68 if is_projectile else 0.88
 	smoke.preprocess = 0.15
 	smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
@@ -253,7 +260,7 @@ static func _build_frost_vfx(rig: Node3D, radius: float, is_projectile: bool) ->
 	snow.material_override = _make_particle_mat(Color(0.86, 0.98, 1.0, 1.0), true, true)
 	snow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	snow.local_coords = false
-	snow.amount = 28 if is_projectile else 14
+	snow.amount = _particle_amount(28 if is_projectile else 14)
 	snow.lifetime = 0.65 if is_projectile else 0.95
 	snow.preprocess = 0.12
 	snow.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
@@ -286,7 +293,7 @@ static func _build_frost_vfx(rig: Node3D, radius: float, is_projectile: bool) ->
 		frost_mist.material_override = _make_particle_mat(Color(0.76, 0.96, 1.0, 1.0), true, true)
 		frost_mist.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		frost_mist.local_coords = false
-		frost_mist.amount = 12
+		frost_mist.amount = _particle_amount(12)
 		frost_mist.lifetime = 0.42
 		frost_mist.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 		frost_mist.emission_sphere_radius = maxf(0.08, radius * 0.6)
@@ -313,7 +320,8 @@ static func _build_lightning_vfx(rig: Node3D, radius: float, is_projectile: bool
 	var tendrils: LightningTendrils = LightningTendrils.new()
 	tendrils.name = "LightningTendrils"
 	rig.add_child(tendrils)
-	var t_count: int = 5 if is_projectile else 4
+	var is_mobile: bool = GameState.is_mobile_platform()
+	var t_count: int = (3 if is_projectile else 2) if is_mobile else (5 if is_projectile else 4)
 	var t_min: float = maxf(0.28, radius * 1.15)
 	var t_max: float = maxf(0.64, radius * 2.25)
 	var t_thick: float = 0.032 if is_projectile else 0.036
@@ -326,7 +334,7 @@ static func _build_lightning_vfx(rig: Node3D, radius: float, is_projectile: bool
 	sparks.material_override = _make_particle_mat(Color(0.74, 0.34, 1.0, 1.0), true, true)
 	sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sparks.local_coords = false
-	sparks.amount = 14 if is_projectile else 9
+	sparks.amount = _particle_amount(14 if is_projectile else 9)
 	sparks.lifetime = 0.26
 	sparks.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	sparks.emission_sphere_radius = maxf(0.08, radius * 0.8)
@@ -359,7 +367,7 @@ static func _build_poison_vfx(rig: Node3D, radius: float, is_projectile: bool) -
 	drips.material_override = _make_particle_mat(Color(0.44, 1.0, 0.22, 1.0), true, true)
 	drips.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	drips.local_coords = false
-	drips.amount = 22 if is_projectile else 12
+	drips.amount = _particle_amount(22 if is_projectile else 12)
 	drips.lifetime = 0.52 if is_projectile else 0.62
 	drips.preprocess = 0.1
 	drips.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
@@ -389,7 +397,7 @@ static func _build_poison_vfx(rig: Node3D, radius: float, is_projectile: bool) -
 	fumes.material_override = _make_particle_mat(Color(0.32, 0.94, 0.26, 1.0), true, true)
 	fumes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	fumes.local_coords = false
-	fumes.amount = 10 if is_projectile else 7
+	fumes.amount = _particle_amount(10 if is_projectile else 7)
 	fumes.lifetime = 0.58
 	fumes.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	fumes.emission_sphere_radius = maxf(0.08, radius * 0.72)
@@ -426,7 +434,8 @@ static func spawn_lightning_arc(
 	var arc: LightningTendrils = LightningTendrils.new()
 	parent.add_child(arc)
 	arc.global_position = (start_pos + end_pos) * 0.5
-	arc.setup_arc(start_pos, end_pos, color, duration, thickness, branches)
+	var eff_branches: int = mini(branches, 1) if GameState.is_mobile_platform() else branches
+	arc.setup_arc(start_pos, end_pos, color, duration, thickness, eff_branches)
 
 
 ## Spawns a one-shot elemental impact/explosion burst at world_pos and auto-frees it.
@@ -447,7 +456,8 @@ static func spawn_impact_burst(
 		if is_instance_valid(b):
 			alive_bursts.append(b)
 	_active_bursts = alive_bursts
-	if _active_bursts.size() >= MAX_ACTIVE_BURSTS:
+	var max_bursts: int = MAX_ACTIVE_BURSTS_MOBILE if GameState.is_mobile_platform() else MAX_ACTIVE_BURSTS
+	while _active_bursts.size() >= max_bursts:
 		var oldest: Node = _active_bursts.pop_front()
 		if is_instance_valid(oldest):
 			oldest.queue_free()
@@ -474,7 +484,7 @@ static func spawn_impact_burst(
 		"fire":
 			burst.mesh = _get_flame_mesh()
 			burst.material_override = _make_particle_mat(Color(1.0, 0.88, 0.55, 1.0), true, true)
-			burst.amount = maxi(6, int(round(12 * scale_mult)))
+			burst.amount = _particle_amount(maxi(6, int(round(12 * scale_mult))))
 			burst.lifetime = 0.44
 			burst.gravity = Vector3(0.0, 4.2, 0.0)
 			burst.initial_velocity_min = 2.2 * scale_mult
@@ -492,7 +502,7 @@ static func spawn_impact_burst(
 				smoke.one_shot = true
 				smoke.explosiveness = 0.85
 				smoke.local_coords = false
-				smoke.amount = maxi(5, int(round(8 * scale_mult)))
+				smoke.amount = _particle_amount(maxi(5, int(round(8 * scale_mult))))
 				smoke.lifetime = 0.62
 				smoke.spread = 160.0
 				smoke.gravity = Vector3(0.0, 2.8, 0.0)
@@ -510,7 +520,7 @@ static func spawn_impact_burst(
 		"frost":
 			burst.mesh = _get_snow_mesh()
 			burst.material_override = _make_particle_mat(Color(0.84, 0.98, 1.0, 1.0), true, true)
-			burst.amount = maxi(6, int(round(14 * scale_mult)))
+			burst.amount = _particle_amount(maxi(6, int(round(14 * scale_mult))))
 			burst.lifetime = 0.56
 			burst.gravity = Vector3(0.0, -3.4, 0.0)
 			burst.initial_velocity_min = 1.8 * scale_mult
@@ -523,7 +533,7 @@ static func spawn_impact_burst(
 		"lightning":
 			burst.mesh = _get_spark_mesh()
 			burst.material_override = _make_particle_mat(Color(0.74, 0.34, 1.0, 1.0), true, true)
-			burst.amount = maxi(6, int(round(11 * scale_mult)))
+			burst.amount = _particle_amount(maxi(6, int(round(11 * scale_mult))))
 			burst.lifetime = 0.34
 			burst.gravity = Vector3(0.0, -2.0, 0.0)
 			burst.initial_velocity_min = 3.0 * scale_mult
@@ -535,8 +545,9 @@ static func spawn_impact_burst(
 			# Crackling burst of mini 3D dark-glowing purple lightning tendrils at impact point
 			impact_tendrils = LightningTendrils.new()
 			root.add_child(impact_tendrils)
+			var impact_t_count: int = 2 if GameState.is_mobile_platform() else maxi(3, int(round(4 * scale_mult)))
 			impact_tendrils.setup_ambient(
-				maxi(3, int(round(4 * scale_mult))),
+				impact_t_count,
 				0.18 * scale_mult,
 				0.55 * scale_mult,
 				1.25 * scale_mult,
@@ -547,7 +558,7 @@ static func spawn_impact_burst(
 		"poison":
 			burst.mesh = _get_acid_drop_mesh()
 			burst.material_override = _make_particle_mat(Color(0.44, 1.0, 0.24, 1.0), true, true)
-			burst.amount = maxi(6, int(round(13 * scale_mult)))
+			burst.amount = _particle_amount(maxi(6, int(round(13 * scale_mult))))
 			burst.lifetime = 0.50
 			burst.direction = Vector3(0.0, 0.55, 0.0)
 			burst.spread = 115.0
