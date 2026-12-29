@@ -11,8 +11,9 @@ const DUNGEON_TIPS: Array = [
 	"Tip: Destroy Spider Nests and Cultist Obelisks quickly to stop enemy reinforcements.",
 	"Tip: Open sealed side doors (E) in Ruins and Fortress rooms to uncover hidden chambers and loot.",
 	"Tip: Visit Bram the Peddler beside the North Gate after clearing a room to buy gear and sell extras.",
-	"Tip: Hold LMB with a Bow to draw heavier, faster, higher-damage arrows — watch your stamina!",
-	"Tip: Equip a Spell Ring alongside a sword or axe to cast elemental spells with RMB.",
+	"Tip: Hold LMB with a Bow to draw heavier, faster, higher-damage arrows — RMB always fires your Volley!",
+	"Tip: Equip a Spell Ring with melee for RMB Spells, or with a Bow to blend a dual-element visual mixture & bonus DMG.",
+	"Tip: Hold cast to charge spells like a bow — tap for cheap quick bolts or hold to channel more Mana for heavier hits (M = Mana Potion).",
 	"Tip: Dash (Shift) grants brief invulnerability frames to dodge boss shockwaves and projectiles.",
 ]
 

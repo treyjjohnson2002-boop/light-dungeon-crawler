@@ -114,8 +114,8 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 					_telegraph_mat.albedo_color = Color(0.45, lerpf(0.86, 0.96, t), 1.0, 0.36 + t * 0.36)
 					_telegraph_mat.emission = Color(0.42, 0.90, 1.0)
 				elif variant_id == "stormforged":
-					_telegraph_mat.albedo_color = Color(1.0, lerpf(0.95, 0.85, t), 0.25, 0.38 + t * 0.36)
-					_telegraph_mat.emission = Color(0.98, 0.92, 0.30)
+					_telegraph_mat.albedo_color = Color(lerpf(0.46, 0.68, t), 0.16, 1.0, 0.38 + t * 0.36)
+					_telegraph_mat.emission = Color(0.64, 0.22, 1.0)
 				else:
 					_telegraph_mat.albedo_color = Color(1.0, lerpf(0.55, 0.15, t), 0.1, 0.35 + t * 0.35)
 				_telegraph_mat.emission_energy_multiplier = 1.2 + t * 2.5
@@ -171,7 +171,7 @@ func _trigger_slam() -> void:
 			for i in range(5):
 				var ang: float = (TAU / 5.0) * float(i) + randf_range(-0.25, 0.25)
 				var end_p: Vector3 = origin + Vector3(cos(ang) * slam_radius, randf_range(-0.1, 0.65), sin(ang) * slam_radius)
-				ElementalVFX.spawn_lightning_arc(scene_root, origin + Vector3(0.0, 0.45, 0.0), end_p, Color(0.98, 0.96, 0.48, 1.0), 0.30, 0.055, 1)
+				ElementalVFX.spawn_lightning_arc(scene_root, origin + Vector3(0.0, 0.45, 0.0), end_p, Color(0.66, 0.24, 1.0, 1.0), 0.30, 0.055, 1)
 
 
 func _start_recover() -> void:

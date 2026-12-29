@@ -352,14 +352,20 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 			sword_inner_marker.position = Vector3(0.0, 0.0, -0.28)
 			sword.add_child(sword_inner_marker)
 
-	# 8. Articulated Left Casting Arm (shoulder + bent elbow + wrist cuff + spinning crystal)
+	# 8. Articulated Left Casting Arm (shoulder + bent elbow + wrist cuff + gauntlet hand + spinning crystal)
 	var left_elbow_pivot: Node3D = null
+	var left_arm_mesh: MeshInstance3D = null
+	var left_forearm_mesh: MeshInstance3D = null
+	var left_cuff_mesh: MeshInstance3D = null
+	var left_hand_mesh: MeshInstance3D = null
+	var left_hand_socket: Marker3D = null
 	var c_pivot: Node3D = visual.get_node_or_null("CastArmPivot") as Node3D
 	if c_pivot:
 		c_pivot.position = Vector3(-0.41, 1.16, 0.02)
 		var l_sleeve_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.22, 0.38, 0.66, 1.0), 0.10, 0.62)
 		var l_arm: MeshInstance3D = c_pivot.get_node_or_null("LeftArmMesh") as MeshInstance3D
 		if l_arm:
+			left_arm_mesh = l_arm
 			var existing_l: Material = l_arm.get_surface_override_material(0)
 			if existing_l == null and l_arm.mesh != null and l_arm.mesh.get_surface_count() > 0:
 				existing_l = l_arm.mesh.surface_get_material(0)
@@ -387,7 +393,7 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 			LowPolyMeshes.beveled_block("hero_elbow_cap", Vector3(0.15, 0.14, 0.14), 0.035),
 			steel_mat, Vector3(0.0, 0.0, 0.02)
 		)
-		LowPolyMeshes.add_detail(
+		left_forearm_mesh = LowPolyMeshes.add_detail(
 			left_elbow_pivot, "LeftForearm",
 			LowPolyMeshes.beveled_block("hero_forearm_gauntlet", Vector3(0.155, 0.155, 0.30), 0.03, Vector2(0.95, 0.95), Vector2(0.82, 0.92)),
 			l_sleeve_mat.duplicate(), Vector3(0.0, 0.0, -0.14)
@@ -395,6 +401,7 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 
 		var cuff: MeshInstance3D = c_pivot.get_node_or_null("CastCuffMesh") as MeshInstance3D
 		if cuff:
+			left_cuff_mesh = cuff
 			cuff.reparent(left_elbow_pivot, false)
 			LowPolyMeshes.swap_mesh(
 				cuff,
@@ -406,6 +413,16 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 			)
 			cuff.position = Vector3(0.0, 0.0, -0.27)
 			cuff.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+		left_hand_mesh = LowPolyMeshes.add_detail(
+			left_elbow_pivot, "LeftHandMesh",
+			LowPolyMeshes.beveled_block("hero_gauntlet_hand", Vector3(0.115, 0.105, 0.115), 0.026, Vector2(0.95, 0.92), Vector2(0.84, 0.86)),
+			dark_leather_mat, Vector3(0.0, 0.0, -0.32)
+		)
+		left_hand_socket = Marker3D.new()
+		left_hand_socket.name = "LeftHandSocket"
+		left_hand_socket.position = Vector3(0.0, 0.0, -0.35)
+		left_elbow_pivot.add_child(left_hand_socket)
+
 		var orb: MeshInstance3D = c_pivot.get_node_or_null("CastOrbMesh") as MeshInstance3D
 		if orb:
 			orb.reparent(left_elbow_pivot, false)
@@ -429,6 +446,11 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 		"weapon_hand_pivot": weapon_hand_pivot,
 		"default_sword_root": default_sword_root,
 		"left_elbow_pivot": left_elbow_pivot,
+		"left_arm_mesh": left_arm_mesh,
+		"left_forearm_mesh": left_forearm_mesh,
+		"left_cuff_mesh": left_cuff_mesh,
+		"left_hand_mesh": left_hand_mesh,
+		"left_hand_socket": left_hand_socket,
 		"sword_tip_marker": sword_tip_marker,
 		"sword_inner_marker": sword_inner_marker,
 	}
@@ -695,7 +717,7 @@ static func upgrade_brute(brute: Node3D, variant_id: String = "base") -> void:
 		stone_mat = LowPolyMeshes.make_mat(Color(0.18, 0.20, 0.28, 1.0), 0.56, 0.44)
 		dark_rock = LowPolyMeshes.make_mat(Color(0.12, 0.13, 0.20, 1.0), 0.64, 0.40)
 		crystal_mat = LowPolyMeshes.make_mat(
-			Color(1.0, 0.95, 0.42, 1.0), 0.24, 0.20, Color(0.95, 0.90, 0.32, 1.0), 3.1
+			Color(0.32, 0.10, 0.58, 1.0), 0.24, 0.20, Color(0.66, 0.24, 1.0, 1.0), 3.1
 		)
 
 	var use_custom_mats: bool = (variant_id != "base")
@@ -889,11 +911,11 @@ static func upgrade_cultist(cultist: Node3D, variant_id: String = "base") -> voi
 	var eye_mat: StandardMaterial3D = null
 
 	if variant_id == "storm":
-		robe_mat = LowPolyMeshes.make_mat(Color(0.14, 0.20, 0.42, 1.0), 0.08, 0.74)
-		mantle_mat = LowPolyMeshes.make_mat(Color(0.18, 0.30, 0.58, 1.0), 0.14, 0.66)
-		hood_mat = LowPolyMeshes.make_mat(Color(0.10, 0.15, 0.34, 1.0), 0.10, 0.76)
-		sash_mat = LowPolyMeshes.make_mat(Color(0.98, 0.86, 0.28, 1.0), 0.68, 0.28, Color(0.95, 0.82, 0.20, 1.0), 0.65)
-		orb_mat = LowPolyMeshes.make_mat(Color(1.0, 0.96, 0.45, 1.0), 0.15, 0.18, Color(0.95, 0.92, 0.30, 1.0), 3.0)
+		robe_mat = LowPolyMeshes.make_mat(Color(0.14, 0.14, 0.32, 1.0), 0.08, 0.74)
+		mantle_mat = LowPolyMeshes.make_mat(Color(0.22, 0.16, 0.44, 1.0), 0.14, 0.66)
+		hood_mat = LowPolyMeshes.make_mat(Color(0.10, 0.10, 0.24, 1.0), 0.10, 0.76)
+		sash_mat = LowPolyMeshes.make_mat(Color(0.56, 0.22, 0.92, 1.0), 0.68, 0.28, Color(0.62, 0.24, 1.0, 1.0), 0.75)
+		orb_mat = LowPolyMeshes.make_mat(Color(0.32, 0.10, 0.58, 1.0), 0.15, 0.18, Color(0.66, 0.24, 1.0, 1.0), 3.1)
 		eye_mat = orb_mat
 		gold_mat = sash_mat
 	elif variant_id == "plague":

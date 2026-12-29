@@ -91,7 +91,7 @@ static func humanize_brute(brute: Node3D, variant_id: String) -> void:
 		armor_col = Color(0.78, 0.52, 0.22)
 		armor_metal = 0.8
 		cloth_col = Color(0.14, 0.16, 0.26)
-		glow_col = Color(1.0, 0.92, 0.38)
+		glow_col = Color(0.66, 0.26, 1.0)
 
 	var skin: StandardMaterial3D = _mat(skin_col, 0.0, 0.74)
 	var skin_dark: StandardMaterial3D = _mat(skin_col.darkened(0.22), 0.0, 0.8)

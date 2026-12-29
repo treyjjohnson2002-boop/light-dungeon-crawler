@@ -37,6 +37,12 @@ func _build_merchant_stock() -> void:
 		"unlimited": true,
 	})
 	stock_items.append({
+		"item_id": "mana_potion",
+		"price": InventoryComponent.get_buy_price("mana_potion"),
+		"sold": false,
+		"unlimited": true,
+	})
+	stock_items.append({
 		"item_id": "fury_elixir",
 		"price": InventoryComponent.get_buy_price("fury_elixir"),
 		"sold": false,

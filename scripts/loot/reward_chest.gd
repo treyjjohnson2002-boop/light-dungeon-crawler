@@ -183,6 +183,7 @@ func _build_reward_list(opener: Node3D) -> Array:
 		{"kind": "gold", "amount": gold_chunk},
 		{"kind": "gold", "amount": gold_chunk},
 		{"kind": "item", "item_id": "health_potion", "qty": 2},
+		{"kind": "item", "item_id": "mana_potion", "qty": 1},
 		{"kind": "item", "item_id": "fury_elixir", "qty": 1},
 	]
 

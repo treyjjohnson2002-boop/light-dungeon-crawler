@@ -11,7 +11,7 @@ var _ambient_radius: float = 0.24
 var _ambient_length_min: float = 0.32
 var _ambient_length_max: float = 0.72
 var _thickness: float = 0.032
-var _color: Color = Color(0.88, 0.96, 1.0, 1.0)
+var _color: Color = Color(0.66, 0.24, 1.0, 1.0)
 var _material: StandardMaterial3D
 
 var _arc_start: Vector3 = Vector3.ZERO
@@ -28,7 +28,7 @@ func setup_ambient(
 	radius: float = 0.24,
 	length_min: float = 0.32,
 	length_max: float = 0.74,
-	color: Color = Color(0.88, 0.96, 1.0, 1.0),
+	color: Color = Color(0.66, 0.24, 1.0, 1.0),
 	thickness: float = 0.030
 ) -> void:
 	_is_arc_mode = false
@@ -47,7 +47,7 @@ func setup_ambient(
 func setup_arc(
 	start_world: Vector3,
 	end_world: Vector3,
-	color: Color = Color(0.86, 0.95, 1.0, 1.0),
+	color: Color = Color(0.66, 0.24, 1.0, 1.0),
 	duration: float = 0.24,
 	thickness: float = 0.050,
 	branches: int = 1
@@ -214,8 +214,8 @@ static func build_jagged_bolt_mesh(points: Array, thickness: float, taper_tip: b
 		var t1: float = float(i + 1) / float(count - 1)
 		var w0: float = thickness * (lerpf(1.0, 0.22, t0) if taper_tip else 1.0)
 		var w1: float = thickness * (lerpf(1.0, 0.15, t1) if taper_tip else 1.0)
-		var c0: Color = Color(1.0, 1.0, 1.0, 1.0)
-		var c1: Color = Color(0.88, 0.95, 1.0, 0.85 if taper_tip else 1.0)
+		var c0: Color = Color(0.95, 0.80, 1.0, 1.0)
+		var c1: Color = Color(0.46, 0.14, 0.88, 0.85 if taper_tip else 0.96)
 
 		# Two perpendicular crossed ribbons along each bolt segment
 		for axis in [side_a, side_b]:

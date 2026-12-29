@@ -18,6 +18,9 @@ var direction: Vector3 = Vector3.FORWARD
 var team: String = "player"
 var owner_id: int = 1
 var element_id: String = "arcane"
+var secondary_element_id: String = ""
+var primary_color: Color = Color(0.38, 0.85, 1.0, 1.0)
+var secondary_color: Color = Color(0.0, 0.0, 0.0, 0.0)
 var splash_radius: float = 0.0
 var slow_duration: float = 0.0
 var chain_radius: float = 0.0
@@ -27,11 +30,13 @@ var poison_duration: float = 0.0
 var poison_dps: int = 0
 var shock_duration: float = 0.0
 var is_crit: bool = false
+var spell_intensity: int = 1
 
 var visual_style: String = ""
 
 var _age: float = 0.0
 var _consumed: bool = false
+var _visual_mat: StandardMaterial3D = null
 
 
 func _ready() -> void:
@@ -51,6 +56,7 @@ func setup(spawn_dir: Vector3, proj_team: String, proj_owner_id: int, proj_damag
 
 	if not spell_info.is_empty():
 		element_id = str(spell_info.get("id", "arcane"))
+		secondary_element_id = str(spell_info.get("secondary_element", ""))
 		visual_style = str(spell_info.get("visual_style", ""))
 		speed = float(spell_info.get("speed", speed))
 		lifetime = float(spell_info.get("lifetime", lifetime))
@@ -64,7 +70,13 @@ func setup(spawn_dir: Vector3, proj_team: String, proj_owner_id: int, proj_damag
 		poison_dps = int(spell_info.get("poison_dps", 0))
 		shock_duration = float(spell_info.get("shock_duration", 0.0))
 		is_crit = bool(spell_info.get("is_crit", false))
+		spell_intensity = clampi(int(spell_info.get("intensity", 1)), 1, 5)
 		var col: Color = spell_info.get("color", ElementalVFX.get_element_color(element_id))
+		primary_color = spell_info.get("primary_color", col)
+		if spell_info.has("secondary_color"):
+			secondary_color = spell_info["secondary_color"]
+		elif not secondary_element_id.is_empty():
+			secondary_color = ElementalVFX.get_element_color(secondary_element_id)
 		_apply_element_visuals(col)
 		if spell_info.has("scale_mult"):
 			scale = Vector3.ONE * float(spell_info["scale_mult"])
@@ -88,12 +100,20 @@ func _physics_process(delta: float) -> void:
 		else:
 			visual.rotation.z += delta * 7.5
 	_age += delta
+	# Live iridescent pulse between bow element & ring element on dual-element arrows
+	if secondary_color.a > 0.05 and _visual_mat != null:
+		var mix_t: float = 0.5 + 0.5 * sin(_age * 18.0)
+		var shift_col: Color = primary_color.lerp(secondary_color, mix_t)
+		_visual_mat.emission = shift_col
+		if glow_light:
+			glow_light.light_color = shift_col
 	if _age >= lifetime:
 		queue_free()
 
 
 func _apply_element_visuals(col: Color) -> void:
 	var is_arrow: bool = visual_style == "arrow" or element_id == "arrow"
+	var has_dual_mix: bool = secondary_color.a > 0.05
 	if visual:
 		if is_arrow:
 			# Sleek low-poly arrow: tapered shaft + barbed arrowhead + bright fletching
@@ -108,8 +128,12 @@ func _apply_element_visuals(col: Color) -> void:
 			], 5, 1.0, 1.0, false, false)
 			LowPolyMeshes.swap_mesh(visual, arrow_mesh)
 			visual.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-			var wood_mat: StandardMaterial3D = LowPolyMeshes.make_mat(col, 0.25, 0.45, col, 0.95 if element_id in ["fire", "frost", "lightning", "poison"] else 0.35)
+			var arrow_emit_col: Color = primary_color.lerp(secondary_color, 0.55) if has_dual_mix else col
+			var arrow_albedo: Color = primary_color.darkened(0.28) if element_id == "lightning" and not has_dual_mix else col
+			var arrow_emit_e: float = 1.45 if has_dual_mix else (1.15 if element_id in ["fire", "frost", "lightning", "poison"] else 0.45)
+			var wood_mat: StandardMaterial3D = LowPolyMeshes.make_mat(arrow_albedo, 0.25, 0.40, arrow_emit_col, arrow_emit_e)
 			visual.set_surface_override_material(0, wood_mat)
+			_visual_mat = wood_mat
 		else:
 			# Give each elemental projectile a signature low-poly silhouette
 			if element_id == "frost":
@@ -140,18 +164,26 @@ func _apply_element_visuals(col: Color) -> void:
 				src = visual.mesh.surface_get_material(0)
 			var mat: StandardMaterial3D = (src as StandardMaterial3D).duplicate() if src is StandardMaterial3D else LowPolyMeshes.make_mat(col)
 			mat.vertex_color_use_as_albedo = true
-			mat.albedo_color = col
-			mat.emission_enabled = true
-			mat.emission = col
-			mat.emission_energy_multiplier = 2.8
+			if element_id == "lightning":
+				# Deep dark indigo-violet core with intense glowing purple emission!
+				mat.albedo_color = Color(0.22, 0.06, 0.44, 1.0)
+				mat.emission_enabled = true
+				mat.emission = Color(0.64, 0.22, 1.0, 1.0)
+				mat.emission_energy_multiplier = 2.8 + float(spell_intensity) * 0.32
+			else:
+				mat.albedo_color = col
+				mat.emission_enabled = true
+				mat.emission = col
+				mat.emission_energy_multiplier = 2.4 + float(spell_intensity) * 0.28
 			visual.set_surface_override_material(0, mat)
+			_visual_mat = mat
 
 	if glow_light:
 		glow_light.light_color = col
 		if is_arrow:
-			glow_light.light_energy = 1.1 if element_id in ["fire", "frost", "lightning", "poison"] else 0.55
+			glow_light.light_energy = 1.45 if has_dual_mix else (1.15 if element_id in ["fire", "frost", "lightning", "poison"] else 0.55)
 		else:
-			glow_light.light_energy = 2.1 if element_id in ["fire", "lightning", "poison"] else 1.7
+			glow_light.light_energy = (1.75 + float(spell_intensity) * 0.22) if element_id in ["fire", "lightning", "poison"] else (1.45 + float(spell_intensity) * 0.16)
 
 	if is_arrow:
 		scale = Vector3(1.0, 1.0, 1.18)
@@ -164,9 +196,11 @@ func _apply_element_visuals(col: Color) -> void:
 	elif element_id == "poison":
 		scale = Vector3.ONE * 1.18
 
-	# Attach signature elemental VFX (fire+smoke, snow trail, lightning tendrils, acid drips)
+	# Attach signature elemental VFX (plus secondary ring-element VFX for dual-element mixture!)
 	if element_id in ["fire", "frost", "lightning", "poison"]:
-		ElementalVFX.attach_element_vfx(self, element_id, 0.16 if is_arrow else 0.24, true, "ProjectileVFX")
+		ElementalVFX.attach_element_vfx(self, element_id, 0.15 if is_arrow else 0.24, true, "ProjectileVFX")
+	if secondary_element_id in ["fire", "frost", "lightning", "poison"] and secondary_element_id != element_id:
+		ElementalVFX.attach_element_vfx(self, secondary_element_id, 0.13 if is_arrow else 0.20, true, "ProjectileVFXSecondary")
 
 
 func _on_area_entered(area: Area3D) -> void:
@@ -212,11 +246,15 @@ func _on_body_entered(body: Node3D) -> void:
 
 
 func _spawn_impact_vfx() -> void:
+	var scene_root: Node = get_tree().current_scene
+	if scene_root == null:
+		return
+	var intensity_scale: float = 0.88 + float(spell_intensity) * 0.08
 	if element_id in ["fire", "frost", "lightning", "poison"]:
-		var scene_root: Node = get_tree().current_scene
-		if scene_root:
-			var burst_scale: float = 1.35 if splash_radius > 0.0 else 0.92
-			ElementalVFX.spawn_impact_burst(scene_root, global_position, element_id, burst_scale)
+		var burst_scale: float = (1.30 if splash_radius > 0.0 else 0.90) * intensity_scale
+		ElementalVFX.spawn_impact_burst(scene_root, global_position, element_id, burst_scale)
+	if secondary_element_id in ["fire", "frost", "lightning", "poison"] and secondary_element_id != element_id:
+		ElementalVFX.spawn_impact_burst(scene_root, global_position + Vector3(0.0, 0.12, 0.0), secondary_element_id, 0.78 * intensity_scale)
 
 
 func _apply_status_to_target(target: Node) -> void:
@@ -286,7 +324,7 @@ func _trigger_lightning_chain(primary_target: Node) -> void:
 			if scene_root:
 				var start_p: Vector3 = (primary_target as Node3D).global_position + Vector3(0.0, 1.0, 0.0) if (primary_target is Node3D) else global_position
 				var end_p: Vector3 = nearest_enemy.global_position + Vector3(0.0, 1.0, 0.0)
-				ElementalVFX.spawn_lightning_arc(scene_root, start_p, end_p, Color(0.95, 0.96, 0.45, 1.0), 0.28, 0.056, 2)
+				ElementalVFX.spawn_lightning_arc(scene_root, start_p, end_p, Color(0.66, 0.24, 1.0, 1.0), 0.28, 0.056, 2)
 				ElementalVFX.spawn_impact_burst(scene_root, end_p, "lightning", 0.78)
 			SoundManager.play_sfx_at("hit_lightning", nearest_enemy.global_position, 0.82, 1.18, 0.08, 0.04)
 			GameState.log_event("Lightning chained for %d bonus damage!" % chain_dmg)

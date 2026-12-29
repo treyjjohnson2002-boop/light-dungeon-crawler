@@ -15,7 +15,7 @@ static func get_element_color(elem_type: String) -> Color:
 		"frost":
 			return Color(0.58, 0.94, 1.0, 1.0)
 		"lightning":
-			return Color(0.95, 0.92, 0.34, 1.0)
+			return Color(0.62, 0.24, 1.0, 1.0)
 		"poison":
 			return Color(0.36, 0.98, 0.24, 1.0)
 		_:
@@ -309,7 +309,7 @@ static func _build_frost_vfx(rig: Node3D, radius: float, is_projectile: bool) ->
 
 
 static func _build_lightning_vfx(rig: Node3D, radius: float, is_projectile: bool) -> void:
-	# 1. Animated crackling 3D jagged lightning tendrils
+	# 1. Animated crackling 3D jagged dark glowing purple lightning tendrils
 	var tendrils: LightningTendrils = LightningTendrils.new()
 	tendrils.name = "LightningTendrils"
 	rig.add_child(tendrils)
@@ -317,17 +317,17 @@ static func _build_lightning_vfx(rig: Node3D, radius: float, is_projectile: bool
 	var t_min: float = maxf(0.28, radius * 1.15)
 	var t_max: float = maxf(0.64, radius * 2.25)
 	var t_thick: float = 0.032 if is_projectile else 0.036
-	tendrils.setup_ambient(t_count, radius * 0.72, t_min, t_max, Color(0.95, 0.97, 0.55, 1.0), t_thick)
+	tendrils.setup_ambient(t_count, radius * 0.72, t_min, t_max, Color(0.66, 0.24, 1.0, 1.0), t_thick)
 
-	# 2. Snapping electric sparks
+	# 2. Snapping dark-violet electric sparks
 	var sparks: CPUParticles3D = CPUParticles3D.new()
 	sparks.name = "LightningSparks"
 	sparks.mesh = _get_spark_mesh()
-	sparks.material_override = _make_particle_mat(Color(1.0, 0.98, 0.62, 1.0), true, true)
+	sparks.material_override = _make_particle_mat(Color(0.74, 0.34, 1.0, 1.0), true, true)
 	sparks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sparks.local_coords = false
 	sparks.amount = 14 if is_projectile else 9
-	sparks.lifetime = 0.24
+	sparks.lifetime = 0.26
 	sparks.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	sparks.emission_sphere_radius = maxf(0.08, radius * 0.8)
 	sparks.direction = Vector3(0.0, 0.4, 0.0)
@@ -342,11 +342,11 @@ static func _build_lightning_vfx(rig: Node3D, radius: float, is_projectile: bool
 	sparks.scale_amount_curve = _make_taper_curve(1.0, 0.7, 0.05)
 	sparks.color_ramp = _make_gradient(
 		[
-			Color(1.0, 1.0, 0.85, 1.0),
-			Color(0.65, 0.92, 1.0, 0.85),
-			Color(0.45, 0.75, 1.0, 0.0),
+			Color(0.86, 0.56, 1.0, 1.0),
+			Color(0.54, 0.14, 0.96, 0.90),
+			Color(0.22, 0.04, 0.46, 0.0),
 		],
-		[0.0, 0.5, 1.0]
+		[0.0, 0.48, 1.0]
 	)
 	rig.add_child(sparks)
 
@@ -416,7 +416,7 @@ static func spawn_lightning_arc(
 	parent: Node,
 	start_pos: Vector3,
 	end_pos: Vector3,
-	color: Color = Color(0.92, 0.96, 0.55, 1.0),
+	color: Color = Color(0.66, 0.24, 1.0, 1.0),
 	duration: float = 0.24,
 	thickness: float = 0.052,
 	branches: int = 2
@@ -522,17 +522,17 @@ static func spawn_impact_burst(
 
 		"lightning":
 			burst.mesh = _get_spark_mesh()
-			burst.material_override = _make_particle_mat(Color(1.0, 0.98, 0.62, 1.0), true, true)
+			burst.material_override = _make_particle_mat(Color(0.74, 0.34, 1.0, 1.0), true, true)
 			burst.amount = maxi(6, int(round(11 * scale_mult)))
-			burst.lifetime = 0.32
+			burst.lifetime = 0.34
 			burst.gravity = Vector3(0.0, -2.0, 0.0)
 			burst.initial_velocity_min = 3.0 * scale_mult
 			burst.initial_velocity_max = 6.2 * scale_mult
 			burst.color_ramp = _make_gradient(
-				[Color(1.0, 1.0, 0.88, 1.0), Color(0.70, 0.94, 1.0, 0.8), Color(0.45, 0.72, 1.0, 0.0)],
+				[Color(0.88, 0.58, 1.0, 1.0), Color(0.56, 0.14, 0.98, 0.88), Color(0.20, 0.03, 0.44, 0.0)],
 				[0.0, 0.45, 1.0]
 			)
-			# Crackling burst of mini 3D lightning tendrils at impact point
+			# Crackling burst of mini 3D dark-glowing purple lightning tendrils at impact point
 			impact_tendrils = LightningTendrils.new()
 			root.add_child(impact_tendrils)
 			impact_tendrils.setup_ambient(
@@ -540,7 +540,7 @@ static func spawn_impact_burst(
 				0.18 * scale_mult,
 				0.55 * scale_mult,
 				1.25 * scale_mult,
-				Color(0.95, 0.98, 0.58, 1.0),
+				Color(0.66, 0.24, 1.0, 1.0),
 				0.040 * scale_mult
 			)
 

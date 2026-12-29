@@ -131,7 +131,7 @@ func _fire_bolt(aim_dir: Vector3) -> void:
 	if variant_id == "storm":
 		spell_cfg = {
 			"id": "lightning",
-			"color": Color(1.0, 0.94, 0.34, 1.0),
+			"color": Color(0.62, 0.24, 1.0, 1.0),
 			"speed": bolt_speed,
 			"lifetime": 2.2,
 			"knockback": 4.5,

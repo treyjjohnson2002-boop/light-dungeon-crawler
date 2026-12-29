@@ -19,6 +19,9 @@ extends CharacterBody3D
 @export var stamina_regen_delay: float = 0.50
 @export var dash_stamina_cost: float = 35.0
 @export var jump_stamina_cost: float = 18.0
+@export var base_max_mana: float = 100.0
+@export var mana_regen_rate: float = 15.0
+@export var mana_regen_delay: float = 0.75
 @export var bow_draw_time: float = 0.62
 @export var bow_draw_stamina_rate: float = 18.0
 @export var bow_hold_stamina_rate: float = 24.0
@@ -28,6 +31,8 @@ extends CharacterBody3D
 
 @export var ranged_damage: int = 18
 @export var ranged_cooldown: float = 0.68
+@export var spell_charge_time: float = 0.52
+@export var spell_hold_mana_drain: float = 3.5
 @export var cast_anim_duration: float = 0.36
 @export var projectile_scene: PackedScene = preload("res://scenes/combat/projectile.tscn")
 
@@ -72,6 +77,10 @@ var _stamina_regen_timer: float = 0.0
 var _coyote_timer: float = 0.0
 var _jump_buffer_timer: float = 0.0
 var _low_stamina_flash: float = 0.0
+var _mana: float = 100.0
+var _mana_regen_timer: float = 0.0
+var _low_mana_flash: float = 0.0
+var _low_mana_log_cooldown: float = 0.0
 
 # Melee & weapon-class combat state
 var _combo_step: int = 0
@@ -89,10 +98,22 @@ var _melee_hitbox_base_pos: Vector3 = Vector3(0.0, 0.95, -1.2)
 
 # Articulated arm pivots, wrist weapon socket, dynamic 3D weapon & sword-tip wind trail
 var _right_arm_rig: Node3D = null
+var _right_arm_rest_pos: Vector3 = Vector3(0.41, 0.08, 0.02)
 var _right_elbow_pivot: Node3D = null
 var _weapon_hand_pivot: Node3D = null
 var _default_sword_root: Node3D = null
 var _left_elbow_pivot: Node3D = null
+var _left_elbow_rest_pos: Vector3 = Vector3(-0.03, -0.27, 0.04)
+var _left_arm_mesh: Node3D = null
+var _left_arm_mesh_rest_pos: Vector3 = Vector3(0.0, -0.14, 0.02)
+var _left_arm_mesh_rest_rot: Vector3 = Vector3.ZERO
+var _left_forearm_mesh: Node3D = null
+var _left_forearm_rest_pos: Vector3 = Vector3(0.0, 0.0, -0.14)
+var _left_cuff_mesh: Node3D = null
+var _left_cuff_rest_pos: Vector3 = Vector3(0.0, 0.0, -0.27)
+var _left_hand_mesh: Node3D = null
+var _left_hand_rest_pos: Vector3 = Vector3(0.0, 0.0, -0.32)
+var _left_hand_socket: Marker3D = null
 var _weapon_hand_rest_pos: Vector3 = Vector3(0.0, 0.0, -0.32)
 var _sword_wind_trail: SwordWindTrail = null
 var _default_sword_tip_marker: Node3D = null
@@ -104,13 +125,17 @@ var _bow_string_upper: Node3D = null
 var _bow_string_lower: Node3D = null
 var _bow_arrow_node: Node3D = null
 var _bow_arrow_mat: StandardMaterial3D = null
+var _bow_arrow_primary_col: Color = Color(0.92, 0.80, 0.56, 1.0)
+var _bow_arrow_secondary_col: Color = Color(0.0, 0.0, 0.0, 0.0)
+var _bow_arrow_has_mix: bool = false
+var _bow_nock_marker: Marker3D = null
 var _bow_limb_base_y: float = 0.15
 var _bow_limb_len: float = 0.54
 var _custom_weapon_node: Node3D = null
 var _custom_weapon_id: String = ""
 var _staff_orb_mat: StandardMaterial3D = null
 
-# Ranged weapon motion, hold-to-draw bow state & melee swing-tangent tracking
+# Ranged weapon motion, hold-to-draw bow state, hold-to-charge spell state & melee swing-tangent tracking
 var _weapon_action_timer: float = 0.0
 var _weapon_action_duration: float = 0.26
 var _weapon_action_kind: String = ""
@@ -119,6 +144,14 @@ var _bow_drawing: bool = false
 var _bow_draw_is_volley: bool = false
 var _bow_draw_ratio: float = 0.0
 var _bow_draw_hold_time: float = 0.0
+var _spell_charging: bool = false
+var _spell_charge_focus: String = "ring"
+var _spell_charge_is_burst: bool = false
+var _spell_charge_ratio: float = 0.0
+var _spell_charge_hold_time: float = 0.0
+var _spell_charge_mana_spent: float = 0.0
+var _spell_charge_full_cost: float = 10.0
+var _spell_charge_min_cost: float = 5.0
 var _prev_swing_angles: Vector2 = Vector2.ZERO
 var _has_prev_swing_angles: bool = false
 
@@ -139,6 +172,8 @@ var _bonus_defense: int = 0
 var _bonus_all_res: int = 0
 var _bonus_lifesteal_on_kill: int = 0
 var _bonus_spell_cdr: float = 0.0
+var _bonus_max_mana: float = 0.0
+var _bonus_mana_regen: float = 0.0
 var _bonus_melee_reach: float = 0.0
 var _bonus_knockback_mult: float = 1.0
 
@@ -168,6 +203,7 @@ var _armor_trim_material: StandardMaterial3D
 func _ready() -> void:
 	_base_max_health = health.max_health
 	_stamina = max_stamina
+	_mana = base_max_mana
 	_melee_hitbox_base_pos = melee_hitbox.position
 	melee_hitbox.damage = melee_damage
 	melee_hitbox.owner_id = peer_id
@@ -177,10 +213,28 @@ func _ready() -> void:
 	var style_info: Dictionary = LowPolyStylizer.upgrade_player(self)
 	_cast_arm_rest_pos = cast_arm_pivot.position
 	_right_arm_rig = style_info.get("right_arm_rig", null) as Node3D
+	if _right_arm_rig:
+		_right_arm_rest_pos = _right_arm_rig.position
 	_right_elbow_pivot = style_info.get("right_elbow_pivot", null) as Node3D
 	_weapon_hand_pivot = style_info.get("weapon_hand_pivot", null) as Node3D
 	_default_sword_root = style_info.get("default_sword_root", null) as Node3D
 	_left_elbow_pivot = style_info.get("left_elbow_pivot", null) as Node3D
+	if _left_elbow_pivot:
+		_left_elbow_rest_pos = _left_elbow_pivot.position
+	_left_arm_mesh = style_info.get("left_arm_mesh", null) as Node3D
+	if _left_arm_mesh:
+		_left_arm_mesh_rest_pos = _left_arm_mesh.position
+		_left_arm_mesh_rest_rot = _left_arm_mesh.rotation
+	_left_forearm_mesh = style_info.get("left_forearm_mesh", null) as Node3D
+	if _left_forearm_mesh:
+		_left_forearm_rest_pos = _left_forearm_mesh.position
+	_left_cuff_mesh = style_info.get("left_cuff_mesh", null) as Node3D
+	if _left_cuff_mesh:
+		_left_cuff_rest_pos = _left_cuff_mesh.position
+	_left_hand_mesh = style_info.get("left_hand_mesh", null) as Node3D
+	if _left_hand_mesh:
+		_left_hand_rest_pos = _left_hand_mesh.position
+	_left_hand_socket = style_info.get("left_hand_socket", null) as Marker3D
 	if _weapon_hand_pivot:
 		_weapon_hand_rest_pos = _weapon_hand_pivot.position
 
@@ -238,6 +292,8 @@ func _ready() -> void:
 		_bonus_all_res = int(carried.get("bonus_all_res", 0))
 		_bonus_lifesteal_on_kill = int(carried.get("bonus_lifesteal_on_kill", 0))
 		_bonus_spell_cdr = float(carried.get("bonus_spell_cdr", 0.0))
+		_bonus_max_mana = float(carried.get("bonus_max_mana", 0.0))
+		_bonus_mana_regen = float(carried.get("bonus_mana_regen", 0.0))
 		_bonus_melee_reach = float(carried.get("bonus_melee_reach", 0.0))
 		_bonus_knockback_mult = float(carried.get("bonus_knockback_mult", 1.0))
 		if progression and carried.has("progression"):
@@ -249,6 +305,7 @@ func _ready() -> void:
 	GameState.report_player_inventory(peer_id, inventory.get_snapshot())
 	_apply_cosmetics()
 	_sync_equipment_stats(true)
+	_mana = get_max_mana()
 	_sync_active_spell_visuals()
 	_sync_camera_visibility(GameState.first_person_camera)
 
@@ -268,6 +325,8 @@ func export_run_state(floor_loop: int) -> Dictionary:
 		"bonus_all_res": _bonus_all_res,
 		"bonus_lifesteal_on_kill": _bonus_lifesteal_on_kill,
 		"bonus_spell_cdr": _bonus_spell_cdr,
+		"bonus_max_mana": _bonus_max_mana,
+		"bonus_mana_regen": _bonus_mana_regen,
 		"bonus_melee_reach": _bonus_melee_reach,
 		"bonus_knockback_mult": _bonus_knockback_mult,
 		"progression": progression.export_state() if progression else {},
@@ -312,13 +371,23 @@ func _physics_process(delta: float) -> void:
 	if player_input.cycle_spell_pressed:
 		var info: Dictionary = progression.cycle_element()
 		SoundManager.play_sfx("spell_cycle", 0.72, 1.0, 0.05)
-		if inventory and not inventory.can_cast_spells():
-			GameState.log_event("Active Spell: %s (Equip a Staff, Wand, or Spell Ring to cast!)" % str(info["label"]))
+		var int_lbl: String = str(info.get("intensity_label", "Light"))
+		var mp_cost: int = get_spell_mana_cost("staff" if (inventory and inventory.get_equipped_weapon_class() == "staff") else ("wand" if (inventory and inventory.get_equipped_weapon_class() == "wand") else "ring"), false)
+		if inventory and inventory.get_equipped_weapon_class() == "bow" and not inventory.equipped_ring.is_empty():
+			var bow_fx: Dictionary = get_bow_ring_effect()
+			if bool(bow_fx.get("has_ring_bonus", false)):
+				GameState.log_event("Bow Ring Attunement: %s  (Active Spell: %s)" % [str(bow_fx.get("summary_tag", "")), str(info["label"])])
+			else:
+				GameState.log_event("Active Spell: %s (%s · %d MP)" % [str(info["label"]), int_lbl, mp_cost])
+		elif inventory and not inventory.can_cast_spells():
+			GameState.log_event("Active Spell: %s (%s · %d MP — Equip Staff/Wand/Ring to cast!)" % [str(info["label"]), int_lbl, mp_cost])
 		else:
-			GameState.log_event("Active Spell: %s (Lv %d)" % [info["label"], int(info["spell_level"])])
+			GameState.log_event("Active Spell: %s Lv %d (%s Intensity · %d MP)" % [str(info["label"]), int(info["spell_level"]), int_lbl, mp_cost])
 
 	if player_input.use_potion_pressed:
 		use_quick_potion()
+	if player_input.use_mana_potion_pressed:
+		use_quick_mana_potion()
 
 	if _jump_buffer_timer > 0.0 and _coyote_timer > 0.0 and _dash_timer <= 0.0:
 		_try_jump()
@@ -391,6 +460,20 @@ func use_quick_potion() -> bool:
 	return true
 
 
+func use_quick_mana_potion() -> bool:
+	if health.is_dead or inventory == null:
+		return false
+	if _mana >= get_max_mana() - 0.5:
+		GameState.log_event("Mana is already full!")
+		return false
+	var def: Dictionary = inventory.consume_by_id("mana_potion")
+	if def.is_empty():
+		GameState.log_event("No Mana Potions left!")
+		return false
+	_apply_consumable(def)
+	return true
+
+
 func use_or_equip_bag_item(bag_index: int) -> void:
 	if health.is_dead or inventory == null:
 		return
@@ -399,8 +482,12 @@ func use_or_equip_bag_item(bag_index: int) -> void:
 	var entry: Dictionary = inventory.bag[bag_index]
 	var item_type: String = str(entry.get("type", ""))
 	if item_type == "consumable":
-		if str(entry.get("id", "")) == "health_potion" and health.current_health >= health.max_health:
+		var cid: String = str(entry.get("id", ""))
+		if cid == "health_potion" and health.current_health >= health.max_health:
 			GameState.log_event("Health is already full!")
+			return
+		if cid == "mana_potion" and _mana >= get_max_mana() - 0.5:
+			GameState.log_event("Mana is already full!")
 			return
 		var def: Dictionary = inventory.consume_from_bag(bag_index)
 		if not def.is_empty():
@@ -505,6 +592,21 @@ func _apply_consumable(def: Dictionary) -> void:
 			_base_body_material.emission_energy_multiplier = 1.8
 		GameState.log_event("Drank %s (+%d HP)!" % [str(def["name"]), heal_amt])
 
+	var mana_amt: float = float(def.get("mana_restore", 0))
+	if mana_amt > 0.0:
+		var max_mp: float = get_max_mana()
+		var before_mp: float = _mana
+		_mana = minf(max_mp, _mana + mana_amt)
+		var gained_mp: int = int(round(_mana - before_mp))
+		_hit_flash_timer = 0.22
+		if _base_body_material:
+			_base_body_material.emission_enabled = true
+			_base_body_material.emission = Color(0.28, 0.62, 1.0)
+			_base_body_material.emission_energy_multiplier = 1.8
+		if gained_mp > 0:
+			DamageNumber.spawn_text(self, "+%d MP" % gained_mp, 2.25, Color(0.38, 0.78, 1.0), 0.92)
+		GameState.log_event("Drank %s (+%d Mana)!" % [str(def["name"]), maxi(1, gained_mp)])
+
 	var buff_dur: float = float(def.get("buff_duration", 0.0))
 	if buff_dur > 0.0:
 		_fury_damage_mult = float(def.get("buff_mult", 1.45))
@@ -567,34 +669,127 @@ func get_aim_pitch_degrees() -> float:
 	return rad_to_deg(_aim_pitch)
 
 
+## Resolves how the currently equipped Ring empowers an equipped Bow:
+## - Always adds enchanted bow bonus damage (never overrides RMB Volley!)
+## - If the bow has NO innate weapon_element (e.g. Hunter's Shortbow), infuses an element from the ring
+##   (the ring's fixed element, or the player's active Q-selected element for adaptive rings).
+## - If the bow ALREADY has an innate element (e.g. Serpentwood/Astral):
+##   * Different ring element: Dual Elemental Mixture — applies BOTH elements and renders a blended
+##     pulsing color + dual elemental trails & impact bursts!
+##   * Matching ring element: Ring Resonance Surge (+25% status duration, +2 DoT / +1.5m chain, +12% velocity).
+func get_bow_ring_effect() -> Dictionary:
+	var innate_elem: String = inventory.get_equipped_weapon_element() if inventory else ""
+	var innate_col: Color = ElementalVFX.get_element_color(innate_elem) if innate_elem in ["fire", "frost", "lightning", "poison"] else Color(0.92, 0.80, 0.56, 1.0)
+	var out: Dictionary = {
+		"has_ring_bonus": false,
+		"ring_name": "",
+		"bonus_damage": 0,
+		"innate_element": innate_elem,
+		"effective_element": innate_elem,
+		"secondary_element": "",
+		"infused_by_ring": false,
+		"is_dual_mix": false,
+		"resonant_bonus": false,
+		"primary_color": innate_col,
+		"secondary_color": Color(0.0, 0.0, 0.0, 0.0),
+		"color": innate_col,
+		"summary_tag": "",
+	}
+	if inventory == null or inventory.equipped_ring.is_empty():
+		return out
+	var ring_def: Dictionary = inventory.get_equipped_ring_def()
+	if ring_def.is_empty():
+		return out
+
+	var bonus_dmg: int = inventory.get_equipped_ring_bow_bonus()
+	var ring_elem_spec: String = inventory.get_equipped_ring_element()
+	var ring_id: String = str(ring_def.get("id", ""))
+	out["has_ring_bonus"] = true
+	out["ring_name"] = str(ring_def.get("name", "Ring"))
+	out["bonus_damage"] = bonus_dmg
+
+	# Resolve the ring's active element (fixed elemental ring, or player's Q-selected spell element)
+	var ring_elem: String = ""
+	if ring_elem_spec in ["fire", "frost", "lightning", "poison"]:
+		ring_elem = ring_elem_spec
+	else:
+		var active_sp: String = progression.active_element if progression else "arcane"
+		if active_sp in ["fire", "frost", "lightning", "poison"]:
+			ring_elem = active_sp
+		elif ring_id == "elemental_ward_ring":
+			ring_elem = "frost"
+		else:
+			ring_elem = "arcane"
+
+	var ring_col: Color = ElementalVFX.get_element_color(ring_elem) if ring_elem in ["fire", "frost", "lightning", "poison"] else ring_def.get("color", Color(0.42, 0.86, 1.0, 1.0))
+
+	if innate_elem in ["fire", "frost", "lightning", "poison"]:
+		out["effective_element"] = innate_elem
+		out["primary_color"] = innate_col
+		if ring_elem == innate_elem:
+			# Matching element: amplified single-element Surge
+			out["resonant_bonus"] = true
+			out["color"] = innate_col.lerp(ring_col, 0.25)
+			out["summary_tag"] = "Ring: %s Surge (+%d DMG)" % [innate_elem.capitalize(), bonus_dmg]
+		else:
+			# Different element: Dual Elemental Mixture (both effects + blended pulsing visuals!)
+			out["secondary_element"] = ring_elem
+			out["is_dual_mix"] = true
+			out["secondary_color"] = ring_col
+			out["color"] = innate_col.lerp(ring_col, 0.48)
+			out["summary_tag"] = "Mix: %s + %s (+%d DMG)" % [innate_elem.capitalize(), ring_elem.capitalize(), bonus_dmg]
+	else:
+		# Plain bow infused with the ring's element (subtle visual shimmer with the bow's trim)
+		var bow_def: Dictionary = InventoryComponent.get_item_def(str(inventory.equipped_weapon.get("id", "")))
+		var bow_trim_col: Color = bow_def.get("trim_color", Color(0.92, 0.82, 0.58, 1.0))
+		out["effective_element"] = ring_elem
+		out["infused_by_ring"] = true
+		out["primary_color"] = ring_col
+		out["secondary_color"] = bow_trim_col.lerp(ring_col, 0.35)
+		out["color"] = ring_col
+		if ring_elem in ["fire", "frost", "lightning", "poison"]:
+			out["summary_tag"] = "Ring: %s Arrows (+%d DMG)" % [ring_elem.capitalize(), bonus_dmg]
+		else:
+			out["summary_tag"] = "Ring: Arcane Arrows (+%d DMG)" % bonus_dmg
+	return out
+
+
 func get_combat_mode_summary() -> Dictionary:
 	var w_class: String = inventory.get_equipped_weapon_class() if inventory else "sword"
 	var has_ring: bool = inventory.has_spell_ring() if inventory else false
 	var can_cast: bool = inventory.can_cast_spells() if inventory else false
 	var lmb: String = "Slash"
-	var rmb: String = "Spell" if has_ring else "Heavy Thrust"
+	var rmb: String = "Hold Spell" if has_ring else "Heavy Thrust"
+	var bow_ring_tag: String = ""
+	var bow_ring_col: Color = Color(0.95, 0.86, 0.62, 1.0)
 	match w_class:
 		"axe":
 			lmb = "Heavy Cleave"
-			rmb = "Spell" if has_ring else "Cleave Smash"
+			rmb = "Hold Spell" if has_ring else "Cleave Smash"
 		"dagger":
 			lmb = "Rapid Flurry"
-			rmb = "Spell" if has_ring else "Dash-Slash"
+			rmb = "Hold Spell" if has_ring else "Dash-Slash"
 		"bow":
 			lmb = "Hold Draw Arrow"
-			rmb = "Spell" if has_ring else "Hold Volley"
+			rmb = "Hold Volley"
+			var bow_fx: Dictionary = get_bow_ring_effect()
+			if bool(bow_fx.get("has_ring_bonus", false)):
+				bow_ring_tag = str(bow_fx.get("summary_tag", ""))
+				bow_ring_col = bow_fx.get("color", bow_ring_col)
 		"staff":
-			lmb = "Heavy Spell"
-			rmb = "Tri-Burst"
+			lmb = "Hold Spell"
+			rmb = "Hold Tri-Burst"
 		"wand":
-			lmb = "Rapid Spell"
-			rmb = "Arcane Fan"
+			lmb = "Hold Rapid Spell"
+			rmb = "Hold Arcane Fan"
 	return {
 		"weapon_class": w_class,
 		"lmb": lmb,
 		"rmb": rmb,
 		"can_cast": can_cast,
 		"has_ring": has_ring,
+		"bow_ring_tag": bow_ring_tag,
+		"bow_ring_color": bow_ring_col,
 		"pitch_deg": rad_to_deg(_aim_pitch),
 	}
 
@@ -668,7 +863,7 @@ func get_active_status_entries() -> Array:
 	if _chill_timer > 0.0:
 		out.append({"text": "CHILLED (%.1fs)" % _chill_timer, "color": Color(0.56, 0.92, 1.0, 1.0)})
 	if _shock_timer > 0.0:
-		out.append({"text": "SHOCKED (%.1fs)" % _shock_timer, "color": Color(0.98, 0.94, 0.36, 1.0)})
+		out.append({"text": "SHOCKED (%.1fs)" % _shock_timer, "color": Color(0.74, 0.42, 1.0, 1.0)})
 	return out
 
 
@@ -742,7 +937,10 @@ func apply_upgrade(choice: Dictionary) -> void:
 		"arcane_surge":
 			ranged_damage += 10
 			_bonus_spell_cdr = minf(0.50, _bonus_spell_cdr + 0.12)
-			GameState.log_event("Level Up: Arcane Overcharge (+10 Spell Power, -12%% Spell CD)!")
+			_bonus_max_mana += 25.0
+			_bonus_mana_regen += 3.0
+			_mana = minf(get_max_mana(), _mana + 25.0)
+			GameState.log_event("Level Up: Arcane Overcharge (+10 Spell, +25 Max MP, +3 MP/s, -12%% CD)!")
 		"cleave":
 			_bonus_melee_reach = minf(0.72, _bonus_melee_reach + 0.16)
 			_bonus_knockback_mult = minf(1.80, _bonus_knockback_mult + 0.15)
@@ -751,14 +949,19 @@ func apply_upgrade(choice: Dictionary) -> void:
 		"element":
 			var elem_id: String = str(choice.get("element_id", "fire"))
 			var info: Dictionary = progression.unlock_or_upgrade_element(elem_id)
-			GameState.log_event("Level Up: %s is now Lv %d! (Press Q to swap spells)" % [info["label"], int(info["spell_level"])])
+			GameState.log_event("Level Up: %s is now Lv %d (%s · %d MP)! (Press Q to swap)" % [info["label"], int(info["spell_level"]), str(info.get("intensity_label", "Moderate")), int(info.get("mana_cost", 12))])
 	if progression:
 		progression.record_upgrade_taken(choice)
 		progression.consume_level_up()
 
 
 func _on_enemy_killed_for_sustain(_category_id: String, _new_count: int) -> void:
-	if _bonus_lifesteal_on_kill <= 0 or health == null or health.is_dead:
+	if health == null or health.is_dead:
+		return
+	var max_mp: float = get_max_mana()
+	if _mana < max_mp:
+		_mana = minf(max_mp, _mana + 6.0)
+	if _bonus_lifesteal_on_kill <= 0:
 		return
 	if health.current_health < health.max_health:
 		var before: int = health.current_health
@@ -787,6 +990,72 @@ func is_stamina_flashing() -> bool:
 	return _low_stamina_flash > 0.0
 
 
+func get_mana() -> float:
+	return _mana
+
+
+func get_max_mana() -> float:
+	var gear_mp: float = float(inventory.get_stat_bonuses().get("max_mana_bonus", 0)) if inventory else 0.0
+	return maxf(20.0, base_max_mana + gear_mp + _bonus_max_mana)
+
+
+func get_mana_ratio() -> float:
+	var max_mp: float = get_max_mana()
+	if max_mp <= 0.0:
+		return 1.0
+	return clampf(_mana / max_mp, 0.0, 1.0)
+
+
+func get_effective_mana_regen() -> float:
+	var gear_reg: float = float(inventory.get_stat_bonuses().get("mana_regen_bonus", 0.0)) if inventory else 0.0
+	return mana_regen_rate + gear_reg + _bonus_mana_regen
+
+
+func is_mana_flashing() -> bool:
+	return _low_mana_flash > 0.0
+
+
+func get_spell_mana_cost(focus_kind: String = "ring", is_burst: bool = false) -> int:
+	var spell: Dictionary = progression.get_active_spell_info() if progression else {}
+	var base_cost: float = float(spell.get("mana_cost", 10))
+	var mult: float = 1.0
+	match focus_kind:
+		"staff":
+			mult = 1.85 if is_burst else 1.20
+		"wand":
+			mult = 1.55 if is_burst else 0.75
+		_:
+			mult = 1.0
+	return maxi(3, int(round(base_cost * mult)))
+
+
+func get_spell_min_mana_cost(focus_kind: String = "ring", is_burst: bool = false) -> int:
+	return maxi(3, int(ceil(float(get_spell_mana_cost(focus_kind, is_burst)) * 0.45)))
+
+
+func get_active_spell_cost_summary() -> Dictionary:
+	var spell: Dictionary = progression.get_active_spell_info() if progression else {}
+	var w_class: String = inventory.get_equipped_weapon_class() if inventory else "sword"
+	var focus: String = w_class if w_class in ["staff", "wand"] else "ring"
+	var primary_cost: int = get_spell_mana_cost(focus, false)
+	var burst_cost: int = get_spell_mana_cost(focus, true) if focus in ["staff", "wand"] else primary_cost
+	var min_primary: int = get_spell_min_mana_cost(focus, false)
+	var min_burst: int = get_spell_min_mana_cost(focus, true) if focus in ["staff", "wand"] else min_primary
+	return {
+		"label": str(spell.get("label", "Arcane Bolt")),
+		"intensity": int(spell.get("intensity", 1)),
+		"intensity_label": str(spell.get("intensity_label", "Light")),
+		"primary_cost": primary_cost,
+		"burst_cost": burst_cost,
+		"min_primary_cost": min_primary,
+		"min_burst_cost": min_burst,
+		"can_afford_primary": _mana >= float(primary_cost) - 0.01,
+		"can_afford_burst": _mana >= float(burst_cost) - 0.01,
+		"can_start_primary": _mana >= float(min_primary) - 0.01,
+		"can_start_burst": _mana >= float(min_burst) - 0.01,
+	}
+
+
 func get_dash_ready_ratio() -> float:
 	return get_stamina_ratio()
 
@@ -809,6 +1078,30 @@ func is_bow_draw_volley() -> bool:
 	return _bow_drawing and _bow_draw_is_volley
 
 
+func is_spell_charging() -> bool:
+	return _spell_charging
+
+
+func get_spell_charge_ratio() -> float:
+	return _spell_charge_ratio if _spell_charging else 0.0
+
+
+func is_spell_charge_burst() -> bool:
+	return _spell_charging and _spell_charge_is_burst
+
+
+func get_spell_charge_focus() -> String:
+	return _spell_charge_focus if _spell_charging else ""
+
+
+func get_spell_charge_mana_spent() -> float:
+	return _spell_charge_mana_spent if _spell_charging else 0.0
+
+
+func get_spell_charge_full_cost() -> float:
+	return _spell_charge_full_cost if _spell_charging else 0.0
+
+
 func _tick_timers(delta: float) -> void:
 	if _dash_timer > 0.0:
 		_dash_timer = maxf(0.0, _dash_timer - delta)
@@ -822,6 +1115,17 @@ func _tick_timers(delta: float) -> void:
 		_stamina = minf(max_stamina, _stamina + stamina_regen_rate * delta)
 	if _low_stamina_flash > 0.0:
 		_low_stamina_flash = maxf(0.0, _low_stamina_flash - delta)
+	var max_mp: float = get_max_mana()
+	if _mana > max_mp:
+		_mana = max_mp
+	if _mana_regen_timer > 0.0:
+		_mana_regen_timer = maxf(0.0, _mana_regen_timer - delta)
+	elif not _spell_charging and not health.is_dead and _mana < max_mp:
+		_mana = minf(max_mp, _mana + get_effective_mana_regen() * delta)
+	if _low_mana_flash > 0.0:
+		_low_mana_flash = maxf(0.0, _low_mana_flash - delta)
+	if _low_mana_log_cooldown > 0.0:
+		_low_mana_log_cooldown = maxf(0.0, _low_mana_log_cooldown - delta)
 	if _melee_cooldown_timer > 0.0:
 		_melee_cooldown_timer = maxf(0.0, _melee_cooldown_timer - delta)
 	if _ranged_cooldown_timer > 0.0:
@@ -862,16 +1166,22 @@ func _tick_timers(delta: float) -> void:
 
 	var rest_pitch_rot: Vector3 = Vector3(clampf(_aim_pitch * 0.70, -0.68, 0.78), 0.0, 0.0)
 	if _melee_timer > 0.0:
+		_reset_bow_arm_ik(delta, false)
 		_update_melee_animation(delta)
 	elif _bow_drawing:
 		_update_bow_draw_animation(delta)
+	elif _spell_charging and _spell_charge_focus in ["staff", "wand"]:
+		_reset_bow_arm_ik(delta, false)
+		_update_spell_charge_animation(delta)
 	elif _weapon_action_timer > 0.0:
+		_reset_bow_arm_ik(delta, _weapon_action_kind in ["bow_shot", "bow_volley"])
 		_update_ranged_weapon_animation(delta)
 		if _combo_window_timer > 0.0:
 			_combo_window_timer = maxf(0.0, _combo_window_timer - delta)
 			if _combo_window_timer <= 0.0:
 				_combo_step = 0
 	else:
+		_reset_bow_arm_ik(delta, false)
 		if _combo_window_timer > 0.0:
 			_combo_window_timer = maxf(0.0, _combo_window_timer - delta)
 			if _combo_window_timer <= 0.0:
@@ -886,13 +1196,16 @@ func _tick_timers(delta: float) -> void:
 	if _bow_drawing:
 		# Off-hand arm is driven by _update_bow_draw_animation while pulling the bowstring
 		cast_orb_mesh.scale = cast_orb_mesh.scale.lerp(Vector3.ONE, 10.0 * delta)
+	elif _spell_charging and _spell_charge_focus == "ring":
+		_update_spell_charge_animation(delta)
 	elif _cast_anim_timer > 0.0:
 		_update_cast_arm_animation(delta)
 	else:
 		cast_arm_pivot.position = cast_arm_pivot.position.lerp(_cast_arm_rest_pos, 10.0 * delta)
 		cast_orb_mesh.scale = cast_orb_mesh.scale.lerp(Vector3.ONE, 10.0 * delta)
 	if cast_orb_mesh:
-		cast_orb_mesh.rotation.y += delta * (5.2 if _cast_anim_timer > 0.0 else 1.8)
+		var orb_spin: float = lerpf(4.5, 13.5, _spell_charge_ratio) if _spell_charging else (5.2 if _cast_anim_timer > 0.0 else 1.8)
+		cast_orb_mesh.rotation.y += delta * orb_spin
 
 	if _sword_glow_timer > 0.0:
 		_sword_glow_timer = maxf(0.0, _sword_glow_timer - delta)
@@ -908,7 +1221,7 @@ func _tick_timers(delta: float) -> void:
 func _handle_movement(delta: float) -> void:
 	var input_vec: Vector2 = player_input.move_vector
 	var move_dir: Vector3 = Vector3(input_vec.x, 0.0, input_vec.y)
-	var speed_mult: float = 0.72 if _bow_drawing else (0.65 if _melee_timer > 0.0 else 1.0)
+	var speed_mult: float = 0.72 if _bow_drawing else (0.78 if _spell_charging else (0.65 if _melee_timer > 0.0 else 1.0))
 	var active_speed: float = get_effective_move_speed()
 	if move_dir.length_squared() > 0.001:
 		move_dir = move_dir.normalized()
@@ -946,14 +1259,65 @@ func _handle_combat(delta: float) -> void:
 				_release_bow_draw()
 			return
 
+	# Active Spell Hold-to-Charge loop: channels progressive Mana while held for fine Mana control!
+	if _spell_charging:
+		var valid_focus: bool = (
+			(_spell_charge_focus == "staff" and w_class == "staff")
+			or (_spell_charge_focus == "wand" and w_class == "wand")
+			or (_spell_charge_focus == "ring" and has_ring and not (w_class in ["bow", "staff", "wand"]))
+		)
+		if not valid_focus:
+			_cancel_spell_charge()
+		else:
+			var still_holding_sp: bool = player_input.ranged_pressed if (_spell_charge_is_burst or _spell_charge_focus == "ring") else player_input.melee_pressed
+			if still_holding_sp:
+				var spd_mult: float = get_effective_attack_speed_mult()
+				var cdr_scale: float = clampf(1.0 - _bonus_spell_cdr, 0.50, 1.0)
+				var focus_mult: float = 0.72 if _spell_charge_focus == "wand" else (1.05 if _spell_charge_focus == "staff" else 0.90)
+				if _spell_charge_is_burst:
+					focus_mult *= 1.22
+				var charge_dur: float = maxf(0.20, spell_charge_time * focus_mult * cdr_scale / spd_mult)
+				_spell_charge_hold_time += delta
+				_mana_regen_timer = mana_regen_delay
+				if _spell_charge_ratio < 1.0:
+					var extra_pool: float = maxf(0.0, _spell_charge_full_cost - _spell_charge_min_cost)
+					var prev_ratio: float = _spell_charge_ratio
+					var target_ratio: float = minf(1.0, prev_ratio + delta / charge_dur)
+					var step_cost: float = (target_ratio - prev_ratio) * extra_pool
+					if step_cost > 0.0001 and _mana < step_cost:
+						var afford_frac: float = clampf(_mana / step_cost, 0.0, 1.0)
+						_spell_charge_ratio = lerpf(prev_ratio, target_ratio, afford_frac)
+						_spell_charge_mana_spent += _mana
+						_mana = 0.0
+						_low_mana_flash = 0.36
+						_release_spell_charge()
+					else:
+						_mana = maxf(0.0, _mana - step_cost)
+						_spell_charge_mana_spent += step_cost
+						_spell_charge_ratio = target_ratio
+				else:
+					# Gentle trickle past 100% full charge so players release intentionally
+					var hold_drain: float = spell_hold_mana_drain * delta
+					if _mana <= hold_drain + 0.01:
+						_spell_charge_mana_spent += _mana
+						_mana = 0.0
+						_low_mana_flash = 0.36
+						_release_spell_charge()
+					else:
+						_mana = maxf(0.0, _mana - hold_drain)
+						_spell_charge_mana_spent += hold_drain
+			else:
+				_release_spell_charge()
+			return
+
 	if player_input.melee_pressed:
 		match w_class:
 			"staff":
 				if _ranged_cooldown_timer <= 0.0:
-					_perform_spell_cast("staff", false)
+					_start_spell_charge("staff", false)
 			"wand":
 				if _ranged_cooldown_timer <= 0.0:
-					_perform_spell_cast("wand", false)
+					_start_spell_charge("wand", false)
 			"bow":
 				if _melee_cooldown_timer <= 0.0:
 					if _stamina >= 2.0:
@@ -968,15 +1332,14 @@ func _handle_combat(delta: float) -> void:
 		match w_class:
 			"staff":
 				if _ranged_cooldown_timer <= 0.0:
-					_perform_spell_cast("staff", true)
+					_start_spell_charge("staff", true)
 			"wand":
 				if _ranged_cooldown_timer <= 0.0:
-					_perform_spell_cast("wand", true)
+					_start_spell_charge("wand", true)
 			"bow":
-				if has_ring:
-					if _ranged_cooldown_timer <= 0.0:
-						_perform_spell_cast("ring", false)
-				elif _ranged_cooldown_timer <= 0.0:
+				# Never cover up the Bow's RMB Volley when wearing a Spell Ring!
+				# Equipped rings instead infuse elements / mix dual elements & add enchanted bonus power to bow arrows.
+				if _ranged_cooldown_timer <= 0.0:
 					if _stamina >= 4.0:
 						_start_bow_draw(true)
 					else:
@@ -985,7 +1348,7 @@ func _handle_combat(delta: float) -> void:
 			_:
 				if has_ring:
 					if _ranged_cooldown_timer <= 0.0:
-						_perform_spell_cast("ring", false)
+						_start_spell_charge("ring", false)
 				elif _melee_cooldown_timer <= 0.0 and _ranged_cooldown_timer <= 0.0:
 					_perform_melee(w_class, true)
 
@@ -996,6 +1359,19 @@ func _consume_stamina(cost: float) -> bool:
 		return false
 	_stamina = maxf(0.0, _stamina - cost)
 	_stamina_regen_timer = stamina_regen_delay
+	return true
+
+
+func _consume_mana(cost: float) -> bool:
+	if _mana < cost - 0.01:
+		_low_mana_flash = 0.42
+		if _low_mana_log_cooldown <= 0.0:
+			_low_mana_log_cooldown = 1.25
+			SoundManager.play_sfx("ui_click", 0.55, 0.62, 0.04)
+			GameState.log_event("Not enough Mana! Need %d MP (Have %d — wait or drink Mana Potion [M])" % [int(ceil(cost)), int(floor(_mana))])
+		return false
+	_mana = maxf(0.0, _mana - cost)
+	_mana_regen_timer = mana_regen_delay
 	return true
 
 
@@ -1012,6 +1388,7 @@ func _try_start_dash() -> void:
 	if not _consume_stamina(dash_stamina_cost):
 		return
 	_cancel_bow_draw()
+	_cancel_spell_charge()
 	_start_dash()
 
 
@@ -1668,6 +2045,123 @@ func _cancel_bow_draw() -> void:
 	_update_bow_geometry(0.0, 0.0, true)
 
 
+func _start_spell_charge(focus_kind: String, is_burst: bool) -> void:
+	var full_cost: int = get_spell_mana_cost(focus_kind, is_burst)
+	var min_cost: int = get_spell_min_mana_cost(focus_kind, is_burst)
+	if not _consume_mana(float(min_cost)):
+		return
+	_spell_charging = true
+	_spell_charge_focus = focus_kind
+	_spell_charge_is_burst = is_burst
+	_spell_charge_ratio = 0.0
+	_spell_charge_hold_time = 0.0
+	_spell_charge_min_cost = float(min_cost)
+	_spell_charge_full_cost = float(full_cost)
+	_spell_charge_mana_spent = float(min_cost)
+	if focus_kind in ["staff", "wand"]:
+		_weapon_action_timer = 0.0
+		_weapon_action_kind = ""
+	else:
+		_cast_anim_timer = 0.0
+	_snap_facing_to_aim()
+	SoundManager.play_sfx("spell_cycle", 0.45, 0.90 if is_burst else 1.06, 0.05, 0.14)
+
+
+func _release_spell_charge() -> void:
+	if not _spell_charging:
+		return
+	var focus: String = _spell_charge_focus
+	var was_burst: bool = _spell_charge_is_burst
+	var charge: float = _spell_charge_ratio
+	_spell_charging = false
+	_spell_charge_focus = "ring"
+	_spell_charge_is_burst = false
+	_spell_charge_ratio = 0.0
+	_spell_charge_hold_time = 0.0
+	_spell_charge_mana_spent = 0.0
+	_spell_charge_full_cost = 10.0
+	_spell_charge_min_cost = 5.0
+	_restore_spell_focus_glow()
+	_perform_spell_cast(focus, was_burst, charge, true)
+
+
+func _cancel_spell_charge() -> void:
+	if not _spell_charging:
+		return
+	_spell_charging = false
+	_spell_charge_focus = "ring"
+	_spell_charge_is_burst = false
+	_spell_charge_ratio = 0.0
+	_spell_charge_hold_time = 0.0
+	_spell_charge_mana_spent = 0.0
+	_spell_charge_full_cost = 10.0
+	_spell_charge_min_cost = 5.0
+	_restore_spell_focus_glow()
+
+
+func _restore_spell_focus_glow() -> void:
+	if progression == null:
+		return
+	var spell: Dictionary = progression.get_active_spell_info()
+	var spell_intensity: int = int(spell.get("intensity", 1))
+	if _orb_material:
+		_orb_material.emission_energy_multiplier = 1.85 + float(spell_intensity) * 0.25
+	if _staff_orb_mat:
+		_staff_orb_mat.emission_energy_multiplier = 2.15 + float(spell_intensity) * 0.28
+
+
+func _update_spell_charge_animation(delta: float) -> void:
+	var c: float = _smooth01(_spell_charge_ratio)
+	var pitch_off: float = clampf(_aim_pitch * 0.80, -0.70, 0.82)
+	var pulse: float = sin(_spell_charge_hold_time * (28.0 if _spell_charge_ratio >= 0.94 else 14.0))
+	var tremor: float = (0.015 if _spell_charge_ratio >= 0.95 else 0.005) * pulse
+	var w_rate: float = clampf(16.0 * delta, 0.0, 1.0)
+
+	if _spell_charge_focus in ["staff", "wand"]:
+		var is_staff: bool = _spell_charge_focus == "staff"
+		var target_pivot: Vector3 = Vector3(
+			pitch_off + lerpf(0.06, -0.05, c) + tremor,
+			lerpf(-0.14, 0.06, c) if _spell_charge_is_burst else lerpf(-0.08, 0.02, c),
+			tremor * 0.8
+		)
+		var target_sh: Vector3 = Vector3(
+			lerpf(0.24, 0.56 if is_staff else 0.44, c) + pitch_off * 0.34,
+			lerpf(-0.06, 0.10, c),
+			lerpf(-0.10, -0.22 if _spell_charge_is_burst else -0.14, c)
+		)
+		var target_el: Vector3 = Vector3(lerpf(0.26, 0.04, c), 0.0, 0.0)
+		var target_hand: Vector3 = Vector3(
+			lerpf(deg_to_rad(72.0 if is_staff else 38.0), deg_to_rad(18.0 if is_staff else 4.0), c) + tremor * 1.4,
+			lerpf(deg_to_rad(6.0), deg_to_rad(-8.0), c),
+			deg_to_rad(-28.0 if _spell_charge_is_burst else -8.0) * c
+		)
+		var hand_pos_off: Vector3 = Vector3(0.0, lerpf(0.01, 0.06, c), lerpf(-0.04, -0.16, c))
+		weapon_pivot.rotation = _lerp_euler_angles(weapon_pivot.rotation, target_pivot, w_rate)
+		if _right_arm_rig:
+			_right_arm_rig.rotation = _right_arm_rig.rotation.lerp(target_sh, w_rate)
+		if _right_elbow_pivot:
+			_right_elbow_pivot.rotation = _right_elbow_pivot.rotation.lerp(target_el, w_rate)
+		if _weapon_hand_pivot:
+			_weapon_hand_pivot.rotation = _lerp_euler_angles(_weapon_hand_pivot.rotation, target_hand, w_rate)
+			_weapon_hand_pivot.position = _weapon_hand_pivot.position.lerp(_weapon_hand_rest_pos + hand_pos_off, w_rate)
+		if _staff_orb_mat:
+			_staff_orb_mat.emission_enabled = true
+			_staff_orb_mat.emission_energy_multiplier = lerpf(2.2, 5.4, c) + absf(pulse) * (0.95 if c >= 0.92 else 0.30)
+	else:
+		# Off-hand Spell Ring channeling pose
+		cast_arm_pivot.position = cast_arm_pivot.position.lerp(_cast_arm_rest_pos + Vector3(0.0, lerpf(0.02, 0.08, c), lerpf(-0.05, -0.16, c)), w_rate)
+		cast_arm_pivot.rotation = cast_arm_pivot.rotation.lerp(Vector3(0.18 + pitch_off + lerpf(0.14, 0.56, c) + tremor, 0.0, -0.06 + 0.10 * c), w_rate)
+		if _left_elbow_pivot:
+			_left_elbow_pivot.rotation = _left_elbow_pivot.rotation.lerp(Vector3(lerpf(-0.36, 0.08, c), lerpf(-0.16, -0.02, c), 0.0), w_rate)
+
+	if cast_orb_mesh:
+		var target_scale: float = lerpf(1.08, 1.88 if _spell_charge_is_burst else 1.68, c) + (0.09 * absf(pulse) if c >= 0.92 else 0.0)
+		cast_orb_mesh.scale = cast_orb_mesh.scale.lerp(Vector3.ONE * target_scale, clampf(14.0 * delta, 0.0, 1.0))
+	if _orb_material:
+		_orb_material.emission_enabled = true
+		_orb_material.emission_energy_multiplier = lerpf(2.0, 5.2, c) + absf(pulse) * (0.85 if c >= 0.92 else 0.25)
+
+
 func _orient_bow_string_segment(seg: Node3D, p_a: Vector3, p_b: Vector3) -> void:
 	if seg == null or not is_instance_valid(seg):
 		return
@@ -1679,10 +2173,11 @@ func _orient_bow_string_segment(seg: Node3D, p_a: Vector3, p_b: Vector3) -> void
 
 
 ## Flexes both bow limbs, bends the 2-segment V-bowstring from limb tips to nock,
-## pulls the nocked arrow backward onto the nock point, and brightens arrowhead glow with charge.
+## pulls the nocked arrow backward onto the nock point, updates BowNockMarker for arm IK,
+## and brightens/mixes arrowhead glow with draw charge and equipped ring element.
 func _update_bow_geometry(draw_amount: float, twang_z: float = 0.0, show_arrow: bool = true) -> void:
 	var d: float = clampf(draw_amount, 0.0, 1.0)
-	var limb_deg: float = lerpf(22.0, 42.0, d)
+	var limb_deg: float = lerpf(22.0, 44.0, d)
 	var limb_rad: float = deg_to_rad(limb_deg)
 	if _bow_limb_top_pivot != null and is_instance_valid(_bow_limb_top_pivot):
 		_bow_limb_top_pivot.rotation = Vector3(limb_rad, 0.0, 0.0)
@@ -1693,71 +2188,168 @@ func _update_bow_geometry(draw_amount: float, twang_z: float = 0.0, show_arrow: 
 	var tip_z: float = _bow_limb_len * sin(limb_rad)
 	var tip_top: Vector3 = Vector3(0.0, tip_y, tip_z)
 	var tip_bot: Vector3 = Vector3(0.0, -tip_y, tip_z)
-	var nock_z: float = lerpf(tip_z, 0.68, d) + twang_z
+	var nock_z: float = lerpf(tip_z, 0.56, d) + twang_z
 	var nock_pt: Vector3 = Vector3(0.0, 0.02, nock_z)
 
 	_orient_bow_string_segment(_bow_string_upper, nock_pt, tip_top)
 	_orient_bow_string_segment(_bow_string_lower, tip_bot, nock_pt)
+	if _bow_nock_marker != null and is_instance_valid(_bow_nock_marker):
+		_bow_nock_marker.position = nock_pt
 
 	if _bow_arrow_node != null and is_instance_valid(_bow_arrow_node):
 		_bow_arrow_node.visible = show_arrow
 		# Arrow tail is at local +0.44 along +Z after 90 deg X rotation, locking tail onto nock_pt
 		_bow_arrow_node.position = Vector3(0.0, 0.02, nock_z - 0.44)
 	if _bow_arrow_mat != null:
-		var glow_pulse: float = 0.35 + d * 1.95 + (0.65 * absf(sin(_idle_phase * 5.0)) if d >= 0.95 else 0.0)
+		var glow_pulse: float = 0.45 + d * 2.25 + (0.65 * absf(sin(_idle_phase * 5.0)) if d >= 0.95 else 0.0)
+		if _bow_arrow_has_mix:
+			var mix_t: float = 0.5 + 0.5 * sin(_idle_phase * (5.2 if d > 0.1 else 2.8))
+			var blend_col: Color = _bow_arrow_primary_col.lerp(_bow_arrow_secondary_col, mix_t)
+			_bow_arrow_mat.emission = blend_col
+			_bow_arrow_mat.albedo_color = blend_col.lightened(0.12)
+			glow_pulse += 0.35
 		_bow_arrow_mat.emission_enabled = true
 		_bow_arrow_mat.emission_energy_multiplier = glow_pulse
+
+
+func _reset_bow_arm_ik(delta: float, keep_right_extended: bool = false) -> void:
+	var r_rate: float = clampf(14.0 * delta, 0.0, 1.0)
+	if _right_arm_rig and not keep_right_extended:
+		_right_arm_rig.position = _right_arm_rig.position.lerp(_right_arm_rest_pos, r_rate)
+	if _left_elbow_pivot:
+		_left_elbow_pivot.position = _left_elbow_pivot.position.lerp(_left_elbow_rest_pos, r_rate)
+	if _left_arm_mesh:
+		_left_arm_mesh.position = _left_arm_mesh.position.lerp(_left_arm_mesh_rest_pos, r_rate)
+		_left_arm_mesh.rotation = _lerp_euler_angles(_left_arm_mesh.rotation, _left_arm_mesh_rest_rot, r_rate)
+		_left_arm_mesh.scale = _left_arm_mesh.scale.lerp(Vector3.ONE, r_rate)
+	if _left_forearm_mesh:
+		_left_forearm_mesh.position = _left_forearm_mesh.position.lerp(_left_forearm_rest_pos, r_rate)
+		_left_forearm_mesh.scale = _left_forearm_mesh.scale.lerp(Vector3.ONE, r_rate)
+	if _left_cuff_mesh:
+		_left_cuff_mesh.position = _left_cuff_mesh.position.lerp(_left_cuff_rest_pos, r_rate)
+	if _left_hand_mesh:
+		_left_hand_mesh.position = _left_hand_mesh.position.lerp(_left_hand_rest_pos, r_rate)
+
+
+func _solve_left_arm_to_nock(delta: float, d: float, pitch_off: float) -> void:
+	if _bow_nock_marker == null or not is_instance_valid(_bow_nock_marker) or _left_elbow_pivot == null:
+		return
+	var is_fp: bool = GameState.first_person_camera
+	var nock_in_visual: Vector3 = visual.to_local(_bow_nock_marker.global_position)
+	var sh_target: Vector3 = _cast_arm_rest_pos + Vector3(
+		lerpf(0.09, 0.03, d) + (-0.04 if is_fp else 0.0),
+		lerpf(0.01, 0.04, d) + (0.08 if is_fp else 0.0) + sin(pitch_off) * 0.05,
+		lerpf(-0.14, -0.03, d) + (-0.10 if is_fp else 0.0)
+	)
+	cast_arm_pivot.position = cast_arm_pivot.position.lerp(sh_target, clampf(24.0 * delta, 0.0, 1.0))
+	var cur_sh: Vector3 = cast_arm_pivot.position
+	var to_target: Vector3 = nock_in_visual - cur_sh
+	var dist: float = maxf(0.12, to_target.length())
+
+	var l1_base: float = 0.275
+	var l2_base: float = 0.345
+	var max_reach: float = (l1_base + l2_base) * 0.992
+	var stretch: float = 1.0
+	if dist > max_reach:
+		stretch = minf(1.30, dist / max_reach)
+	var l1: float = l1_base * stretch
+	var l2: float = l2_base * stretch
+	var d_clamped: float = clampf(dist, absf(l1 - l2) + 0.04, (l1 + l2) * 0.998)
+	var dir_t: Vector3 = to_target / dist
+	var cos_a: float = clampf((l1 * l1 + d_clamped * d_clamped - l2 * l2) / maxf(0.0001, 2.0 * l1 * d_clamped), -1.0, 1.0)
+	var sin_a: float = sqrt(maxf(0.0, 1.0 - cos_a * cos_a))
+
+	# Outward-left elevated elbow pole for authentic archery draw posture
+	var pole_hint: Vector3 = Vector3(-0.90, 0.34, 0.26) if not _bow_draw_is_volley else Vector3(-0.94, 0.16, 0.30)
+	var pole_perp: Vector3 = pole_hint - dir_t * pole_hint.dot(dir_t)
+	if pole_perp.length_squared() < 0.0001:
+		pole_perp = Vector3.UP
+	pole_perp = pole_perp.normalized()
+	var elbow_pos: Vector3 = cur_sh + dir_t * (l1 * cos_a) + pole_perp * (l1 * sin_a)
+
+	# Upper arm basis: local -Y aligns with shoulder -> elbow
+	var u_dir: Vector3 = (elbow_pos - cur_sh).normalized()
+	var f_dir: Vector3 = (nock_in_visual - elbow_pos).normalized()
+	var u_y: Vector3 = -u_dir
+	var u_x: Vector3 = u_y.cross(-f_dir)
+	if u_x.length_squared() < 0.0001:
+		u_x = u_y.cross(Vector3.UP)
+	u_x = u_x.normalized()
+	var u_z: Vector3 = u_x.cross(u_y).normalized()
+	var b_upper: Basis = Basis(u_x, u_y, u_z)
+	cast_arm_pivot.basis = b_upper
+
+	# Forearm basis: local -Z aligns with elbow -> bowstring nock point
+	var f_z: Vector3 = -f_dir
+	var up_ref: Vector3 = Vector3.UP if absf(f_z.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT
+	var f_x: Vector3 = up_ref.cross(f_z).normalized()
+	var f_y: Vector3 = f_z.cross(f_x).normalized()
+	var b_fore_visual: Basis = Basis(f_x, f_y, f_z)
+	_left_elbow_pivot.position = Vector3(0.0, -l1, 0.0)
+	_left_elbow_pivot.basis = b_upper.inverse() * b_fore_visual
+
+	if _left_arm_mesh:
+		_left_arm_mesh.position = Vector3(0.0, -l1 * 0.5, 0.0)
+		_left_arm_mesh.rotation = Vector3.ZERO
+		_left_arm_mesh.scale = Vector3(1.0, l1 / l1_base, 1.0)
+	if _left_forearm_mesh:
+		_left_forearm_mesh.position = Vector3(0.0, 0.0, -l2 * 0.44)
+		_left_forearm_mesh.scale = Vector3(1.0, 1.0, l2 / l2_base)
+	if _left_cuff_mesh:
+		_left_cuff_mesh.position = Vector3(0.0, 0.0, -l2 * 0.78)
+	if _left_hand_mesh:
+		_left_hand_mesh.position = Vector3(0.0, 0.0, -l2 * 0.93)
+	if _left_hand_socket:
+		_left_hand_socket.position = Vector3(0.0, 0.0, -l2)
 
 
 func _update_bow_draw_animation(delta: float) -> void:
 	var d: float = _smooth01(_bow_draw_ratio)
 	var pitch_off: float = clampf(_aim_pitch * 0.85, -0.74, 0.84)
+	var is_fp: bool = GameState.first_person_camera
 	# Subtle tension tremor at full draw or low stamina so the player feels the pull
 	var strain: float = 0.0
 	if _bow_draw_ratio >= 0.92 or _stamina < 25.0:
 		strain = (0.014 if _stamina < 25.0 else 0.007) * sin(_bow_draw_hold_time * 38.0)
 
-	# Bring bow arm cleanly forward & slightly inward toward center aim line
-	var target_pivot: Vector3 = Vector3(pitch_off + strain, lerpf(0.04, 0.24, d), 0.0)
-	var target_sh: Vector3 = Vector3(lerpf(0.18, 0.42, d) + pitch_off * 0.35, lerpf(0.04, 0.20, d), lerpf(-0.08, -0.02, d))
-	var target_el: Vector3 = Vector3(lerpf(0.18, -0.06, d), lerpf(0.08, 0.0, d), 0.0)
-	# Roll bow sideways (-78 deg) when drawing a Volley to match the horizontal arrow fan!
-	var cant_deg: float = lerpf(-16.0, -78.0, d) if _bow_draw_is_volley else lerpf(-14.0, -20.0, d)
-	var target_hand: Vector3 = Vector3(
-		deg_to_rad(4.0) + strain * 1.6,
-		deg_to_rad(lerpf(6.0, -14.0, d)),
-		deg_to_rad(cant_deg)
+	# Push the bow arm cleanly FARTHER OUT along the 3D aim ray (extra framing clearance in 1st-person)
+	var target_pivot: Vector3 = Vector3(pitch_off + strain, 0.0, 0.0)
+	var fp_x: float = -0.05 if is_fp else 0.0
+	var fp_y: float = 0.09 if is_fp else 0.0
+	var fp_z: float = -0.14 if is_fp else 0.0
+	var sh_pos_target: Vector3 = _right_arm_rest_pos + Vector3(
+		lerpf(-0.06, -0.11, d) + fp_x,
+		lerpf(0.04, 0.08, d) + fp_y,
+		lerpf(-0.14, -0.22, d) + fp_z
 	)
-	var hand_pos_off: Vector3 = Vector3(-0.06 * d, 0.04 * d, -0.18 * d)
+	var sh_pitch: float = deg_to_rad(lerpf(76.0, 86.0, d))
+	var target_sh: Vector3 = Vector3(sh_pitch, deg_to_rad(lerpf(14.0, 22.0, d)), 0.0)
+	var target_el: Vector3 = Vector3(-sh_pitch + deg_to_rad(2.0), 0.0, 0.0)
+	# Roll bow sideways (-78 deg) when drawing a Volley to match the horizontal arrow fan!
+	var cant_deg: float = lerpf(-16.0, -78.0, d) if _bow_draw_is_volley else lerpf(-14.0, -18.0, d)
+	var hand_pos_off: Vector3 = Vector3(0.0, 0.0, lerpf(-0.02, -0.08, d))
 
-	var w_rate: float = clampf(18.0 * delta, 0.0, 1.0)
+	var w_rate: float = clampf(20.0 * delta, 0.0, 1.0)
 	weapon_pivot.rotation = _lerp_euler_angles(weapon_pivot.rotation, target_pivot, w_rate)
 	if _right_arm_rig:
+		_right_arm_rig.position = _right_arm_rig.position.lerp(sh_pos_target, w_rate)
 		_right_arm_rig.rotation = _right_arm_rig.rotation.lerp(target_sh, w_rate)
 	if _right_elbow_pivot:
 		_right_elbow_pivot.rotation = _right_elbow_pivot.rotation.lerp(target_el, w_rate)
-	if _weapon_hand_pivot:
-		_weapon_hand_pivot.rotation = _lerp_euler_angles(_weapon_hand_pivot.rotation, target_hand, w_rate)
+	if _weapon_hand_pivot and _right_elbow_pivot:
+		# Align bow & arrow dead-straight down WeaponPivot's -Z aim ray with exact cant angle
+		var desired_in_wp: Basis = Basis.from_euler(Vector3(strain * 1.4, 0.0, deg_to_rad(cant_deg)))
+		var desired_global: Basis = weapon_pivot.global_transform.basis.orthonormalized() * desired_in_wp
+		var parent_global: Basis = _right_elbow_pivot.global_transform.basis.orthonormalized()
+		var target_hand_basis: Basis = (parent_global.inverse() * desired_global).orthonormalized()
+		_weapon_hand_pivot.basis = _weapon_hand_pivot.basis.orthonormalized().slerp(target_hand_basis, w_rate)
 		_weapon_hand_pivot.position = _weapon_hand_pivot.position.lerp(_weapon_hand_rest_pos + hand_pos_off, w_rate)
 
-	# Off-hand visibly reaches toward the bowstring and pulls sharply back toward the cheek/shoulder!
-	var draw_pos_off: Vector3 = Vector3(
-		lerpf(0.28, 0.14, d),
-		lerpf(0.02, 0.08, d) + sin(pitch_off) * 0.08,
-		lerpf(-0.14, 0.28, d)
-	)
-	cast_arm_pivot.position = cast_arm_pivot.position.lerp(_cast_arm_rest_pos + draw_pos_off, w_rate)
-	var target_l_sh: Vector3 = Vector3(
-		lerpf(0.28, 0.44, d) + pitch_off * 0.55,
-		lerpf(-0.44, -0.18, d),
-		lerpf(-0.18, -0.46, d)
-	)
-	cast_arm_pivot.rotation = cast_arm_pivot.rotation.lerp(target_l_sh, w_rate)
-	if _left_elbow_pivot:
-		var target_l_el: Vector3 = Vector3(lerpf(-0.12, -0.68, d), lerpf(-0.38, -0.78, d), lerpf(0.0, 0.22, d))
-		_left_elbow_pivot.rotation = _left_elbow_pivot.rotation.lerp(target_l_el, w_rate)
-
+	# Update bowstring geometry first so BowNockMarker sits at the exact pulled nock position
 	_update_bow_geometry(_bow_draw_ratio, strain * 0.6, true)
+
+	# Lock the drawing (left) gauntlet hand directly onto the bowstring nock point via 2-bone IK!
+	_solve_left_arm_to_nock(delta, d, pitch_off)
 
 
 func _start_ranged_weapon_action(action_kind: String, duration: float) -> void:
@@ -1780,29 +2372,41 @@ func _update_ranged_weapon_animation(delta: float) -> void:
 
 	match _weapon_action_kind:
 		"bow_shot":
-			# Crisp release recoil + visibly twanging V-bowstring & re-nocking arrow
+			# Crisp extended release recoil + visibly twanging V-bowstring & re-nocking arrow
 			var kick: float = sin(clampf(t * 2.4, 0.0, 1.0) * PI)
-			target_pivot = Vector3(pitch_off + kick * 0.18, lerpf(0.20, 0.0, _smooth01(t)), 0.0)
-			target_sh = Vector3(0.30 + pitch_off * 0.35 + kick * 0.14, 0.06, -0.06)
-			target_el = Vector3(0.06 + kick * 0.14, 0.04, 0.0)
-			target_hand = Vector3(deg_to_rad(4.0) + kick * 0.18, deg_to_rad(4.0), deg_to_rad(-16.0))
-			hand_pos_off = Vector3(0.0, 0.02 * kick, 0.10 * kick)
+			var recover: float = _smooth01(t)
+			target_pivot = Vector3(pitch_off + kick * 0.14, 0.0, 0.0)
+			var sh_p: float = deg_to_rad(lerpf(82.0, 32.0, recover))
+			target_sh = Vector3(sh_p + kick * 0.10, deg_to_rad(lerpf(18.0, 4.0, recover)), 0.0)
+			target_el = Vector3(-sh_p + deg_to_rad(lerpf(4.0, 18.0, recover)), 0.0, 0.0)
+			target_hand = Vector3(deg_to_rad(4.0) + kick * 0.16, deg_to_rad(4.0), deg_to_rad(-16.0))
+			hand_pos_off = Vector3(0.0, 0.02 * kick, lerpf(-0.06, 0.04, recover) + 0.06 * kick)
+			if _right_arm_rig:
+				var is_fp: bool = GameState.first_person_camera
+				var ext_pos: Vector3 = _right_arm_rest_pos + Vector3(-0.08 + (-0.04 if is_fp else 0.0), 0.06 + (0.07 if is_fp else 0.0), -0.18 + (-0.12 if is_fp else 0.0))
+				_right_arm_rig.position = _right_arm_rig.position.lerp(ext_pos.lerp(_right_arm_rest_pos, recover), clampf(18.0 * delta, 0.0, 1.0))
 			var snap_d: float = lerpf(0.35, 0.0, clampf(t * 4.5, 0.0, 1.0))
 			var twang: float = sin(t * PI * 4.0) * (1.0 - t) * 0.085
 			_update_bow_geometry(snap_d, twang, t > 0.36)
 		"bow_volley":
-			# Horizontally canted volley release kickback + strong string twang
+			# Horizontally canted extended volley release kickback + strong string twang
 			var kick: float = sin(clampf(t * 2.0, 0.0, 1.0) * PI)
+			var recover: float = _smooth01(t)
 			var cant_blend: float = 1.0 - _smooth01(clampf((t - 0.15) / 0.85, 0.0, 1.0))
-			target_pivot = Vector3(pitch_off + kick * 0.24, lerpf(0.20, 0.0, _smooth01(t)), 0.0)
-			target_sh = Vector3(0.34 + pitch_off * 0.35 + kick * 0.16, 0.08, -0.12)
-			target_el = Vector3(0.08 + kick * 0.18, 0.04, 0.0)
+			target_pivot = Vector3(pitch_off + kick * 0.18, 0.0, 0.0)
+			var sh_pv: float = deg_to_rad(lerpf(84.0, 32.0, recover))
+			target_sh = Vector3(sh_pv + kick * 0.14, deg_to_rad(lerpf(20.0, 4.0, recover)), 0.0)
+			target_el = Vector3(-sh_pv + deg_to_rad(lerpf(4.0, 18.0, recover)), 0.0, 0.0)
 			target_hand = Vector3(
-				deg_to_rad(6.0) + kick * 0.22,
+				deg_to_rad(6.0) + kick * 0.18,
 				deg_to_rad(4.0),
 				lerpf(deg_to_rad(-16.0), deg_to_rad(-78.0), cant_blend)
 			)
-			hand_pos_off = Vector3(0.0, 0.03 * kick, 0.14 * kick)
+			hand_pos_off = Vector3(0.0, 0.03 * kick, lerpf(-0.08, 0.05, recover) + 0.08 * kick)
+			if _right_arm_rig:
+				var is_fp_v: bool = GameState.first_person_camera
+				var ext_pos_v: Vector3 = _right_arm_rest_pos + Vector3(-0.09 + (-0.04 if is_fp_v else 0.0), 0.07 + (0.07 if is_fp_v else 0.0), -0.20 + (-0.12 if is_fp_v else 0.0))
+				_right_arm_rig.position = _right_arm_rig.position.lerp(ext_pos_v.lerp(_right_arm_rest_pos, recover), clampf(18.0 * delta, 0.0, 1.0))
 			var snap_dv: float = lerpf(0.42, 0.0, clampf(t * 4.0, 0.0, 1.0))
 			var twang_v: float = sin(t * PI * 4.5) * (1.0 - t) * 0.10
 			_update_bow_geometry(snap_dv, twang_v, t > 0.46)
@@ -1899,6 +2503,22 @@ func _get_ranged_spawn_origin(use_weapon_muzzle: bool = false) -> Vector3:
 	return base_pos + Vector3(0.0, clampf(sin(_aim_pitch) * 0.25, -0.20, 0.30), 0.0)
 
 
+func _apply_arrow_element_props(arrow_info: Dictionary, elem: String, is_volley: bool, status_dur_mult: float, bonus_dot: int, has_resonance: bool) -> void:
+	match elem:
+		"poison":
+			arrow_info["poison_duration"] = maxf(float(arrow_info.get("poison_duration", 0.0)), 3.4 * status_dur_mult)
+			arrow_info["poison_dps"] = maxi(int(arrow_info.get("poison_dps", 0)), 6 + bonus_dot)
+		"lightning":
+			arrow_info["shock_duration"] = maxf(float(arrow_info.get("shock_duration", 0.0)), 1.6 * status_dur_mult)
+			arrow_info["chain_radius"] = maxf(float(arrow_info.get("chain_radius", 0.0)), 4.5 + (1.5 if has_resonance else 0.0))
+		"fire":
+			arrow_info["burn_duration"] = maxf(float(arrow_info.get("burn_duration", 0.0)), 3.0 * status_dur_mult)
+			arrow_info["burn_dps"] = maxi(int(arrow_info.get("burn_dps", 0)), 6 + bonus_dot)
+			arrow_info["splash_radius"] = maxf(float(arrow_info.get("splash_radius", 0.0)), 2.4 if not is_volley else 1.8)
+		"frost":
+			arrow_info["slow_duration"] = maxf(float(arrow_info.get("slow_duration", 0.0)), 2.6 * status_dur_mult)
+
+
 func _perform_bow_shot(is_volley: bool = false, draw_ratio: float = 0.5) -> void:
 	if projectile_scene == null:
 		return
@@ -1906,10 +2526,17 @@ func _perform_bow_shot(is_volley: bool = false, draw_ratio: float = 0.5) -> void
 	var charge: float = clampf(draw_ratio, 0.0, 1.0)
 	var spd_scale: float = 1.0 / get_effective_attack_speed_mult()
 	var weapon_id: String = str(inventory.equipped_weapon.get("id", "")) if inventory else ""
-	var w_elem: String = inventory.get_equipped_weapon_element() if inventory else ""
-	# Reward holding the draw: uncharged tap ~0.72x, full draw ~1.48x damage + faster, heavier arrows!
+	var ring_fx: Dictionary = get_bow_ring_effect()
+	var w_elem: String = str(ring_fx.get("effective_element", ""))
+	var sec_elem: String = str(ring_fx.get("secondary_element", ""))
+	var ring_bonus_dmg: int = int(ring_fx.get("bonus_damage", 0))
+	var has_resonance: bool = bool(ring_fx.get("resonant_bonus", false))
+	var is_arcane_ring: bool = (bool(ring_fx.get("infused_by_ring", false)) and w_elem == "arcane") or sec_elem == "arcane"
+
+	# Reward holding the draw: uncharged tap ~0.72x, full draw ~1.48x damage + ring enchantment bonus!
 	var charge_dmg_mult: float = lerpf(0.72, 1.48, charge)
-	var base_dmg: int = maxi(1, int(round(get_effective_melee_damage() * (0.76 if is_volley else 1.0) * charge_dmg_mult)))
+	var raw_bow_dmg: float = float(get_effective_melee_damage() + ring_bonus_dmg + (2 if is_arcane_ring else 0))
+	var base_dmg: int = maxi(1, int(round(raw_bow_dmg * (0.76 if is_volley else 1.0) * charge_dmg_mult)))
 
 	var arrow_count: int = 1
 	if is_volley:
@@ -1924,30 +2551,31 @@ func _perform_bow_shot(is_volley: bool = false, draw_ratio: float = 0.5) -> void
 	_cast_anim_timer = anim_dur
 	_start_ranged_weapon_action("bow_volley" if is_volley else "bow_shot", anim_dur)
 
-	var arrow_col: Color = Color(0.92, 0.80, 0.56, 1.0)
+	var speed_mult: float = 1.14 if is_arcane_ring else (1.12 if has_resonance else 1.0)
+	var arrow_col: Color = ring_fx.get("color", Color(0.92, 0.80, 0.56, 1.0))
 	var arrow_info: Dictionary = {
 		"id": w_elem if w_elem in ["fire", "frost", "lightning", "poison"] else "arrow",
 		"visual_style": "arrow",
-		"speed": lerpf(22.5, 34.0, charge),
+		"speed": lerpf(22.5, 34.0, charge) * speed_mult,
 		"lifetime": lerpf(1.35, 1.95, charge),
 		"knockback": lerpf(3.0, 6.5, charge),
-		"color": ElementalVFX.get_element_color(w_elem) if w_elem in ["fire", "frost", "lightning", "poison"] else arrow_col,
+		"color": arrow_col,
+		"primary_color": ring_fx.get("primary_color", arrow_col),
 	}
+	if not sec_elem.is_empty():
+		arrow_info["secondary_element"] = sec_elem
+	var sec_col: Color = ring_fx.get("secondary_color", Color(0.0, 0.0, 0.0, 0.0))
+	if sec_col.a > 0.05:
+		arrow_info["secondary_color"] = sec_col
+
 	if charge >= 0.85:
 		arrow_info["scale_mult"] = 1.16
 		GameState.request_camera_shake(0.11 if not is_volley else 0.16, 0.12)
-	match w_elem:
-		"poison":
-			arrow_info["poison_duration"] = 3.4
-			arrow_info["poison_dps"] = 6
-		"lightning":
-			arrow_info["shock_duration"] = 1.6
-			arrow_info["chain_radius"] = 4.5
-		"fire":
-			arrow_info["burn_duration"] = 3.0
-			arrow_info["burn_dps"] = 6
-		"frost":
-			arrow_info["slow_duration"] = 2.4
+	var status_dur_mult: float = 1.25 if has_resonance else 1.0
+	var bonus_dot: int = 2 if has_resonance else 0
+	_apply_arrow_element_props(arrow_info, w_elem, is_volley, status_dur_mult, bonus_dot, has_resonance)
+	if not sec_elem.is_empty() and sec_elem != w_elem:
+		_apply_arrow_element_props(arrow_info, sec_elem, is_volley, 0.90, 0, false)
 
 	var aim_dir: Vector3 = _aim_dir_3d if _aim_dir_3d.length_squared() > 0.001 else _facing_dir
 	var spawn_origin: Vector3 = _get_ranged_spawn_origin(true)
@@ -1969,9 +2597,15 @@ func _perform_bow_shot(is_volley: bool = false, draw_ratio: float = 0.5) -> void
 	SoundManager.play_sfx("bow_release", lerpf(0.76, 1.02, charge), bow_pitch, 0.05, 0.05)
 
 
-func _perform_spell_cast(focus_kind: String = "ring", is_burst: bool = false) -> void:
+func _perform_spell_cast(focus_kind: String = "ring", is_burst: bool = false, charge_ratio: float = 1.0, mana_already_paid: bool = false) -> void:
 	if projectile_scene == null:
 		return
+	var charge: float = clampf(charge_ratio, 0.0, 1.0)
+	if not mana_already_paid:
+		var mana_cost: int = get_spell_mana_cost(focus_kind, is_burst)
+		if not _consume_mana(float(mana_cost)):
+			return
+
 	_snap_facing_to_aim()
 	var spd_scale: float = 1.0 / get_effective_attack_speed_mult()
 	var cdr_scale: float = clampf(1.0 - _bonus_spell_cdr, 0.50, 1.0)
@@ -1979,45 +2613,75 @@ func _perform_spell_cast(focus_kind: String = "ring", is_burst: bool = false) ->
 
 	var spell: Dictionary = progression.get_active_spell_info().duplicate(true)
 	var spell_color: Color = spell["color"]
-	var raw_damage: float = float(get_effective_ranged_damage() + int(spell["bonus_damage"]))
+	var spell_intensity: int = int(spell.get("intensity", 1))
+	var intensity_mult: float = float(spell.get("intensity_mult", 1.0))
+
+	# Hold-to-charge scaling (mirrors Bow draw): quick tap = efficient 0.72x bolt, full hold = empowered 1.48x cast!
+	var charge_dmg_mult: float = lerpf(0.72, 1.48, charge)
+	var charge_speed_mult: float = lerpf(0.88, 1.24, charge)
+	var charge_scale_mult: float = lerpf(0.84, 1.28, charge)
+	var charge_aoe_mult: float = lerpf(0.75, 1.25, charge)
+	var charge_dur_mult: float = lerpf(0.75, 1.20, charge)
+	var charge_cd_mult: float = lerpf(0.82, 1.0, charge)
+
+	spell["speed"] = float(spell.get("speed", 18.0)) * charge_speed_mult
+	spell["scale_mult"] = float(spell.get("scale_mult", 1.0)) * charge_scale_mult
+	if float(spell.get("splash_radius", 0.0)) > 0.0:
+		spell["splash_radius"] = float(spell["splash_radius"]) * charge_aoe_mult
+	if float(spell.get("chain_radius", 0.0)) > 0.0:
+		spell["chain_radius"] = float(spell["chain_radius"]) * charge_aoe_mult
+	if float(spell.get("burn_duration", 0.0)) > 0.0:
+		spell["burn_duration"] = float(spell["burn_duration"]) * charge_dur_mult
+	if float(spell.get("slow_duration", 0.0)) > 0.0:
+		spell["slow_duration"] = float(spell["slow_duration"]) * charge_dur_mult
+	if float(spell.get("poison_duration", 0.0)) > 0.0:
+		spell["poison_duration"] = float(spell["poison_duration"]) * charge_dur_mult
+	if float(spell.get("shock_duration", 0.0)) > 0.0:
+		spell["shock_duration"] = float(spell["shock_duration"]) * charge_dur_mult
+
+	var raw_damage: float = float(get_effective_ranged_damage() + int(spell["bonus_damage"])) * intensity_mult * charge_dmg_mult
 	var bolt_count: int = 1
-	var spread_deg: float = 10.5
+	var spread_deg: float = lerpf(11.5, 8.2, charge)
 
 	match focus_kind:
 		"staff":
 			if is_burst:
 				bolt_count = 5 if weapon_id == "voidlord_archstaff" else 3
 				raw_damage *= 0.86
-				_ranged_cooldown_max = 1.02 * spd_scale * cdr_scale
+				_ranged_cooldown_max = 1.02 * spd_scale * cdr_scale * charge_cd_mult
 				_ranged_cooldown_timer = _ranged_cooldown_max
 				_start_ranged_weapon_action("staff_burst", 0.42 * spd_scale)
 			else:
 				raw_damage *= 1.32
-				spell["scale_mult"] = float(spell.get("scale_mult", 1.0)) * 1.24
+				spell["scale_mult"] = float(spell.get("scale_mult", 1.0)) * (1.20 + float(spell_intensity) * 0.03)
 				if float(spell.get("splash_radius", 0.0)) > 0.0:
-					spell["splash_radius"] = float(spell["splash_radius"]) + 1.0
-				_ranged_cooldown_max = 0.66 * spd_scale * cdr_scale
+					spell["splash_radius"] = float(spell["splash_radius"]) + 1.0 * charge_aoe_mult
+				_ranged_cooldown_max = 0.66 * spd_scale * cdr_scale * charge_cd_mult
 				_ranged_cooldown_timer = _ranged_cooldown_max
 				_start_ranged_weapon_action("staff_cast", 0.34 * spd_scale)
 		"wand":
 			spell["speed"] = float(spell.get("speed", 18.0)) * 1.24
 			if is_burst:
 				bolt_count = 3
-				spread_deg = 8.5
+				spread_deg = lerpf(10.0, 7.2, charge)
 				raw_damage *= 0.74
-				_ranged_cooldown_max = 0.78 * spd_scale * cdr_scale
+				_ranged_cooldown_max = 0.78 * spd_scale * cdr_scale * charge_cd_mult
 				_ranged_cooldown_timer = _ranged_cooldown_max
 				_start_ranged_weapon_action("wand_fan", 0.30 * spd_scale)
 			else:
 				raw_damage *= 0.86
-				_ranged_cooldown_max = 0.36 * spd_scale * cdr_scale
+				_ranged_cooldown_max = 0.36 * spd_scale * cdr_scale * charge_cd_mult
 				_ranged_cooldown_timer = _ranged_cooldown_max
 				_wand_flick_side = -_wand_flick_side
 				_start_ranged_weapon_action("wand_cast", 0.22 * spd_scale)
 		_:
 			# Spell Ring off-hand cast
-			_ranged_cooldown_max = ranged_cooldown * spd_scale * cdr_scale
+			_ranged_cooldown_max = ranged_cooldown * spd_scale * cdr_scale * charge_cd_mult
 			_ranged_cooldown_timer = _ranged_cooldown_max
+
+	if spell_intensity >= 3 or is_burst or charge >= 0.85:
+		var shake_amt: float = (0.035 + float(maxi(0, spell_intensity - 2)) * 0.028) * (1.35 if is_burst else 1.0) * lerpf(0.65, 1.30, charge)
+		GameState.request_camera_shake(shake_amt, 0.11)
 
 	var total_damage: int = maxi(1, int(round(raw_damage)))
 	_cast_anim_timer = cast_anim_duration * (0.72 if focus_kind == "wand" else 1.0)
@@ -2028,7 +2692,7 @@ func _perform_spell_cast(focus_kind: String = "ring", is_burst: bool = false) ->
 		_sword_material.albedo_color = spell_color.lerp(Color.WHITE, 0.25)
 		_sword_material.emission_enabled = true
 		_sword_material.emission = spell_color
-		_sword_material.emission_energy_multiplier = 2.0
+		_sword_material.emission_energy_multiplier = 1.6 + float(spell_intensity) * 0.28 + charge * 0.75
 
 	var aim_dir: Vector3 = _aim_dir_3d if _aim_dir_3d.length_squared() > 0.001 else _facing_dir
 	var spawn_origin: Vector3 = _get_ranged_spawn_origin(focus_kind in ["staff", "wand"])
@@ -2046,13 +2710,13 @@ func _perform_spell_cast(focus_kind: String = "ring", is_burst: bool = false) ->
 		bolt_info["is_crit"] = bool(crit_roll["is_crit"])
 		bolt.setup(dir, "player", peer_id, int(crit_roll["damage"]), bolt_info)
 
-	SoundManager.play_spell_cast(str(spell.get("id", "arcane")), focus_kind, is_burst)
+	SoundManager.play_spell_cast(str(spell.get("id", "arcane")), focus_kind, is_burst or charge >= 0.85)
 
 
 func _perform_ranged() -> void:
 	# Backwards-compatible wrapper for any external callers
 	if inventory and inventory.can_cast_spells():
-		_perform_spell_cast("staff" if inventory.has_spell_weapon() else "ring", false)
+		_perform_spell_cast("staff" if inventory.has_spell_weapon() else "ring", false, 1.0, false)
 	elif inventory and inventory.get_equipped_weapon_class() == "bow":
 		_perform_bow_shot(false)
 
@@ -2078,21 +2742,63 @@ func _update_cast_arm_animation(delta: float) -> void:
 	cast_orb_mesh.scale = Vector3.ONE * (1.0 + thrust * 0.72)
 
 
+func _sync_bow_arrow_visual() -> void:
+	if _bow_arrow_mat == null or inventory == null:
+		return
+	if inventory.get_equipped_weapon_class() != "bow":
+		return
+	var ring_fx: Dictionary = get_bow_ring_effect()
+	var col: Color = ring_fx.get("color", Color(0.92, 0.80, 0.56, 1.0))
+	if not bool(ring_fx.get("has_ring_bonus", false)) and str(ring_fx.get("effective_element", "")).is_empty():
+		var w_def: Dictionary = InventoryComponent.get_item_def(str(inventory.equipped_weapon.get("id", "")))
+		col = w_def.get("trim_color", col)
+	var prim_col: Color = ring_fx.get("primary_color", col)
+	var sec_col: Color = ring_fx.get("secondary_color", Color(0.0, 0.0, 0.0, 0.0))
+	_bow_arrow_primary_col = prim_col
+	_bow_arrow_secondary_col = sec_col
+	_bow_arrow_has_mix = sec_col.a > 0.05 and (bool(ring_fx.get("is_dual_mix", false)) or bool(ring_fx.get("infused_by_ring", false)))
+
+	_bow_arrow_mat.albedo_color = col.lightened(0.14)
+	_bow_arrow_mat.emission_enabled = true
+	_bow_arrow_mat.emission = col
+	_bow_arrow_mat.emission_energy_multiplier = 1.15 if _bow_arrow_has_mix else (0.95 if bool(ring_fx.get("has_ring_bonus", false)) else 0.45)
+
+	# Attach live miniature elemental VFX right onto the nocked arrowhead (both elements when mixed!)
+	if _bow_arrow_node != null and is_instance_valid(_bow_arrow_node):
+		var old_v1: Node = _bow_arrow_node.get_node_or_null("BowArrowVFX")
+		if old_v1 != null:
+			old_v1.queue_free()
+		var old_v2: Node = _bow_arrow_node.get_node_or_null("BowArrowVFXSecondary")
+		if old_v2 != null:
+			old_v2.queue_free()
+		var eff_elem: String = str(ring_fx.get("effective_element", ""))
+		var sec_elem: String = str(ring_fx.get("secondary_element", ""))
+		if eff_elem in ["fire", "frost", "lightning", "poison"]:
+			var v1: Node3D = ElementalVFX.attach_element_vfx(_bow_arrow_node, eff_elem, 0.068, false, "BowArrowVFX")
+			if v1:
+				v1.position = Vector3(0.0, -0.34, 0.0)
+		if sec_elem in ["fire", "frost", "lightning", "poison"] and sec_elem != eff_elem:
+			var v2: Node3D = ElementalVFX.attach_element_vfx(_bow_arrow_node, sec_elem, 0.058, false, "BowArrowVFXSecondary")
+			if v2:
+				v2.position = Vector3(0.0, -0.30, 0.0)
+
+
 func _sync_active_spell_visuals() -> void:
 	var spell: Dictionary = progression.get_active_spell_info()
 	var spell_id: String = str(spell["id"])
 	var spell_color: Color = spell["color"]
+	var spell_intensity: int = int(spell.get("intensity", 1))
 	var can_cast: bool = inventory != null and inventory.can_cast_spells()
 	if _orb_material:
 		_orb_material.albedo_color = spell_color
 		_orb_material.emission_enabled = true
 		_orb_material.emission = spell_color
-		_orb_material.emission_energy_multiplier = 2.2
+		_orb_material.emission_energy_multiplier = 1.85 + float(spell_intensity) * 0.25
 	if _staff_orb_mat:
 		_staff_orb_mat.albedo_color = spell_color.lightened(0.18)
 		_staff_orb_mat.emission_enabled = true
 		_staff_orb_mat.emission = spell_color
-		_staff_orb_mat.emission_energy_multiplier = 2.6
+		_staff_orb_mat.emission_energy_multiplier = 2.15 + float(spell_intensity) * 0.28
 	if cast_orb_mesh:
 		cast_orb_mesh.visible = can_cast
 		if _orb_vfx_node != null and is_instance_valid(_orb_vfx_node):
@@ -2102,6 +2808,7 @@ func _sync_active_spell_visuals() -> void:
 			_orb_vfx_node = ElementalVFX.attach_element_vfx(cast_orb_mesh, spell_id, 0.14, false, "CastOrbVFX")
 			if _orb_vfx_node:
 				_orb_vfx_node.visible = not GameState.first_person_camera
+	_sync_bow_arrow_visual()
 	GameState.report_player_element(peer_id, spell_id, str(spell["label"]), spell_color)
 
 
@@ -2148,8 +2855,8 @@ func _sync_camera_visibility(is_first_person: bool) -> void:
 
 func _update_walk_motion(delta: float) -> void:
 	var breath: float = sin(_idle_phase)
-	var right_arm_free: bool = _melee_timer <= 0.0 and _weapon_action_timer <= 0.0 and not _bow_drawing
-	var left_arm_free: bool = _cast_anim_timer <= 0.0 and not _bow_drawing
+	var right_arm_free: bool = _melee_timer <= 0.0 and _weapon_action_timer <= 0.0 and not _bow_drawing and not (_spell_charging and _spell_charge_focus in ["staff", "wand"])
+	var left_arm_free: bool = _cast_anim_timer <= 0.0 and not _bow_drawing and not (_spell_charging and _spell_charge_focus == "ring")
 	if not is_on_floor():
 		visual.position.y = lerpf(visual.position.y, 0.04, 12.0 * delta)
 		var tuck: float = 0.42 if velocity.y > 0.0 else -0.22
@@ -2266,6 +2973,7 @@ func _on_damaged(amount: int, knockback: Vector3, _source_id: int) -> void:
 func _on_died(_source_id: int) -> void:
 	SoundManager.play_sfx("player_death", 0.95, 1.0, 0.0)
 	_cancel_bow_draw()
+	_cancel_spell_charge()
 	_weapon_action_timer = 0.0
 	_weapon_action_kind = ""
 	_burn_timer = 0.0
@@ -2392,6 +3100,14 @@ func _sync_weapon_visual() -> void:
 
 	if w_class != "bow":
 		_cancel_bow_draw()
+	if _spell_charging:
+		var keep_charge: bool = (
+			(_spell_charge_focus == "staff" and w_class == "staff")
+			or (_spell_charge_focus == "wand" and w_class == "wand")
+			or (_spell_charge_focus == "ring" and inventory.has_spell_ring() and not (w_class in ["bow", "staff", "wand"]))
+		)
+		if not keep_charge:
+			_cancel_spell_charge()
 
 	# Hide generic scene sword — every sword & weapon tier gets its own bespoke 3D model!
 	_set_default_sword_visible(false)
@@ -2411,9 +3127,12 @@ func _sync_weapon_visual() -> void:
 		_bow_string_upper = _custom_weapon_node.get_node_or_null("BowStringUpper") as Node3D
 		_bow_string_lower = _custom_weapon_node.get_node_or_null("BowStringLower") as Node3D
 		_bow_arrow_node = _custom_weapon_node.get_node_or_null("NockedArrow") as Node3D
+		_bow_nock_marker = _custom_weapon_node.get_node_or_null("BowNockMarker") as Marker3D
 		if _bow_arrow_node is MeshInstance3D:
 			var arr_mat: Material = (_bow_arrow_node as MeshInstance3D).get_surface_override_material(0)
 			_bow_arrow_mat = arr_mat as StandardMaterial3D if arr_mat is StandardMaterial3D else null
+		if w_class == "bow":
+			_sync_bow_arrow_visual()
 		if w_class == "sword" and _sword_glow_timer <= 0.0:
 			_restore_sword_base_material()
 		return
@@ -2429,6 +3148,7 @@ func _sync_weapon_visual() -> void:
 	_bow_string_lower = null
 	_bow_arrow_node = null
 	_bow_arrow_mat = null
+	_bow_nock_marker = null
 	_bow_limb_base_y = 0.15
 	_bow_limb_len = 0.54
 	_custom_weapon_id = weapon_id
@@ -2462,11 +3182,13 @@ func _sync_weapon_visual() -> void:
 	_bow_string_upper = built.get("bow_string_upper", null) as Node3D
 	_bow_string_lower = built.get("bow_string_lower", null) as Node3D
 	_bow_arrow_node = built.get("bow_arrow_node", null) as Node3D
+	_bow_nock_marker = built.get("bow_nock_marker", null) as Marker3D
 	if built.has("bow_limb_base_y"):
 		_bow_limb_base_y = float(built["bow_limb_base_y"])
 	if built.has("bow_limb_len"):
 		_bow_limb_len = float(built["bow_limb_len"])
 	if w_class == "bow":
+		_sync_bow_arrow_visual()
 		_update_bow_geometry(0.0, 0.0, true)
 
 	var tip_marker: Marker3D = built.get("tip_marker", null) as Marker3D

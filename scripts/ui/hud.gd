@@ -15,6 +15,8 @@ extends CanvasLayer
 @onready var xp_bar: ProgressBar = $MarginContainer/VBoxContainer/StatsPanel/StatsVBox/XpBar
 @onready var dash_label: Label = $MarginContainer/VBoxContainer/StatsPanel/StatsVBox/DashLabel
 @onready var dash_bar: ProgressBar = $MarginContainer/VBoxContainer/StatsPanel/StatsVBox/DashBar
+@onready var mana_label: Label = $MarginContainer/VBoxContainer/StatsPanel/StatsVBox/ManaLabel
+@onready var mana_bar: ProgressBar = $MarginContainer/VBoxContainer/StatsPanel/StatsVBox/ManaBar
 @onready var ranged_label: Label = $MarginContainer/VBoxContainer/StatsPanel/StatsVBox/RangedLabel
 @onready var ranged_bar: ProgressBar = $MarginContainer/VBoxContainer/StatsPanel/StatsVBox/RangedBar
 @onready var loot_summary_label: Label = $MarginContainer/VBoxContainer/StatsPanel/StatsVBox/LootSummaryLabel
@@ -636,6 +638,19 @@ func _style_stamina_bar() -> void:
 	fill_sb.set_corner_radius_all(3)
 	dash_bar.add_theme_stylebox_override("fill", fill_sb)
 
+	if mana_bar:
+		var mp_bg := StyleBoxFlat.new()
+		mp_bg.bg_color = Color(0.07, 0.09, 0.18, 0.92)
+		mp_bg.set_border_width_all(1)
+		mp_bg.border_color = Color(0.28, 0.46, 0.78, 0.78)
+		mp_bg.set_corner_radius_all(3)
+		mana_bar.add_theme_stylebox_override("background", mp_bg)
+
+		var mp_fill := StyleBoxFlat.new()
+		mp_fill.bg_color = Color(0.26, 0.58, 1.0, 1.0)
+		mp_fill.set_corner_radius_all(3)
+		mana_bar.add_theme_stylebox_override("fill", mp_fill)
+
 
 func _process(delta: float) -> void:
 	var touch_on: bool = GameState.is_touch_controls_active()
@@ -660,19 +675,71 @@ func _process(delta: float) -> void:
 			dash_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.36, 1.0))
 		else:
 			dash_label.add_theme_color_override("font_color", Color(0.76, 0.96, 0.88, 1.0))
-		ranged_bar.value = (player.get_bow_draw_ratio() * 100.0) if bow_drawing else (player.get_ranged_ready_ratio() * 100.0)
+
+		var mp_cur: float = player.get_mana()
+		var mp_max: float = player.get_max_mana()
+		var mp_reg: float = player.get_effective_mana_regen()
+		var mp_sum: Dictionary = player.get_active_spell_cost_summary()
+		var spell_charging: bool = player.is_spell_charging()
+		var spell_charge_pct: int = int(round(player.get_spell_charge_ratio() * 100.0))
+		var mp_spent: int = int(round(player.get_spell_charge_mana_spent()))
+		var mp_full: int = int(round(player.get_spell_charge_full_cost()))
+		if mana_bar:
+			mana_bar.value = player.get_mana_ratio() * 100.0
+		if mana_label:
+			if player.is_mana_flashing():
+				mana_label.text = "Mana: %d / %d (Not Enough Mana!)" % [int(round(mp_cur)), int(round(mp_max))]
+				mana_label.add_theme_color_override("font_color", Color(1.0, 0.34, 0.56, 1.0))
+			elif spell_charging:
+				mana_label.text = "Mana: %d / %d (Channeling %d/%d MP)" % [int(round(mp_cur)), int(round(mp_max)), mp_spent, mp_full]
+				mana_label.add_theme_color_override("font_color", Color(0.76, 0.58, 1.0, 1.0))
+			else:
+				mana_label.text = "Mana: %d / %d" % [int(round(mp_cur)), int(round(mp_max))] if touch_on else "Mana: %d / %d (+%.0f/s | M Potion)" % [int(round(mp_cur)), int(round(mp_max)), mp_reg]
+				if not bool(mp_sum.get("can_start_primary", true)):
+					mana_label.add_theme_color_override("font_color", Color(0.98, 0.62, 0.78, 1.0))
+				else:
+					mana_label.add_theme_color_override("font_color", Color(0.62, 0.84, 1.0, 1.0))
+
+		if bow_drawing:
+			ranged_bar.value = player.get_bow_draw_ratio() * 100.0
+		elif spell_charging:
+			ranged_bar.value = player.get_spell_charge_ratio() * 100.0
+		else:
+			ranged_bar.value = player.get_ranged_ready_ratio() * 100.0
 		var cm: Dictionary = player.get_combat_mode_summary()
-		var w_tag: String = str(cm["weapon_class"]).to_upper()
+		var w_class: String = str(cm["weapon_class"])
+		var w_tag: String = w_class.to_upper()
+		var bow_ring_tag: String = str(cm.get("bow_ring_tag", ""))
+		var bow_ring_col: Color = cm.get("bow_ring_color", Color(0.95, 0.86, 0.62, 1.0))
 		var pitch_deg: int = int(round(float(cm["pitch_deg"])))
 		var pitch_txt: String = "  |  Aim %+d°" % pitch_deg if abs(pitch_deg) >= 3 else ""
 		if bow_drawing:
 			var draw_mode: String = "VOLLEY" if player.is_bow_draw_volley() else "ARROW"
 			var state_txt: String = "FULL DRAW!" if bow_draw_pct >= 98 else ("DRAWING %d%%" % bow_draw_pct)
-			ranged_label.text = "BOW %s: %s (Release to Fire)%s" % [draw_mode, state_txt, pitch_txt]
-			ranged_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.36, 1.0) if bow_draw_pct >= 98 else Color(0.96, 0.84, 0.56, 1.0))
+			var ring_suffix: String = ("  [%s]" % bow_ring_tag) if not bow_ring_tag.is_empty() else ""
+			ranged_label.text = "BOW %s: %s%s%s" % [draw_mode, state_txt, ring_suffix, pitch_txt]
+			ranged_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.36, 1.0) if bow_draw_pct >= 98 else bow_ring_col.lerp(Color.WHITE, 0.25))
+		elif spell_charging:
+			var chg_mode: String = "BURST" if player.is_spell_charge_burst() else "SPELL"
+			var chg_state: String = ("FULL CHARGE! (%d/%d MP)" % [mp_spent, mp_full]) if spell_charge_pct >= 98 else ("CHARGING %d%% (%d/%d MP)" % [spell_charge_pct, mp_spent, mp_full])
+			ranged_label.text = "%s %s: %s%s" % [_last_spell_label.to_upper(), chg_mode, chg_state, pitch_txt]
+			ranged_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.42, 1.0) if spell_charge_pct >= 98 else _last_spell_color.lerp(Color.WHITE, 0.30))
 		elif bool(cm["can_cast"]):
-			ranged_label.text = "%s  |  Spell: %s%s" % [w_tag, _last_spell_label, pitch_txt] if touch_on else "%s: %s / %s [%s]%s" % [w_tag, str(cm["lmb"]), str(cm["rmb"]), _last_spell_label, pitch_txt]
-			ranged_label.add_theme_color_override("font_color", _last_spell_color.lerp(Color.WHITE, 0.25))
+			var int_lbl: String = str(mp_sum.get("intensity_label", "Light"))
+			var p_min: int = int(mp_sum.get("min_primary_cost", 4))
+			var p_cost: int = int(mp_sum.get("primary_cost", 8))
+			var b_min: int = int(mp_sum.get("min_burst_cost", p_min))
+			var b_cost: int = int(mp_sum.get("burst_cost", p_cost))
+			var cost_txt: String = ("%d-%d / %d-%d MP" % [p_min, p_cost, b_min, b_cost]) if (w_class in ["staff", "wand"] and b_cost != p_cost) else ("%d-%d MP" % [p_min, p_cost])
+			if touch_on:
+				ranged_label.text = "%s | %s · %s (%s)%s" % [w_tag, _last_spell_label, int_lbl, cost_txt, pitch_txt]
+			else:
+				ranged_label.text = "%s: %s / %s [%s · %s · %s]%s" % [w_tag, str(cm["lmb"]), str(cm["rmb"]), _last_spell_label, int_lbl, cost_txt, pitch_txt]
+			var sp_lbl_col: Color = _last_spell_color.lerp(Color.WHITE, 0.25) if bool(mp_sum.get("can_start_primary", true)) else Color(1.0, 0.52, 0.58, 1.0)
+			ranged_label.add_theme_color_override("font_color", sp_lbl_col)
+		elif w_class == "bow" and not bow_ring_tag.is_empty():
+			ranged_label.text = "%s: %s / %s [%s]%s" % [w_tag, str(cm["lmb"]), str(cm["rmb"]), bow_ring_tag, pitch_txt]
+			ranged_label.add_theme_color_override("font_color", bow_ring_col.lerp(Color.WHITE, 0.25))
 		else:
 			ranged_label.text = "%s: %s / %s%s" % [w_tag, str(cm["lmb"]), str(cm["rmb"]), pitch_txt] if touch_on else "%s: %s / %s (Equip Staff/Wand/Ring for Spells)%s" % [w_tag, str(cm["lmb"]), str(cm["rmb"]), pitch_txt]
 			ranged_label.add_theme_color_override("font_color", Color(0.95, 0.86, 0.62, 1.0))
@@ -1481,15 +1548,18 @@ func _refresh_inventory_panel() -> void:
 		var res_map: Dictionary = player.get_elemental_resistances()
 		var atk_spd_pct: int = int(round((player.get_effective_attack_speed_mult() - 1.0) * 100.0))
 		var cm: Dictionary = player.get_combat_mode_summary()
-		var spell_stat: String = "Spells: Active" if bool(cm["can_cast"]) else "Spells: Need Staff/Wand/Ring"
-		inv_stats_label.text = "Run: %dg (Treasury: %dg)  |  ATK: %d  |  Spell: %d  |  Def: %d  |  Atk Spd: +%d%%  |  %s\nResistances — Fire: %d%%  |  Frost: %d%%  |  Lightning: %d%%  |  Poison: %d%%" % [
+		var bow_ring_tag: String = str(cm.get("bow_ring_tag", ""))
+		var focus_stat: String = ("Bow: %s" % bow_ring_tag) if (str(cm["weapon_class"]) == "bow" and not bow_ring_tag.is_empty()) else ("Spells: Active" if bool(cm["can_cast"]) else "Spells: Need Staff/Wand/Ring")
+		inv_stats_label.text = "Run: %dg (Treasury: %dg)  |  ATK: %d  |  Spell: %d  |  MP: %d (+%.0f/s)  |  Def: %d  |  Atk Spd: +%d%%  |  %s\nResistances — Fire: %d%%  |  Frost: %d%%  |  Lightning: %d%%  |  Poison: %d%%" % [
 			run_gold,
 			GameState.banked_gold,
 			player.get_effective_melee_damage(),
 			player.get_effective_ranged_damage(),
+			int(round(player.get_max_mana())),
+			player.get_effective_mana_regen(),
 			player.get_effective_defense(),
 			atk_spd_pct,
-			spell_stat,
+			focus_stat,
 			int(res_map["fire"]),
 			int(res_map["frost"]),
 			int(res_map["lightning"]),
@@ -1617,12 +1687,13 @@ func _on_player_inventory_changed(peer_id: int, snapshot: Dictionary) -> void:
 	_last_inv_snapshot = snapshot
 	var g_val: int = int(snapshot.get("gold", 0))
 	var pot_val: int = int(snapshot.get("potions", 0))
+	var mp_pot_val: int = int(snapshot.get("mana_potions", 0))
 	var bag_cnt: int = int(snapshot.get("bag_count", 0))
 	var max_sl: int = int(snapshot.get("max_slots", GameState.get_max_inventory_slots()))
 	if GameState.is_touch_controls_active():
-		loot_summary_label.text = "Gold: %dg  |  Potions: %d  |  Bag: %d/%d" % [g_val, pot_val, bag_cnt, max_sl]
+		loot_summary_label.text = "Gold: %dg  |  HP: %d  |  MP: %d  |  Bag: %d/%d" % [g_val, pot_val, mp_pot_val, bag_cnt, max_sl]
 	else:
-		loot_summary_label.text = "Gold: %dg  |  Potions (H): %d  |  Bag (I): %d/%d" % [g_val, pot_val, bag_cnt, max_sl]
+		loot_summary_label.text = "Gold: %dg  |  HP(H): %d  |  MP(M): %d  |  Bag(I): %d/%d" % [g_val, pot_val, mp_pot_val, bag_cnt, max_sl]
 	if _mobile_controls:
 		_mobile_controls.update_status_summary(bag_cnt, max_sl, pot_val)
 	loot_summary_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.45, 1.0))

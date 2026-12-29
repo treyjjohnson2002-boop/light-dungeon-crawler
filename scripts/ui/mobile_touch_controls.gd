@@ -65,6 +65,18 @@ var _potion_count: int = 0
 var _bag_count: int = 0
 var _bag_max_slots: int = 12
 var _can_cast: bool = false
+var _spell_cost_primary: int = 8
+var _spell_cost_burst: int = 14
+var _spell_min_primary: int = 4
+var _spell_min_burst: int = 7
+var _can_afford_primary: bool = true
+var _can_afford_burst: bool = true
+var _spell_charging: bool = false
+var _spell_charge_ratio: float = 0.0
+var _spell_charge_is_burst: bool = false
+var _spell_charge_focus: String = ""
+var _has_bow_ring: bool = false
+var _bow_ring_color: Color = Color(0.96, 0.64, 0.32, 1.0)
 var _modal_blocked: bool = false
 var _last_vp_size: Vector2 = Vector2.ZERO
 
@@ -263,8 +275,25 @@ func _poll_player_telemetry() -> void:
 			_weapon_short = "SWD"
 
 	_can_cast = bool(cm.get("can_cast", false))
+	_has_bow_ring = wc == "bow" and not str(cm.get("bow_ring_tag", "")).is_empty()
+	_bow_ring_color = cm.get("bow_ring_color", Color(0.96, 0.64, 0.32, 1.0))
+	var mp_sum: Dictionary = player.get_active_spell_cost_summary()
+	_spell_cost_primary = int(mp_sum.get("primary_cost", 8))
+	_spell_cost_burst = int(mp_sum.get("burst_cost", 14))
+	_spell_min_primary = int(mp_sum.get("min_primary_cost", 4))
+	_spell_min_burst = int(mp_sum.get("min_burst_cost", 7))
+	_can_afford_primary = bool(mp_sum.get("can_start_primary", true))
+	_can_afford_burst = bool(mp_sum.get("can_start_burst", true))
+	_spell_charging = player.is_spell_charging()
+	_spell_charge_ratio = player.get_spell_charge_ratio() if _spell_charging else 0.0
+	_spell_charge_is_burst = player.is_spell_charge_burst()
+	_spell_charge_focus = player.get_spell_charge_focus()
 	if wc == "bow":
 		_ranged_short = "VOLLEY"
+	elif wc == "staff":
+		_ranged_short = "BURST"
+	elif wc == "wand":
+		_ranged_short = "FAN"
 	elif _can_cast:
 		_ranged_short = "SPELL"
 	else:
@@ -690,28 +719,49 @@ func _draw_joystick() -> void:
 
 
 func _draw_action_buttons(font: Font) -> void:
-	# Primary Attack / Bow button (hold to auto-attack + drag to steer camera / aim!)
-	var atk_sub: String = "DRAW" if _weapon_short == "BOW" else ("DRAG+AIM" if GameState.first_person_camera else "HOLD")
+	# Primary Attack / Bow / Staff button (hold to charge bow/spells + drag to steer camera / aim!)
+	var is_spell_primary: bool = _weapon_short in ["STF", "WND"]
+	var charging_atk: bool = _spell_charging and is_spell_primary and not _spell_charge_is_burst
+	var atk_sub: String = "DRAW" if _weapon_short == "BOW" else (("%d%%" % int(round(_spell_charge_ratio * 100.0))) if charging_atk else (("%d-%dMP" % [_spell_min_primary, _spell_cost_primary]) if is_spell_primary else ("DRAG+AIM" if GameState.first_person_camera else "HOLD")))
+	var atk_col: Color = (Color(1.0, 0.90, 0.42, 1.0) if (charging_atk and _spell_charge_ratio >= 0.98) else (_spell_color if _can_afford_primary else Color(0.55, 0.36, 0.44, 0.85))) if is_spell_primary else Color(1.0, 0.80, 0.30, 1.0)
+	var atk_arc_ratio: float = _bow_draw_ratio if _bow_draw_ratio > 0.01 else (_spell_charge_ratio if charging_atk else 1.0)
+	var atk_show_arc: bool = _bow_draw_ratio > 0.01 or charging_atk
 	_draw_circle_button(
 		"atk",
 		_weapon_short,
 		atk_sub,
-		Color(1.0, 0.80, 0.30, 1.0),
-		_bow_draw_ratio if _bow_draw_ratio > 0.01 else 1.0,
-		_bow_draw_ratio > 0.01,
+		atk_col,
+		atk_arc_ratio,
+		atk_show_arc,
 		font,
 		18
 	)
 
-	# Special / Spell button
-	var ranged_col: Color = _spell_color if _can_cast else Color(0.96, 0.64, 0.32, 1.0)
+	# Special / Volley / Spell button
+	var charging_ranged: bool = _spell_charging and (_spell_charge_is_burst or _spell_charge_focus == "ring")
+	var ranged_sub: String = ""
+	var ranged_col: Color = Color(0.96, 0.64, 0.32, 1.0)
+	if _weapon_short == "BOW":
+		ranged_col = _bow_ring_color if _has_bow_ring else Color(0.96, 0.64, 0.32, 1.0)
+		ranged_sub = "RING" if _has_bow_ring else "HOLD"
+	elif charging_ranged:
+		ranged_sub = "%d%%" % int(round(_spell_charge_ratio * 100.0))
+		ranged_col = Color(1.0, 0.90, 0.42, 1.0) if _spell_charge_ratio >= 0.98 else _spell_color
+	elif _can_cast:
+		var use_min: int = _spell_min_burst if is_spell_primary else _spell_min_primary
+		var use_cost: int = _spell_cost_burst if is_spell_primary else _spell_cost_primary
+		var can_aff: bool = _can_afford_burst if is_spell_primary else _can_afford_primary
+		ranged_sub = "%d-%dMP" % [use_min, use_cost]
+		ranged_col = _spell_color if can_aff else Color(0.55, 0.36, 0.44, 0.85)
+	var rng_arc_ratio: float = _spell_charge_ratio if charging_ranged else _ranged_ready_ratio
+	var rng_show_arc: bool = charging_ranged or _ranged_ready_ratio < 0.99
 	_draw_circle_button(
 		"ranged",
 		_ranged_short,
-		"",
+		ranged_sub,
 		ranged_col,
-		_ranged_ready_ratio,
-		_ranged_ready_ratio < 0.99,
+		rng_arc_ratio,
+		rng_show_arc,
 		font,
 		13
 	)

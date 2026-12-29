@@ -70,6 +70,16 @@ layout_mode = 2
 value = 100.0
 show_percentage = false
 
+[node name="ManaLabel" type="Label" parent="MarginContainer/VBoxContainer/StatsPanel/StatsVBox"]
+layout_mode = 2
+text = "Mana: 100 / 100 (+15/s)"
+
+[node name="ManaBar" type="ProgressBar" parent="MarginContainer/VBoxContainer/StatsPanel/StatsVBox"]
+custom_minimum_size = Vector2(268, 13)
+layout_mode = 2
+value = 100.0
+show_percentage = false
+
 [node name="RangedLabel" type="Label" parent="MarginContainer/VBoxContainer/StatsPanel/StatsVBox"]
 layout_mode = 2
 text = "Spell: Arcane Bolt (RMB / Q swap)"
@@ -82,7 +92,7 @@ show_percentage = false
 
 [node name="LootSummaryLabel" type="Label" parent="MarginContainer/VBoxContainer/StatsPanel/StatsVBox"]
 layout_mode = 2
-text = "Gold: 0g  |  Potions (H): 1  |  Bag (I): 1/12"
+text = "Gold: 0g  |  HP(H): 1  |  MP(M): 1  |  Bag(I): 2/12"
 
 [node name="BuffLabel" type="Label" parent="MarginContainer/VBoxContainer/StatsPanel/StatsVBox"]
 visible = false
@@ -145,7 +155,7 @@ anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
 offset_left = -290.0
-offset_bottom = 285.0
+offset_bottom = 305.0
 grow_horizontal = 0
 theme_override_constants/margin_top = 16
 theme_override_constants/margin_right = 16
@@ -160,11 +170,11 @@ WASD / Arrows — Move
 Mouse — 3D Aim / Look
 Wheel (Iso) — Aim Up/Down
 LMB / J — Weapon / Bow / Staff
-RMB / K — Special / Ring Spell
-Q — Cycle Unlocked Spells
+RMB / K — Volley / Special / Spell
+Q — Cycle Spells & Bow Infusion
 Space — Jump (Stamina)
 Shift — Dash i-frames (Stamina)
-H — Drink Health Potion
+H — Health Potion  |  M — Mana Potion
 I / Tab — Inventory & Armory
 E — Door / Chest / Merchant
 V — Toggle 1st-Person Camera

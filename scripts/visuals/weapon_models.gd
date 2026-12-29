@@ -42,6 +42,7 @@ static func build_weapon(
 		"bow_string_upper": null,
 		"bow_string_lower": null,
 		"bow_arrow_node": null,
+		"bow_nock_marker": null,
 	}
 
 	match w_class:
@@ -636,12 +637,17 @@ static func _build_bow(
 	muzzle.name = "WeaponMuzzle"
 	muzzle.position = Vector3(0.0, 0.02, -0.60)
 	root.add_child(muzzle)
+	var nock_m: Marker3D = Marker3D.new()
+	nock_m.name = "BowNockMarker"
+	nock_m.position = Vector3(0.0, 0.02, 0.22)
+	root.add_child(nock_m)
 
 	out["bow_limb_top_pivot"] = top_piv
 	out["bow_limb_bot_pivot"] = bot_piv
 	out["bow_string_upper"] = str_u
 	out["bow_string_lower"] = str_l
 	out["bow_arrow_node"] = arrow_mi
+	out["bow_nock_marker"] = nock_m
 	out["weapon_muzzle"] = muzzle
 	out["bow_limb_base_y"] = riser_h * 0.48
 	out["bow_limb_len"] = limb_len

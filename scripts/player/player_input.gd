@@ -16,8 +16,10 @@ var dash_pressed: bool = false
 var jump_pressed: bool = false
 var cycle_spell_pressed: bool = false
 var use_potion_pressed: bool = false
+var use_mana_potion_pressed: bool = false
 
 var _manual_iso_pitch: float = 0.0
+var _prev_mana_key_held: bool = false
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -49,6 +51,9 @@ func poll_local_input(camera: Camera3D, origin: Vector3) -> void:
 	jump_pressed = Input.is_action_just_pressed("jump") or GameState.mobile_jump_queued
 	cycle_spell_pressed = Input.is_action_just_pressed("cycle_spell") or GameState.mobile_cycle_spell_queued
 	use_potion_pressed = Input.is_action_just_pressed("use_potion") or GameState.mobile_use_potion_queued
+	var mana_key_now: bool = Input.is_key_pressed(KEY_M)
+	use_mana_potion_pressed = mana_key_now and not _prev_mana_key_held
+	_prev_mana_key_held = mana_key_now
 	GameState.mobile_dash_queued = false
 	GameState.mobile_jump_queued = false
 	GameState.mobile_cycle_spell_queued = false

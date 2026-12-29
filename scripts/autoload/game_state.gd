@@ -123,7 +123,7 @@ const STARTER_SHOP: Array = [
 		"item_id": "ember_signet",
 		"qty": 1,
 		"cost": 850,
-		"description": "Start every run with Ember Signet [Spell Ring] (+10 Spell, RMB Spells)",
+		"description": "Start every run with Ember Signet (Melee RMB Spells, Bow Fire Infusion +7 DMG, +25 MP)",
 	},
 	{
 		"id": "starter_axe",
@@ -155,7 +155,7 @@ const STARTER_SHOP: Array = [
 		"item_id": "oak_spellstaff",
 		"qty": 1,
 		"cost": 260,
-		"description": "Start every run with an Empowered Spellstaff (+10 Spell, Tri-Burst)",
+		"description": "Start every run with an Empowered Spellstaff (+10 Spell, +20 MP, Tri-Burst)",
 	},
 	{
 		"id": "starter_ring",
@@ -163,7 +163,7 @@ const STARTER_SHOP: Array = [
 		"item_id": "apprentice_ring",
 		"qty": 1,
 		"cost": 300,
-		"description": "Start every run with a Spell Ring (Enables RMB Spells with any weapon!)",
+		"description": "Start every run with a Spell Ring (Melee RMB Spells, Bow Element/Bonus, +15 MP)",
 	},
 	{
 		"id": "starter_bracers",

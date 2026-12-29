@@ -30,6 +30,18 @@ const ITEM_DB: Dictionary = {
 		"buy_price": 25,
 		"sell_value": 8,
 	},
+	"mana_potion": {
+		"id": "mana_potion",
+		"name": "Mana Potion",
+		"type": "consumable",
+		"rarity": "common",
+		"color": Color(0.24, 0.56, 1.0, 1.0),
+		"trim_color": Color(0.68, 0.90, 1.0, 1.0),
+		"description": "Restore 65 Mana",
+		"mana_restore": 65,
+		"buy_price": 25,
+		"sell_value": 8,
+	},
 	"fury_elixir": {
 		"id": "fury_elixir",
 		"name": "Fury Elixir",
@@ -250,8 +262,10 @@ const ITEM_DB: Dictionary = {
 		"rarity": "common",
 		"color": Color(0.48, 0.78, 1.0, 1.0),
 		"trim_color": Color(0.52, 0.34, 0.18, 1.0),
-		"description": "[Staff] Casts heavy elemental spells + RMB Tri-Burst (+8 Spell DMG)",
+		"description": "[Staff] Heavy spells + RMB Tri-Burst (+8 Spell, +20 MP, +2 MP/s)",
 		"spell_bonus": 8,
+		"max_mana_bonus": 20,
+		"mana_regen_bonus": 2.0,
 		"buy_price": 75,
 		"sell_value": 24,
 	},
@@ -264,8 +278,10 @@ const ITEM_DB: Dictionary = {
 		"rarity": "rare",
 		"color": Color(1.0, 0.44, 0.14, 1.0),
 		"trim_color": Color(1.0, 0.82, 0.28, 1.0),
-		"description": "[Staff] Heavy spells + RMB Tri-Burst (+16 Spell DMG, +15% Fire Res)",
+		"description": "[Staff] Heavy spells + Tri-Burst (+16 Spell, +35 MP, +3 MP/s, +15% Fire Res)",
 		"spell_bonus": 16,
+		"max_mana_bonus": 35,
+		"mana_regen_bonus": 3.0,
 		"fire_res": 15,
 		"buy_price": 165,
 		"sell_value": 50,
@@ -279,8 +295,10 @@ const ITEM_DB: Dictionary = {
 		"rarity": "legendary",
 		"color": Color(0.86, 0.34, 1.0, 1.0),
 		"trim_color": Color(1.0, 0.84, 0.26, 1.0),
-		"description": "[Staff] Cataclysmic spells + 5-Bolt RMB Nova (+30 Spell DMG, +25 HP)",
+		"description": "[Staff] Cataclysmic spells + 5-Bolt Nova (+30 Spell, +60 MP, +5 MP/s, +25 HP)",
 		"spell_bonus": 30,
+		"max_mana_bonus": 60,
+		"mana_regen_bonus": 5.0,
 		"max_hp_bonus": 25,
 		"buy_price": 345,
 		"sell_value": 106,
@@ -296,9 +314,11 @@ const ITEM_DB: Dictionary = {
 		"rarity": "common",
 		"color": Color(0.98, 0.88, 0.36, 1.0),
 		"trim_color": Color(0.52, 0.36, 0.20, 1.0),
-		"description": "[Wand] Rapid-fire elemental bolts (+4 Spell DMG, +18% Cast Spd)",
+		"description": "[Wand] Rapid low-cost bolts (+4 Spell, +18% Cast Spd, +15 MP, +2.5 MP/s)",
 		"spell_bonus": 4,
 		"attack_speed_bonus": 0.18,
+		"max_mana_bonus": 15,
+		"mana_regen_bonus": 2.5,
 		"buy_price": 65,
 		"sell_value": 20,
 	},
@@ -311,9 +331,11 @@ const ITEM_DB: Dictionary = {
 		"rarity": "rare",
 		"color": Color(0.45, 0.94, 1.0, 1.0),
 		"trim_color": Color(0.82, 0.94, 1.0, 1.0),
-		"description": "[Wand] Swift elemental bolts (+12 Spell DMG, +22% Cast Spd, +15% Frost Res)",
+		"description": "[Wand] Swift bolts (+12 Spell, +22% Spd, +25 MP, +3.5 MP/s, +15% Frost Res)",
 		"spell_bonus": 12,
 		"attack_speed_bonus": 0.22,
+		"max_mana_bonus": 25,
+		"mana_regen_bonus": 3.5,
 		"frost_res": 15,
 		"buy_price": 148,
 		"sell_value": 45,
@@ -327,9 +349,11 @@ const ITEM_DB: Dictionary = {
 		"rarity": "epic",
 		"color": Color(0.92, 0.42, 1.0, 1.0),
 		"trim_color": Color(0.48, 0.92, 1.0, 1.0),
-		"description": "[Wand] Blistering spell barrage (+20 Spell DMG, +30% Cast Spd)",
+		"description": "[Wand] Blistering spell barrage (+20 Spell, +30% Spd, +45 MP, +5 MP/s)",
 		"spell_bonus": 20,
 		"attack_speed_bonus": 0.30,
+		"max_mana_bonus": 45,
+		"mana_regen_bonus": 5.0,
 		"buy_price": 255,
 		"sell_value": 78,
 	},
@@ -408,8 +432,8 @@ const ITEM_DB: Dictionary = {
 		"name": "Stormbound Hauberk",
 		"type": "armor",
 		"rarity": "epic",
-		"color": Color(0.18, 0.24, 0.42, 1.0),
-		"trim_color": Color(1.0, 0.92, 0.30, 1.0),
+		"color": Color(0.16, 0.14, 0.32, 1.0),
+		"trim_color": Color(0.64, 0.26, 1.0, 1.0),
 		"description": "+8 Defense, +40 Max HP, +40% Lightning Res",
 		"defense_bonus": 8,
 		"max_hp_bonus": 40,
@@ -466,17 +490,21 @@ const ITEM_DB: Dictionary = {
 		"sell_value": 112,
 	},
 
-	# === RINGS (Spellcasting Focus Rings — enable RMB Spells even with melee/bow!) ===
+	# === RINGS (Spellcasting Focus for Melee, Elemental Infusion & Bonus for Bows!) ===
 	"apprentice_ring": {
 		"id": "apprentice_ring",
 		"name": "Apprentice Spell Ring",
 		"type": "ring",
 		"enables_spells": true,
+		"ring_element": "active",
+		"bow_bonus_damage": 3,
 		"rarity": "common",
 		"color": Color(0.46, 0.74, 1.0, 1.0),
 		"trim_color": Color(0.86, 0.88, 0.94, 1.0),
-		"description": "[Spell Ring] Enables RMB Spellcasting (+4 Spell DMG)",
+		"description": "[Spell Ring] Melee: RMB Spells | Bow: +3 DMG & Active Element (+4 Spell, +15 MP)",
 		"spell_bonus": 4,
+		"max_mana_bonus": 15,
+		"mana_regen_bonus": 1.5,
 		"buy_price": 55,
 		"sell_value": 17,
 	},
@@ -485,11 +513,15 @@ const ITEM_DB: Dictionary = {
 		"name": "Ember Signet",
 		"type": "ring",
 		"enables_spells": true,
+		"ring_element": "fire",
+		"bow_bonus_damage": 7,
 		"rarity": "rare",
 		"color": Color(1.0, 0.45, 0.18, 1.0),
 		"trim_color": Color(1.0, 0.82, 0.35, 1.0),
-		"description": "[Spell Ring] Enables RMB Spells (+10 Spell DMG, +15% Fire Res)",
+		"description": "[Spell Ring] Melee: RMB Spells | Bow: Fire Infusion & +7 DMG (+10 Spell, +25 MP, +15% Fire Res)",
 		"spell_bonus": 10,
+		"max_mana_bonus": 25,
+		"mana_regen_bonus": 2.5,
 		"fire_res": 15,
 		"buy_price": 115,
 		"sell_value": 34,
@@ -499,12 +531,16 @@ const ITEM_DB: Dictionary = {
 		"name": "Stormcoil Ring",
 		"type": "ring",
 		"enables_spells": true,
+		"ring_element": "lightning",
+		"bow_bonus_damage": 6,
 		"rarity": "rare",
-		"color": Color(1.0, 0.92, 0.30, 1.0),
-		"trim_color": Color(0.46, 0.86, 1.0, 1.0),
-		"description": "[Spell Ring] Enables RMB Spells (+9 Spell, +10% Cast Spd, +20% Shock Res)",
+		"color": Color(0.58, 0.22, 1.0, 1.0),
+		"trim_color": Color(0.84, 0.56, 1.0, 1.0),
+		"description": "[Spell Ring] Melee: RMB Spells | Bow: Shock Infusion & +6 DMG (+9 Spell, +25 MP, +10% Spd)",
 		"spell_bonus": 9,
 		"attack_speed_bonus": 0.10,
+		"max_mana_bonus": 25,
+		"mana_regen_bonus": 2.5,
 		"lightning_res": 20,
 		"buy_price": 125,
 		"sell_value": 38,
@@ -514,12 +550,16 @@ const ITEM_DB: Dictionary = {
 		"name": "Venomloop Ring",
 		"type": "ring",
 		"enables_spells": true,
+		"ring_element": "poison",
+		"bow_bonus_damage": 5,
 		"rarity": "rare",
 		"color": Color(0.36, 0.98, 0.30, 1.0),
 		"trim_color": Color(0.84, 0.70, 0.24, 1.0),
-		"description": "[Spell Ring] Enables RMB Spells (+8 Spell, +4 Melee, +25% Poison Res)",
+		"description": "[Spell Ring] Melee: RMB Spells | Bow: Poison Infusion & +5 DMG (+8 Spell, +4 Melee, +20 MP)",
 		"spell_bonus": 8,
 		"melee_bonus": 4,
+		"max_mana_bonus": 20,
+		"mana_regen_bonus": 2.0,
 		"poison_res": 25,
 		"buy_price": 120,
 		"sell_value": 36,
@@ -529,12 +569,16 @@ const ITEM_DB: Dictionary = {
 		"name": "Ring of the Elements",
 		"type": "ring",
 		"enables_spells": true,
+		"ring_element": "active",
+		"bow_bonus_damage": 7,
 		"rarity": "epic",
 		"color": Color(0.45, 0.88, 1.0, 1.0),
 		"trim_color": Color(1.0, 0.78, 0.26, 1.0),
-		"description": "[Spell Ring] Enables RMB Spells (+10 Spell, +25 HP, +25% All Res)",
+		"description": "[Spell Ring] Melee: RMB Spells | Bow: Active Element & +7 DMG (+10 Spell, +40 MP, +25% All Res)",
 		"spell_bonus": 10,
 		"max_hp_bonus": 25,
+		"max_mana_bonus": 40,
+		"mana_regen_bonus": 4.0,
 		"fire_res": 25,
 		"frost_res": 25,
 		"lightning_res": 25,
@@ -547,13 +591,17 @@ const ITEM_DB: Dictionary = {
 		"name": "Azaroth's Void Band",
 		"type": "ring",
 		"enables_spells": true,
+		"ring_element": "active",
+		"bow_bonus_damage": 12,
 		"rarity": "legendary",
 		"color": Color(0.88, 0.32, 1.0, 1.0),
 		"trim_color": Color(1.0, 0.84, 0.26, 1.0),
-		"description": "[Spell Ring] Enables RMB Spells (+18 Spell, +8 Melee, +12% Spd)",
+		"description": "[Spell Ring] Melee: RMB Spells | Bow: Active Element & +12 DMG (+18 Spell, +8 Melee, +55 MP)",
 		"spell_bonus": 18,
 		"melee_bonus": 8,
 		"attack_speed_bonus": 0.12,
+		"max_mana_bonus": 55,
+		"mana_regen_bonus": 5.0,
 		"buy_price": 340,
 		"sell_value": 104,
 	},
@@ -594,9 +642,11 @@ const ITEM_DB: Dictionary = {
 		"rarity": "rare",
 		"color": Color(0.24, 0.94, 0.76, 1.0),
 		"trim_color": Color(0.95, 0.78, 0.24, 1.0),
-		"description": "[Necklace] +8 Spell DMG, +25 Max HP, +0.6 Move Speed",
+		"description": "[Necklace] +8 Spell DMG, +25 HP, +20 MP, +0.6 Move Speed",
 		"spell_bonus": 8,
 		"max_hp_bonus": 25,
+		"max_mana_bonus": 20,
+		"mana_regen_bonus": 2.0,
 		"speed_bonus": 0.6,
 		"buy_price": 140,
 		"sell_value": 42,
@@ -623,10 +673,12 @@ const ITEM_DB: Dictionary = {
 		"rarity": "legendary",
 		"color": Color(1.0, 0.82, 0.28, 1.0),
 		"trim_color": Color(0.86, 0.40, 1.0, 1.0),
-		"description": "[Necklace] +12 Melee, +12 Spell, +50 HP, +20% All Res",
+		"description": "[Necklace] +12 Melee, +12 Spell, +50 HP, +35 MP, +20% All Res",
 		"melee_bonus": 12,
 		"spell_bonus": 12,
 		"max_hp_bonus": 50,
+		"max_mana_bonus": 35,
+		"mana_regen_bonus": 3.0,
 		"fire_res": 20,
 		"frost_res": 20,
 		"lightning_res": 20,
@@ -669,11 +721,13 @@ const ITEM_DB: Dictionary = {
 		"name": "Stormweaver Cuffs",
 		"type": "bracelet",
 		"rarity": "rare",
-		"color": Color(0.98, 0.92, 0.34, 1.0),
-		"trim_color": Color(0.34, 0.66, 1.0, 1.0),
-		"description": "[Bracelet] +10 Spell DMG, +12% Cast/Atk Speed, +25% Shock Res",
+		"color": Color(0.60, 0.24, 1.0, 1.0),
+		"trim_color": Color(0.84, 0.56, 1.0, 1.0),
+		"description": "[Bracelet] +10 Spell, +25 MP, +12% Cast/Atk Speed, +25% Shock Res",
 		"spell_bonus": 10,
 		"attack_speed_bonus": 0.12,
+		"max_mana_bonus": 25,
+		"mana_regen_bonus": 2.5,
 		"lightning_res": 25,
 		"buy_price": 135,
 		"sell_value": 40,
@@ -699,10 +753,12 @@ const ITEM_DB: Dictionary = {
 		"rarity": "legendary",
 		"color": Color(0.56, 0.88, 1.0, 1.0),
 		"trim_color": Color(1.0, 0.84, 0.30, 1.0),
-		"description": "[Bracelet] +14 Spell, +10 Melee, +22% Atk/Cast Spd, +0.8 Spd",
+		"description": "[Bracelet] +14 Spell, +10 Melee, +40 MP, +22% Atk/Cast Spd, +0.8 Spd",
 		"spell_bonus": 14,
 		"melee_bonus": 10,
 		"attack_speed_bonus": 0.22,
+		"max_mana_bonus": 40,
+		"mana_regen_bonus": 4.0,
 		"speed_bonus": 0.8,
 		"buy_price": 335,
 		"sell_value": 102,
@@ -727,10 +783,12 @@ const ITEM_DB: Dictionary = {
 		"name": "Grounded Talisman",
 		"type": "relic",
 		"rarity": "rare",
-		"color": Color(0.95, 0.90, 0.30, 1.0),
+		"color": Color(0.58, 0.22, 0.96, 1.0),
 		"trim_color": Color(0.38, 0.98, 0.24, 1.0),
-		"description": "[Charm] +6 Spell DMG, +30% Lightning & Poison Res",
+		"description": "[Charm] +6 Spell, +20 MP, +30% Lightning & Poison Res",
 		"spell_bonus": 6,
+		"max_mana_bonus": 20,
+		"mana_regen_bonus": 2.0,
 		"lightning_res": 30,
 		"poison_res": 30,
 		"buy_price": 115,
@@ -773,10 +831,12 @@ const ITEM_DB: Dictionary = {
 		"rarity": "legendary",
 		"color": Color(1.0, 0.82, 0.22, 1.0),
 		"trim_color": Color(1.0, 0.45, 0.15, 1.0),
-		"description": "[Relic] +16 Spell, +10 Melee, +45 Max HP, +1.0 Speed",
+		"description": "[Relic] +16 Spell, +10 Melee, +45 HP, +45 MP, +1.0 Speed",
 		"spell_bonus": 16,
 		"melee_bonus": 10,
 		"max_hp_bonus": 45,
+		"max_mana_bonus": 45,
+		"mana_regen_bonus": 4.0,
 		"speed_bonus": 1.0,
 		"buy_price": 360,
 		"sell_value": 114,
@@ -794,8 +854,9 @@ var equipped_relic: Dictionary = {}
 
 
 func _ready() -> void:
-	# Give the player 1 starting Health Potion plus enabled Starter Shop purchases
+	# Give the player 1 starting Health Potion + 1 Mana Potion plus enabled Starter Shop purchases
 	add_item("health_potion", 1, false)
+	add_item("mana_potion", 1, false)
 	for starter in GameState.get_active_starter_entries():
 		add_item(str(starter["item_id"]), int(starter.get("qty", 1)), true)
 	# Always ensure the player starts with a melee Iron Shortsword if no starter weapon took the slot,
@@ -854,6 +915,29 @@ func get_equipped_weapon_element() -> String:
 	return str(def.get("weapon_element", ""))
 
 
+func get_equipped_ring_def() -> Dictionary:
+	if equipped_ring.is_empty():
+		return {}
+	return get_item_def(str(equipped_ring.get("id", "")))
+
+
+func get_equipped_ring_element() -> String:
+	var def: Dictionary = get_equipped_ring_def()
+	if def.is_empty():
+		return ""
+	return str(def.get("ring_element", ""))
+
+
+func get_equipped_ring_bow_bonus() -> int:
+	var def: Dictionary = get_equipped_ring_def()
+	if def.is_empty():
+		return 0
+	if def.has("bow_bonus_damage"):
+		return int(def["bow_bonus_damage"])
+	var sp: int = int(def.get("spell_bonus", 0))
+	return maxi(2, int(round(float(sp) * 0.65))) if sp > 0 else 0
+
+
 func has_spell_weapon() -> bool:
 	var wc: String = get_equipped_weapon_class()
 	return wc == "staff" or wc == "wand"
@@ -867,7 +951,8 @@ func has_spell_ring() -> bool:
 
 
 func can_cast_spells() -> bool:
-	return has_spell_weapon() or has_spell_ring()
+	# Bows keep their RMB Volley ability; rings instead infuse/empower bow arrows
+	return has_spell_weapon() or (has_spell_ring() and get_equipped_weapon_class() != "bow")
 
 
 func _get_slot_dict(slot_type: String) -> Dictionary:
@@ -1113,6 +1198,8 @@ func get_stat_bonuses() -> Dictionary:
 	var melee_b: int = 0
 	var spell_b: int = 0
 	var hp_b: int = 0
+	var mana_b: int = 0
+	var mana_reg_b: float = 0.0
 	var def_b: int = 0
 	var spd_b: float = 0.0
 	var atk_spd_b: float = 0.0
@@ -1128,6 +1215,8 @@ func get_stat_bonuses() -> Dictionary:
 		melee_b += int(def.get("melee_bonus", 0))
 		spell_b += int(def.get("spell_bonus", 0))
 		hp_b += int(def.get("max_hp_bonus", 0))
+		mana_b += int(def.get("max_mana_bonus", 0))
+		mana_reg_b += float(def.get("mana_regen_bonus", 0.0))
 		def_b += int(def.get("defense_bonus", 0))
 		spd_b += float(def.get("speed_bonus", 0.0))
 		atk_spd_b += float(def.get("attack_speed_bonus", 0.0))
@@ -1140,6 +1229,8 @@ func get_stat_bonuses() -> Dictionary:
 		"melee_bonus": melee_b,
 		"spell_bonus": spell_b,
 		"max_hp_bonus": hp_b,
+		"max_mana_bonus": mana_b,
+		"mana_regen_bonus": mana_reg_b,
 		"defense_bonus": def_b,
 		"speed_bonus": spd_b,
 		"attack_speed_bonus": clampf(atk_spd_b, 0.0, 0.65),
@@ -1154,6 +1245,7 @@ func get_snapshot() -> Dictionary:
 	return {
 		"gold": gold,
 		"potions": get_item_count("health_potion"),
+		"mana_potions": get_item_count("mana_potion"),
 		"bag_count": bag.size(),
 		"max_slots": get_max_slots(),
 		"bag": bag.duplicate(true),

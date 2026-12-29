@@ -11,6 +11,10 @@ const SPELL_DATA: Dictionary = {
 		"id": "arcane",
 		"label": "Arcane Bolt",
 		"color": Color(0.35, 0.85, 1.0, 1.0),
+		"intensity": 1,
+		"intensity_label": "Light",
+		"intensity_mult": 1.00,
+		"mana_cost": 8,
 		"speed": 18.0,
 		"bonus_damage": 0,
 		"splash_radius": 0.0,
@@ -26,8 +30,12 @@ const SPELL_DATA: Dictionary = {
 		"id": "fire",
 		"label": "Fireball",
 		"color": Color(1.0, 0.42, 0.12, 1.0),
+		"intensity": 5,
+		"intensity_label": "Extreme",
+		"intensity_mult": 1.42,
+		"mana_cost": 28,
 		"speed": 15.0,
-		"bonus_damage": 12,
+		"bonus_damage": 14,
 		"splash_radius": 3.5,
 		"slow_duration": 0.0,
 		"chain_radius": 0.0,
@@ -41,6 +49,10 @@ const SPELL_DATA: Dictionary = {
 		"id": "frost",
 		"label": "Ice Lance",
 		"color": Color(0.55, 0.94, 1.0, 1.0),
+		"intensity": 2,
+		"intensity_label": "Moderate",
+		"intensity_mult": 1.12,
+		"mana_cost": 14,
 		"speed": 20.5,
 		"bonus_damage": 5,
 		"splash_radius": 0.0,
@@ -55,9 +67,13 @@ const SPELL_DATA: Dictionary = {
 	"lightning": {
 		"id": "lightning",
 		"label": "Lightning Bolt",
-		"color": Color(1.0, 0.92, 0.28, 1.0),
+		"color": Color(0.62, 0.24, 1.0, 1.0),
+		"intensity": 4,
+		"intensity_label": "Surge",
+		"intensity_mult": 1.30,
+		"mana_cost": 24,
 		"speed": 26.0,
-		"bonus_damage": 7,
+		"bonus_damage": 8,
 		"splash_radius": 0.0,
 		"slow_duration": 0.0,
 		"chain_radius": 7.0,
@@ -71,6 +87,10 @@ const SPELL_DATA: Dictionary = {
 		"id": "poison",
 		"label": "Poison Bolt",
 		"color": Color(0.36, 0.98, 0.24, 1.0),
+		"intensity": 3,
+		"intensity_label": "Potent",
+		"intensity_mult": 1.20,
+		"mana_cost": 18,
 		"speed": 17.0,
 		"bonus_damage": 6,
 		"splash_radius": 0.0,
@@ -162,8 +182,8 @@ const UPGRADE_CATALOG: Dictionary = {
 		"title": "Arcane Overcharge",
 		"category": "ARCANE",
 		"icon": "arcane",
-		"stat_badge": "+10 SPL  /  -12% CD",
-		"description": "Surge spell power by +10 and cut spell cooldowns by 12%.",
+		"stat_badge": "+10 SPL  /  +25 MP",
+		"description": "Surge spell power by +10, gain +25 Max Mana & +3 Mana/s, and cut spell CD by 12%.",
 		"accent": Color(0.76, 0.48, 1.0, 1.0),
 		"max_rank": 5,
 	},
@@ -208,6 +228,8 @@ func get_active_spell_info() -> Dictionary:
 	var spell_lvl: int = int(element_levels.get(active_element, 1))
 	base["spell_level"] = spell_lvl
 	base["bonus_damage"] = int(base["bonus_damage"]) + (spell_lvl - 1) * 8
+	base["mana_cost"] = int(base.get("mana_cost", 10)) + (spell_lvl - 1) * 2
+	base["intensity_mult"] = float(base.get("intensity_mult", 1.0)) + float(spell_lvl - 1) * 0.05
 	if int(base.get("burn_dps", 0)) > 0:
 		base["burn_dps"] = int(base["burn_dps"]) + (spell_lvl - 1) * 2
 	if int(base.get("poison_dps", 0)) > 0:
@@ -282,20 +304,22 @@ func _make_element_choice(elem_id: String) -> Dictionary:
 	var elem_label: String = str(elem_info["label"])
 	var elem_color: Color = elem_info["color"]
 	var cur_lvl: int = int(element_levels.get(elem_id, 0))
+	var int_lbl: String = str(elem_info.get("intensity_label", "Moderate"))
+	var next_cost: int = int(elem_info.get("mana_cost", 12)) + (0 if is_new_elem else cur_lvl * 2)
 	var elem_desc: String = ""
 	var badge: String = ""
 	if elem_id == "fire":
-		elem_desc = "Explosive flame & smoke bolt that splashes and burns foes." if is_new_elem else "Empower Fireball with +8 Spell DMG and +2 Burn DPS."
-		badge = "NEW SPELL  (+12)" if is_new_elem else "+8 DMG  /  +2 BURN"
+		elem_desc = "Explosive flame bolt (%s Intensity, %d MP) that splashes and burns foes." % [int_lbl, next_cost] if is_new_elem else "Empower Fireball (+8 Spell DMG, +2 Burn DPS, %s · %d MP)." % [int_lbl, next_cost]
+		badge = "%s  ·  %d MP" % [int_lbl.to_upper(), next_cost] if is_new_elem else "+8 DMG  ·  %d MP" % next_cost
 	elif elem_id == "frost":
-		elem_desc = "Crystalline ice spear that pierces and chills enemies." if is_new_elem else "Empower Ice Lance with +8 Spell DMG and sharper chill."
-		badge = "NEW SPELL  (SLOW)" if is_new_elem else "+8 ICE DMG"
+		elem_desc = "Crystalline ice spear (%s Intensity, %d MP) that pierces and chills enemies." % [int_lbl, next_cost] if is_new_elem else "Empower Ice Lance (+8 Spell DMG, sharper chill, %s · %d MP)." % [int_lbl, next_cost]
+		badge = "%s  ·  %d MP" % [int_lbl.to_upper(), next_cost] if is_new_elem else "+8 ICE  ·  %d MP" % next_cost
 	elif elem_id == "lightning":
-		elem_desc = "Crackling arc bolt that chains between nearby foes & shocks." if is_new_elem else "Empower Lightning Bolt with +8 Spell DMG across chains."
-		badge = "NEW SPELL  (CHAIN)" if is_new_elem else "+8 CHAIN DMG"
+		elem_desc = "Crackling arc bolt (%s Intensity, %d MP) that chains between nearby foes & shocks." % [int_lbl, next_cost] if is_new_elem else "Empower Lightning Bolt (+8 Chain DMG, %s · %d MP)." % [int_lbl, next_cost]
+		badge = "%s  ·  %d MP" % [int_lbl.to_upper(), next_cost] if is_new_elem else "+8 ARC  ·  %d MP" % next_cost
 	else:
-		elem_desc = "Corrosive acid glob that dissolves enemies with Poison DoT." if is_new_elem else "Empower Poison Bolt with +8 Spell DMG and +2 Poison DPS."
-		badge = "NEW SPELL  (DOT)" if is_new_elem else "+8 DMG  /  +2 PSN"
+		elem_desc = "Corrosive acid glob (%s Intensity, %d MP) that dissolves enemies with Poison DoT." % [int_lbl, next_cost] if is_new_elem else "Empower Poison Bolt (+8 Spell DMG, +2 Poison DPS, %s · %d MP)." % [int_lbl, next_cost]
+		badge = "%s  ·  %d MP" % [int_lbl.to_upper(), next_cost] if is_new_elem else "+8 PSN  ·  %d MP" % next_cost
 
 	return {
 		"id": "element",
