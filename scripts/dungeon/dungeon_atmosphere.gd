@@ -97,8 +97,8 @@ func rebuild_for_room(
 	RealismPass.enhance_tree(_dynamic_root, 1.2)
 
 	if _dust_particles:
-		_dust_particles.emission_box_extents = Vector3(maxf(4.0, half_w - 1.4), 0.6, maxf(4.0, half_d - 1.4))
-		_dust_particles.position = Vector3(0.0, 0.85, 0.0)
+		_dust_particles.emission_box_extents = Vector3(maxf(4.0, half_w - 1.4), 0.45, maxf(4.0, half_d - 1.4))
+		_dust_particles.position = Vector3(0.0, 2.4, 0.0)
 
 	set_theme(torch_color, torch_energy, accent_color)
 	_apply_active_state()
@@ -498,17 +498,17 @@ func _build_south_entrance_arch(half_d: float, theme_id: String, wall_color: Col
 
 	var z_pos: float = half_d - 0.45
 	var jamb: BoxMesh = BoxMesh.new()
-	jamb.size = Vector3(0.75, 3.6, 0.85)
+	jamb.size = Vector3(0.62, 3.6, 0.85)
 	jamb.material = arch_mat
 	for side in [-1.0, 1.0]:
 		var j_inst: MeshInstance3D = MeshInstance3D.new()
 		j_inst.mesh = jamb
-		j_inst.position = Vector3(side * 2.25, 1.8, z_pos)
+		j_inst.position = Vector3(side * 2.54, 1.8, z_pos)
 		j_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_dynamic_root.add_child(j_inst)
 
 	var lintel: BoxMesh = BoxMesh.new()
-	lintel.size = Vector3(5.4, 0.68, 0.95)
+	lintel.size = Vector3(5.8, 0.68, 0.95)
 	lintel.material = arch_mat
 	var l_inst: MeshInstance3D = MeshInstance3D.new()
 	l_inst.mesh = lintel
@@ -548,7 +548,7 @@ func _build_wall_depth_relief(
 			for i in range(count_per_side):
 				var t: float = (float(i) + 0.5) / float(count_per_side)
 				var z_pos: float = lerpf(-half_d + 2.6, half_d - 2.6, t) + randf_range(-0.6, 0.6)
-				var rw: float = randf_range(0.9, 1.65)
+				var rw: float = randf_range(0.85, 1.35)
 				var rh: float = randf_range(1.4, minf(wall_height - 0.8, 3.8))
 				var rd: float = randf_range(1.6, 2.8)
 				var rock_mesh: BoxMesh = BoxMesh.new()
@@ -556,7 +556,7 @@ func _build_wall_depth_relief(
 				rock_mesh.material = stone_mat
 				var rock: MeshInstance3D = MeshInstance3D.new()
 				rock.mesh = rock_mesh
-				rock.position = Vector3(side * (half_w - rw * 0.35), rh * 0.48, z_pos)
+				rock.position = Vector3(side * (half_w - rw * 0.18), rh * 0.48, z_pos)
 				rock.rotation = Vector3(randf_range(-0.08, 0.08), randf_range(-0.22, 0.22), side * randf_range(-0.12, 0.06))
 				rock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				_dynamic_root.add_child(rock)
@@ -1007,12 +1007,12 @@ func _build_braziers(half_w: float, half_d: float, theme_id: String, torch_color
 
 func _build_ambient_dust() -> void:
 	_dust_particles = CPUParticles3D.new()
-	_dust_particles.position = Vector3(0.0, 0.85, 0.0)
+	_dust_particles.position = Vector3(0.0, 2.4, 0.0)
 	_dust_particles.amount = 22
 	_dust_particles.lifetime = 4.8
 	_dust_particles.preprocess = 2.0
 	_dust_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	_dust_particles.emission_box_extents = Vector3(11.5, 0.6, 11.5)
+	_dust_particles.emission_box_extents = Vector3(11.5, 0.45, 11.5)
 	_dust_particles.direction = Vector3(0.0, 1.0, 0.0)
 	_dust_particles.spread = 28.0
 	_dust_particles.gravity = Vector3(0.0, 0.12, 0.0)
@@ -1027,7 +1027,7 @@ func _build_ambient_dust() -> void:
 	_dust_mat.emission_energy_multiplier = 2.0
 
 	var mote: BoxMesh = BoxMesh.new()
-	mote.size = Vector3(0.07, 0.07, 0.07)
+	mote.size = Vector3(0.048, 0.048, 0.048)
 	mote.material = _dust_mat
 	_dust_particles.mesh = mote
 	add_child(_dust_particles)

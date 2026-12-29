@@ -115,6 +115,12 @@ void fragment() {
 				rim_glow = (1.0 - fade) * 0.45;
 			}
 		}
+	} else {
+		// First-person lens-clip guard: player capsule radius is 0.40m, so anything within 0.36m
+		// of the eye is non-colliding decor/arch/gate geometry intruding into the camera lens.
+		if (length(v_world_pos - cutout_cam_pos) < 0.36) {
+			discard;
+		}
 	}
 
 	// Triplanar stone sampling with 3D parallax relief, skipping near-zero axes for speed

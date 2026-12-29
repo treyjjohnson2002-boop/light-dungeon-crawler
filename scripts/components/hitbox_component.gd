@@ -13,6 +13,7 @@ signal landed_hit(target: HurtboxComponent, amount: int)
 @export var damage_type: String = "physical"
 @export var status_duration: float = 0.0
 @export var status_tick_damage: int = 0
+var is_crit: bool = false
 
 var _hit_targets: Array = []
 
@@ -57,14 +58,17 @@ func _on_area_entered(area: Area3D) -> void:
 	if hurtbox.receive_hit(damage, knockback_dir * knockback_force, owner_id, damage_type):
 		if one_hit_per_activation:
 			_hit_targets.append(hurtbox)
+		var victim: Node = hurtbox.get_parent()
+		if is_crit and hurtbox.team != "player" and victim is Node3D:
+			DamageNumber.spawn_text(victim as Node3D, "CRIT!", 2.55, Color(1.0, 0.62, 0.14), 1.15)
+			GameState.request_camera_shake(0.08, 0.09)
 		if damage_type != "physical":
-			var victim: Node = hurtbox.get_parent()
 			if victim and victim.has_method("apply_elemental_effect"):
 				victim.apply_elemental_effect(damage_type, status_duration, status_tick_damage)
 			var scene_root: Node = get_tree().current_scene
 			if scene_root:
 				ElementalVFX.spawn_impact_burst(scene_root, hurtbox.global_position, damage_type, 0.72)
-			SoundManager.play_hit_impact(damage_type, knockback_force >= 9.0, hurtbox.global_position)
+			SoundManager.play_hit_impact(damage_type, knockback_force >= 9.0 or is_crit, hurtbox.global_position)
 		elif hurtbox.team != "player":
-			SoundManager.play_hit_impact("physical", knockback_force >= 9.0, hurtbox.global_position)
+			SoundManager.play_hit_impact("physical", knockback_force >= 9.0 or is_crit, hurtbox.global_position)
 		landed_hit.emit(hurtbox, damage)

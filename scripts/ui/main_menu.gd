@@ -791,7 +791,7 @@ func _on_reset_progress_clicked() -> void:
 func _on_play_pressed() -> void:
 	SoundManager.play_sfx("ui_click", 0.76, 1.08, 0.02)
 	get_tree().paused = false
-	get_tree().change_scene_to_file("res://scenes/main.tscn")
+	get_tree().change_scene_to_file("res://scenes/loading_screen.tscn")
 
 
 func _on_quit_pressed() -> void:

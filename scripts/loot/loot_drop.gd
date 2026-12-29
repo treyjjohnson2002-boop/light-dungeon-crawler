@@ -66,6 +66,42 @@ func _init_motion(launch_vel: Vector3) -> void:
 		_velocity = Vector3(cos(angle) * horiz, randf_range(4.0, 5.4), sin(angle) * horiz)
 
 
+static var _shared_trim_mat: StandardMaterial3D = null
+static var _shared_wood_mat: StandardMaterial3D = null
+static var _shared_cork_mat: StandardMaterial3D = null
+static var _shared_item_mats: Dictionary = {}
+static var _shared_beam_mats: Dictionary = {}
+static var _shared_beam_mesh: CylinderMesh = null
+static var _shared_torus_meshes: Dictionary = {}
+
+
+static func _get_cached_item_mat(col: Color) -> StandardMaterial3D:
+	var key: String = "%d_%d_%d" % [int(round(col.r * 255.0)), int(round(col.g * 255.0)), int(round(col.b * 255.0))]
+	if not _shared_item_mats.has(key):
+		_shared_item_mats[key] = LowPolyMeshes.make_mat(col, 0.48, 0.28, col, 1.85)
+	return _shared_item_mats[key] as StandardMaterial3D
+
+
+static func _get_cached_beam_mat(col: Color) -> StandardMaterial3D:
+	var key: String = "%d_%d_%d" % [int(round(col.r * 255.0)), int(round(col.g * 255.0)), int(round(col.b * 255.0))]
+	if not _shared_beam_mats.has(key):
+		var beam_mat: StandardMaterial3D = StandardMaterial3D.new()
+		beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		beam_mat.albedo_color = Color(col.r, col.g, col.b, 0.28)
+		beam_mat.emission_enabled = true
+		beam_mat.emission = col
+		beam_mat.emission_energy_multiplier = 2.2
+		_shared_beam_mats[key] = beam_mat
+	return _shared_beam_mats[key] as StandardMaterial3D
+
+
+static func _disable_shadows_recursive(node: Node) -> void:
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for c in node.get_children():
+		_disable_shadows_recursive(c)
+
+
 func _build_visual(title: String, col: Color, kind_style: String, show_beam: bool) -> void:
 	if _visual != null:
 		return
@@ -73,10 +109,17 @@ func _build_visual(title: String, col: Color, kind_style: String, show_beam: boo
 	_visual = Node3D.new()
 	add_child(_visual)
 
-	var mat: StandardMaterial3D = LowPolyMeshes.make_mat(col, 0.48, 0.28, col, 1.85)
-	var trim_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.95, 0.78, 0.30, 1.0), 0.76, 0.26)
-	var wood_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.46, 0.28, 0.14, 1.0), 0.05, 0.80)
-	var cork_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.56, 0.38, 0.22, 1.0), 0.0, 0.85)
+	if _shared_trim_mat == null:
+		_shared_trim_mat = LowPolyMeshes.make_mat(Color(0.95, 0.78, 0.30, 1.0), 0.76, 0.26)
+	if _shared_wood_mat == null:
+		_shared_wood_mat = LowPolyMeshes.make_mat(Color(0.46, 0.28, 0.14, 1.0), 0.05, 0.80)
+	if _shared_cork_mat == null:
+		_shared_cork_mat = LowPolyMeshes.make_mat(Color(0.56, 0.38, 0.22, 1.0), 0.0, 0.85)
+
+	var mat: StandardMaterial3D = _get_cached_item_mat(col)
+	var trim_mat: StandardMaterial3D = _shared_trim_mat
+	var wood_mat: StandardMaterial3D = _shared_wood_mat
+	var cork_mat: StandardMaterial3D = _shared_cork_mat
 
 	var mesh_inst: MeshInstance3D = MeshInstance3D.new()
 	if kind_style == "gold":
@@ -132,12 +175,14 @@ func _build_visual(title: String, col: Color, kind_style: String, show_beam: boo
 		LowPolyMeshes.add_detail(mesh_inst, "FocusGem", LowPolyMeshes.crystal("loot_focus_gem", 0.14 if kind_style == "staff" else 0.11, 0.34, 5), mat, Vector3(0.0, h * 0.56, 0.0))
 	elif kind_style in ["ring", "bracelet"]:
 		var rad: float = 0.24 if kind_style == "bracelet" else 0.18
-		var torus: TorusMesh = TorusMesh.new()
-		torus.inner_radius = rad * 0.62
-		torus.outer_radius = rad
-		torus.rings = 10
-		torus.ring_segments = 6
-		mesh_inst.mesh = torus
+		if not _shared_torus_meshes.has(kind_style):
+			var torus: TorusMesh = TorusMesh.new()
+			torus.inner_radius = rad * 0.62
+			torus.outer_radius = rad
+			torus.rings = 10
+			torus.ring_segments = 6
+			_shared_torus_meshes[kind_style] = torus
+		mesh_inst.mesh = _shared_torus_meshes[kind_style]
 		mesh_inst.set_surface_override_material(0, trim_mat)
 		mesh_inst.rotation_degrees = Vector3(65.0, 0.0, 0.0)
 		LowPolyMeshes.add_detail(mesh_inst, "RingGem", LowPolyMeshes.crystal("loot_ring_gem", 0.09, 0.18, 5), mat, Vector3(0.0, 0.0, -rad))
@@ -167,31 +212,29 @@ func _build_visual(title: String, col: Color, kind_style: String, show_beam: boo
 		mesh_inst.mesh = LowPolyMeshes.crystal("loot_relic", 0.26, 0.56, 6)
 		mesh_inst.set_surface_override_material(0, mat)
 	_visual.add_child(mesh_inst)
+	_disable_shadows_recursive(_visual)
 
-	# Rarity light pillar for rare/epic/legendary gear
+	# Rarity light pillar + point light only for rare/epic/legendary gear (keeps multi-kills light-free!)
 	if show_beam:
-		var beam_mesh: CylinderMesh = CylinderMesh.new()
-		beam_mesh.top_radius = 0.07
-		beam_mesh.bottom_radius = 0.22
-		beam_mesh.height = 2.8
-		var beam_mat: StandardMaterial3D = StandardMaterial3D.new()
-		beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		beam_mat.albedo_color = Color(col.r, col.g, col.b, 0.28)
-		beam_mat.emission_enabled = true
-		beam_mat.emission = col
-		beam_mat.emission_energy_multiplier = 2.2
-		beam_mesh.material = beam_mat
+		if _shared_beam_mesh == null:
+			_shared_beam_mesh = CylinderMesh.new()
+			_shared_beam_mesh.top_radius = 0.07
+			_shared_beam_mesh.bottom_radius = 0.22
+			_shared_beam_mesh.height = 2.8
+			_shared_beam_mesh.radial_segments = 8
 		var beam: MeshInstance3D = MeshInstance3D.new()
-		beam.mesh = beam_mesh
+		beam.mesh = _shared_beam_mesh
+		beam.set_surface_override_material(0, _get_cached_beam_mat(col))
 		beam.position = Vector3(0.0, 1.35, 0.0)
+		beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(beam)
 
-	var light: OmniLight3D = OmniLight3D.new()
-	light.light_color = col
-	light.light_energy = 1.6 if not show_beam else 2.4
-	light.omni_range = 3.2 if not show_beam else 5.0
-	light.position = Vector3(0.0, 0.35, 0.0)
-	add_child(light)
+		var light: OmniLight3D = OmniLight3D.new()
+		light.light_color = col
+		light.light_energy = 2.2
+		light.omni_range = 4.6
+		light.position = Vector3(0.0, 0.35, 0.0)
+		add_child(light)
 
 	_label = Label3D.new()
 	_label.text = title

@@ -180,6 +180,8 @@ func lock_door(reason_text: String = "SEALED — Defeat all enemies") -> void:
 	_is_victory_portal = false
 	_transition_consumed = false
 	_gate_target_y = door_height * 0.5
+	if _gate_body:
+		_gate_body.visible = true
 	_gate_body.set_deferred("collision_layer", 1)
 	_gate_collision.set_deferred("disabled", false)
 	if _backstop_body != null and is_instance_valid(_backstop_body):
@@ -233,6 +235,8 @@ func unlock_door(next_zone_label: String, is_boss_next: bool = false, is_victory
 func _process(delta: float) -> void:
 	_gate_body.position.y = move_toward(_gate_body.position.y, _gate_target_y, 5.2 * delta)
 	if _is_unlocked:
+		if _gate_body.visible and _gate_body.position.y <= -door_height * 0.5:
+			_gate_body.visible = false
 		if _gate_body.collision_layer != 0:
 			_gate_body.collision_layer = 0
 		if not _gate_collision.disabled:

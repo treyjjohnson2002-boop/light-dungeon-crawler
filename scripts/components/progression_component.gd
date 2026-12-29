@@ -86,6 +86,99 @@ const SPELL_DATA: Dictionary = {
 
 const ELEMENT_ORDER: Array = ["fire", "frost", "lightning", "poison"]
 
+const UPGRADE_CATALOG: Dictionary = {
+	"damage": {
+		"id": "damage",
+		"title": "Sharpened Blade",
+		"category": "OFFENSE",
+		"icon": "sword",
+		"stat_badge": "+8 ATK  /  +4 SPL",
+		"description": "Hone weapon edge & focus for +8 Weapon Damage and +4 Spell Power.",
+		"accent": Color(1.0, 0.78, 0.28, 1.0),
+		"max_rank": 0,
+	},
+	"health": {
+		"id": "health",
+		"title": "Titan Vitality",
+		"category": "VITALITY",
+		"icon": "heart",
+		"stat_badge": "+30 MAX HP  &  HEAL 45",
+		"description": "Fortify your body with +30 Max HP and immediately restore 45 HP.",
+		"accent": Color(0.30, 0.94, 0.56, 1.0),
+		"max_rank": 0,
+	},
+	"haste": {
+		"id": "haste",
+		"title": "Bladedancer's Haste",
+		"category": "OFFENSE",
+		"icon": "haste",
+		"stat_badge": "+12% ATTACK SPEED",
+		"description": "Strike and cast 12% faster across melee combos, bow draws, and spells.",
+		"accent": Color(0.36, 0.88, 1.0, 1.0),
+		"max_rank": 5,
+	},
+	"crit": {
+		"id": "crit",
+		"title": "Executioner's Focus",
+		"category": "OFFENSE",
+		"icon": "crit",
+		"stat_badge": "+10% CRIT CHANCE",
+		"description": "Gain +10% Critical Hit Chance to unleash devastating 1.65x burst strikes.",
+		"accent": Color(1.0, 0.44, 0.24, 1.0),
+		"max_rank": 5,
+	},
+	"vampiric": {
+		"id": "vampiric",
+		"title": "Sanguine Reaver",
+		"category": "SUSTAIN",
+		"icon": "vampiric",
+		"stat_badge": "+6 HP ON KILL",
+		"description": "Siphon +6 HP every time you slay an enemy, plus +10 Max HP.",
+		"accent": Color(0.98, 0.26, 0.44, 1.0),
+		"max_rank": 5,
+	},
+	"fortress": {
+		"id": "fortress",
+		"title": "Ironclad Bulwark",
+		"category": "DEFENSE",
+		"icon": "shield",
+		"stat_badge": "+4 DEF  /  +10% RES",
+		"description": "Harden defenses with +4 Armor Defense and +10% All Elemental Resist.",
+		"accent": Color(0.50, 0.76, 1.0, 1.0),
+		"max_rank": 5,
+	},
+	"swiftness": {
+		"id": "swiftness",
+		"title": "Windstrider Boots",
+		"category": "MOBILITY",
+		"icon": "boots",
+		"stat_badge": "+0.8 SPD  /  +20 STA",
+		"description": "Gain +0.8 Move Speed, +20 Max Stamina, and +6 Stamina Regen/s.",
+		"accent": Color(0.32, 0.96, 0.82, 1.0),
+		"max_rank": 4,
+	},
+	"arcane_surge": {
+		"id": "arcane_surge",
+		"title": "Arcane Overcharge",
+		"category": "ARCANE",
+		"icon": "arcane",
+		"stat_badge": "+10 SPL  /  -12% CD",
+		"description": "Surge spell power by +10 and cut spell cooldowns by 12%.",
+		"accent": Color(0.76, 0.48, 1.0, 1.0),
+		"max_rank": 5,
+	},
+	"cleave": {
+		"id": "cleave",
+		"title": "Titan's Reach",
+		"category": "OFFENSE",
+		"icon": "cleave",
+		"stat_badge": "+16% REACH  /  +5 ATK",
+		"description": "Extend melee reach by +16%, boost knockback +15%, and add +5 Weapon DMG.",
+		"accent": Color(1.0, 0.58, 0.20, 1.0),
+		"max_rank": 4,
+	},
+}
+
 var level: int = 1
 var current_xp: int = 0
 var xp_to_next: int = 100
@@ -94,6 +187,7 @@ var pending_level_ups: int = 0
 var unlocked_elements: Array = ["arcane"]
 var active_element: String = "arcane"
 var element_levels: Dictionary = {"arcane": 1}
+var upgrade_counts: Dictionary = {}
 
 
 func add_xp(amount: int) -> void:
@@ -143,38 +237,143 @@ func unlock_or_upgrade_element(element_id: String) -> Dictionary:
 	return info
 
 
-func get_upgrade_choices() -> Array:
-	var next_elem: String = _pick_element_upgrade()
-	var is_new_elem: bool = not unlocked_elements.has(next_elem)
-	var elem_label: String = SPELL_DATA[next_elem]["label"]
-	var elem_desc: String = ""
-	if next_elem == "fire":
-		elem_desc = "Explosive flame & smoke bolt that burns (+12 dmg)" if is_new_elem else "Upgrade Fireball (+8 dmg, +2 burn/s)"
-	elif next_elem == "frost":
-		elem_desc = "Snow-trailing lance that chills & slows (+5 dmg)" if is_new_elem else "Upgrade Ice Lance (+8 spell dmg)"
-	elif next_elem == "lightning":
-		elem_desc = "Crackling bolt that chains & shocks nearby (+7 dmg)" if is_new_elem else "Upgrade Lightning (+8 spell dmg)"
-	else:
-		elem_desc = "Dripping acid bolt that poisons over time (+6 dmg)" if is_new_elem else "Upgrade Poison Bolt (+8 dmg, +2 poison/s)"
+func get_upgrade_rank(upgrade_id: String) -> int:
+	return int(upgrade_counts.get(upgrade_id, 0))
 
-	return [
-		{
-			"id": "damage",
-			"title": "Sharpened Blade",
-			"description": "+8 Sword Combo & +4 Spell Damage",
-		},
-		{
-			"id": "health",
-			"title": "Dungeon Vitality",
-			"description": "+25 Max HP & Restore 40 HP",
-		},
-		{
-			"id": "element",
-			"element_id": next_elem,
-			"title": ("Unlock " if is_new_elem else "Power Up ") + elem_label,
-			"description": elem_desc,
-		},
-	]
+
+func record_upgrade_taken(choice: Dictionary) -> void:
+	var uid: String = str(choice.get("id", ""))
+	if uid.is_empty() or uid == "element":
+		return
+	upgrade_counts[uid] = int(upgrade_counts.get(uid, 0)) + 1
+
+
+func _is_upgrade_eligible(upgrade_id: String) -> bool:
+	if not UPGRADE_CATALOG.has(upgrade_id):
+		return false
+	var max_r: int = int(UPGRADE_CATALOG[upgrade_id].get("max_rank", 0))
+	if max_r <= 0:
+		return true
+	return get_upgrade_rank(upgrade_id) < max_r
+
+
+func _make_standard_choice(upgrade_id: String) -> Dictionary:
+	var def: Dictionary = UPGRADE_CATALOG[upgrade_id]
+	var cur_rank: int = get_upgrade_rank(upgrade_id)
+	var max_r: int = int(def.get("max_rank", 0))
+	var rank_text: String = "NEW" if cur_rank == 0 else ("RANK %d -> %d" % [cur_rank, cur_rank + 1])
+	if max_r > 0 and cur_rank + 1 >= max_r:
+		rank_text = "MAX RANK (%d/%d)" % [max_r, max_r]
+	return {
+		"id": upgrade_id,
+		"title": str(def["title"]),
+		"category": str(def["category"]),
+		"icon": str(def["icon"]),
+		"stat_badge": str(def["stat_badge"]),
+		"description": str(def["description"]),
+		"accent": def["accent"],
+		"rank_text": rank_text,
+	}
+
+
+func _make_element_choice(elem_id: String) -> Dictionary:
+	var is_new_elem: bool = not unlocked_elements.has(elem_id)
+	var elem_info: Dictionary = SPELL_DATA.get(elem_id, SPELL_DATA["fire"])
+	var elem_label: String = str(elem_info["label"])
+	var elem_color: Color = elem_info["color"]
+	var cur_lvl: int = int(element_levels.get(elem_id, 0))
+	var elem_desc: String = ""
+	var badge: String = ""
+	if elem_id == "fire":
+		elem_desc = "Explosive flame & smoke bolt that splashes and burns foes." if is_new_elem else "Empower Fireball with +8 Spell DMG and +2 Burn DPS."
+		badge = "NEW SPELL  (+12)" if is_new_elem else "+8 DMG  /  +2 BURN"
+	elif elem_id == "frost":
+		elem_desc = "Crystalline ice spear that pierces and chills enemies." if is_new_elem else "Empower Ice Lance with +8 Spell DMG and sharper chill."
+		badge = "NEW SPELL  (SLOW)" if is_new_elem else "+8 ICE DMG"
+	elif elem_id == "lightning":
+		elem_desc = "Crackling arc bolt that chains between nearby foes & shocks." if is_new_elem else "Empower Lightning Bolt with +8 Spell DMG across chains."
+		badge = "NEW SPELL  (CHAIN)" if is_new_elem else "+8 CHAIN DMG"
+	else:
+		elem_desc = "Corrosive acid glob that dissolves enemies with Poison DoT." if is_new_elem else "Empower Poison Bolt with +8 Spell DMG and +2 Poison DPS."
+		badge = "NEW SPELL  (DOT)" if is_new_elem else "+8 DMG  /  +2 PSN"
+
+	return {
+		"id": "element",
+		"element_id": elem_id,
+		"title": ("Unlock " if is_new_elem else "Power Up ") + elem_label,
+		"category": "ARCANE",
+		"icon": "element_" + elem_id,
+		"stat_badge": badge,
+		"description": elem_desc,
+		"accent": elem_color,
+		"rank_text": "NEW SPELL!" if is_new_elem else ("LV %d -> %d" % [cur_lvl, cur_lvl + 1]),
+	}
+
+
+func _pick_from_bucket(bucket: Array, chosen_ids: Array, exclude_ids: Array) -> String:
+	var preferred: Array = []
+	var fallback: Array = []
+	for uid in bucket:
+		if chosen_ids.has(uid) or not _is_upgrade_eligible(uid):
+			continue
+		if exclude_ids.has(uid):
+			fallback.append(uid)
+		else:
+			preferred.append(uid)
+	if not preferred.is_empty():
+		return str(preferred[randi() % preferred.size()])
+	if not fallback.is_empty():
+		return str(fallback[randi() % fallback.size()])
+	return ""
+
+
+func get_upgrade_choices(exclude_ids: Array = []) -> Array:
+	var chosen_ids: Array = []
+	var choices: Array = []
+
+	# Slot 1: Offensive power-up (Sharpened Blade, Haste, Crit, or Titan's Reach)
+	var offense_pick: String = _pick_from_bucket(["damage", "haste", "crit", "cleave"], chosen_ids, exclude_ids)
+	if not offense_pick.is_empty():
+		chosen_ids.append(offense_pick)
+		choices.append(_make_standard_choice(offense_pick))
+
+	# Slot 2: Survival, Defense, Sustain, or Mobility
+	var utility_pick: String = _pick_from_bucket(["health", "vampiric", "fortress", "swiftness"], chosen_ids, exclude_ids)
+	if not utility_pick.is_empty():
+		chosen_ids.append(utility_pick)
+		choices.append(_make_standard_choice(utility_pick))
+
+	# Slot 3: Elemental Spell unlock/upgrade or Arcane Overcharge / Wildcard
+	var has_locked_elem: bool = false
+	for elem in ELEMENT_ORDER:
+		if not unlocked_elements.has(elem):
+			has_locked_elem = true
+			break
+
+	var want_elem: bool = (has_locked_elem and not exclude_ids.has("element")) or (randf() < 0.52 and not exclude_ids.has("element"))
+	if want_elem:
+		var next_elem: String = _pick_element_upgrade()
+		chosen_ids.append("element")
+		choices.append(_make_element_choice(next_elem))
+	else:
+		var arcane_pick: String = _pick_from_bucket(["arcane_surge", "crit", "haste", "vampiric", "cleave", "swiftness", "fortress"], chosen_ids, exclude_ids)
+		if not arcane_pick.is_empty():
+			chosen_ids.append(arcane_pick)
+			choices.append(_make_standard_choice(arcane_pick))
+		else:
+			choices.append(_make_element_choice(_pick_element_upgrade()))
+
+	# Guarantee 3 cards even if many capped upgrades are maxed out
+	var all_ids: Array = ["damage", "health", "arcane_surge", "haste", "crit", "vampiric", "fortress", "swiftness", "cleave"]
+	while choices.size() < 3:
+		var extra: String = _pick_from_bucket(all_ids, chosen_ids, exclude_ids)
+		if extra.is_empty():
+			choices.append(_make_element_choice(_pick_element_upgrade()))
+			break
+		chosen_ids.append(extra)
+		choices.append(_make_standard_choice(extra))
+
+	return choices
 
 
 func consume_level_up() -> void:
@@ -182,10 +381,13 @@ func consume_level_up() -> void:
 
 
 func _pick_element_upgrade() -> String:
+	var locked: Array = []
 	for elem in ELEMENT_ORDER:
 		if not unlocked_elements.has(elem):
-			return elem
-	return ELEMENT_ORDER[level % ELEMENT_ORDER.size()]
+			locked.append(elem)
+	if not locked.is_empty():
+		return str(locked[0])
+	return str(ELEMENT_ORDER[randi() % ELEMENT_ORDER.size()])
 
 
 func export_state() -> Dictionary:
@@ -196,6 +398,7 @@ func export_state() -> Dictionary:
 		"unlocked_elements": unlocked_elements.duplicate(true),
 		"active_element": active_element,
 		"element_levels": element_levels.duplicate(true),
+		"upgrade_counts": upgrade_counts.duplicate(true),
 	}
 
 
@@ -208,6 +411,7 @@ func import_state(data: Dictionary) -> void:
 	unlocked_elements = (data.get("unlocked_elements", ["arcane"]) as Array).duplicate(true)
 	active_element = str(data.get("active_element", "arcane"))
 	element_levels = (data.get("element_levels", {"arcane": 1}) as Dictionary).duplicate(true)
+	upgrade_counts = (data.get("upgrade_counts", {}) as Dictionary).duplicate(true)
 	pending_level_ups = 0
 	xp_changed.emit(current_xp, xp_to_next, level)
 	element_changed.emit(active_element, get_active_spell_info())

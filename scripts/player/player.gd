@@ -127,10 +127,18 @@ var _cast_anim_timer: float = 0.0
 var _sword_glow_timer: float = 0.0
 var _cast_arm_rest_pos: Vector3 = Vector3.ZERO
 
-# Equipment & elixir buff state
+# Equipment, level-up upgrade bonuses & elixir buff state
 var _base_max_health: int = 100
 var _fury_buff_timer: float = 0.0
 var _fury_damage_mult: float = 1.0
+var _bonus_attack_speed: float = 0.0
+var _bonus_crit_chance: float = 0.0
+var _bonus_defense: int = 0
+var _bonus_all_res: int = 0
+var _bonus_lifesteal_on_kill: int = 0
+var _bonus_spell_cdr: float = 0.0
+var _bonus_melee_reach: float = 0.0
+var _bonus_knockback_mult: float = 1.0
 
 # Elemental status debuff state (from elemental enemy attacks)
 var _burn_timer: float = 0.0
@@ -212,11 +220,24 @@ func _ready() -> void:
 
 	GameState.register_player(peer_id, self)
 	GameState.camera_mode_changed.connect(_on_camera_mode_changed)
+	GameState.trophy_kill_recorded.connect(_on_enemy_killed_for_sustain)
 	if not GameState.carried_run_state.is_empty():
 		var carried: Dictionary = GameState.carried_run_state
 		melee_damage = int(carried.get("melee_damage", melee_damage))
 		ranged_damage = int(carried.get("ranged_damage", ranged_damage))
 		_base_max_health = int(carried.get("base_max_health", _base_max_health))
+		move_speed = float(carried.get("move_speed", move_speed))
+		max_stamina = float(carried.get("max_stamina", max_stamina))
+		stamina_regen_rate = float(carried.get("stamina_regen_rate", stamina_regen_rate))
+		_stamina = max_stamina
+		_bonus_attack_speed = float(carried.get("bonus_attack_speed", 0.0))
+		_bonus_crit_chance = float(carried.get("bonus_crit_chance", 0.0))
+		_bonus_defense = int(carried.get("bonus_defense", 0))
+		_bonus_all_res = int(carried.get("bonus_all_res", 0))
+		_bonus_lifesteal_on_kill = int(carried.get("bonus_lifesteal_on_kill", 0))
+		_bonus_spell_cdr = float(carried.get("bonus_spell_cdr", 0.0))
+		_bonus_melee_reach = float(carried.get("bonus_melee_reach", 0.0))
+		_bonus_knockback_mult = float(carried.get("bonus_knockback_mult", 1.0))
 		if progression and carried.has("progression"):
 			progression.import_state(carried["progression"])
 		if inventory and carried.has("inventory"):
@@ -236,12 +257,27 @@ func export_run_state(floor_loop: int) -> Dictionary:
 		"melee_damage": melee_damage,
 		"ranged_damage": ranged_damage,
 		"base_max_health": _base_max_health,
+		"move_speed": move_speed,
+		"max_stamina": max_stamina,
+		"stamina_regen_rate": stamina_regen_rate,
+		"bonus_attack_speed": _bonus_attack_speed,
+		"bonus_crit_chance": _bonus_crit_chance,
+		"bonus_defense": _bonus_defense,
+		"bonus_all_res": _bonus_all_res,
+		"bonus_lifesteal_on_kill": _bonus_lifesteal_on_kill,
+		"bonus_spell_cdr": _bonus_spell_cdr,
+		"bonus_melee_reach": _bonus_melee_reach,
+		"bonus_knockback_mult": _bonus_knockback_mult,
 		"progression": progression.export_state() if progression else {},
 		"inventory": inventory.get_snapshot() if inventory else {},
 	}
 
 
 func _exit_tree() -> void:
+	if GameState.camera_mode_changed.is_connected(_on_camera_mode_changed):
+		GameState.camera_mode_changed.disconnect(_on_camera_mode_changed)
+	if GameState.trophy_kill_recorded.is_connected(_on_enemy_killed_for_sustain):
+		GameState.trophy_kill_recorded.disconnect(_on_enemy_killed_for_sustain)
 	GameState.unregister_player(peer_id)
 
 
@@ -502,12 +538,27 @@ func get_effective_move_speed() -> float:
 
 
 func get_effective_defense() -> int:
-	return int(inventory.get_stat_bonuses()["defense_bonus"]) if inventory else 0
+	var gear_def: int = int(inventory.get_stat_bonuses()["defense_bonus"]) if inventory else 0
+	return gear_def + _bonus_defense
 
 
 func get_effective_attack_speed_mult() -> float:
 	var bonus: float = float(inventory.get_stat_bonuses().get("attack_speed_bonus", 0.0)) if inventory else 0.0
-	return clampf(1.0 + bonus, 0.75, 1.85)
+	return clampf(1.0 + bonus + _bonus_attack_speed, 0.75, 2.25)
+
+
+func get_effective_crit_chance() -> float:
+	return clampf(_bonus_crit_chance, 0.0, 0.75)
+
+
+func _roll_crit(base_amount: int) -> Dictionary:
+	var chance: float = get_effective_crit_chance()
+	if chance > 0.0 and randf() < chance:
+		return {
+			"damage": maxi(1, int(round(float(base_amount) * 1.65))),
+			"is_crit": true,
+		}
+	return {"damage": maxi(1, base_amount), "is_crit": false}
 
 
 func get_aim_pitch_degrees() -> float:
@@ -552,13 +603,13 @@ func get_fury_time_left() -> float:
 
 func get_elemental_resistances() -> Dictionary:
 	if inventory == null:
-		return {"fire": 0, "frost": 0, "lightning": 0, "poison": 0}
+		return {"fire": _bonus_all_res, "frost": _bonus_all_res, "lightning": _bonus_all_res, "poison": _bonus_all_res}
 	var b: Dictionary = inventory.get_stat_bonuses()
 	return {
-		"fire": int(b.get("fire_res", 0)),
-		"frost": int(b.get("frost_res", 0)),
-		"lightning": int(b.get("lightning_res", 0)),
-		"poison": int(b.get("poison_res", 0)),
+		"fire": int(b.get("fire_res", 0)) + _bonus_all_res,
+		"frost": int(b.get("frost_res", 0)) + _bonus_all_res,
+		"lightning": int(b.get("lightning_res", 0)) + _bonus_all_res,
+		"poison": int(b.get("poison_res", 0)) + _bonus_all_res,
 	}
 
 
@@ -646,25 +697,74 @@ func _sync_status_vfx() -> void:
 	_status_vfx_node = ElementalVFX.attach_element_vfx(visual, active_elem, 0.30, false, "PlayerStatusVFX")
 	if _status_vfx_node:
 		_status_vfx_node.position = Vector3(0.0, 0.92, 0.0)
+		_status_vfx_node.visible = not GameState.first_person_camera
 
 
 func apply_upgrade(choice: Dictionary) -> void:
 	var upgrade_id: String = str(choice.get("id", ""))
-	if upgrade_id == "damage":
-		melee_damage += 8
-		ranged_damage += 4
-		GameState.log_event("Level Up: +8 Sword Damage, +4 Spell Damage!")
-	elif upgrade_id == "health":
-		_base_max_health += 25
-		_sync_equipment_stats()
-		health.heal(40)
-		GameState.report_player_health(peer_id, health.current_health, health.max_health)
-		GameState.log_event("Level Up: +25 Max HP & healed 40 HP!")
-	elif upgrade_id == "element":
-		var elem_id: String = str(choice.get("element_id", "fire"))
-		var info: Dictionary = progression.unlock_or_upgrade_element(elem_id)
-		GameState.log_event("Level Up: %s is now Lv %d! (Press Q to swap spells)" % [info["label"], int(info["spell_level"])])
-	progression.consume_level_up()
+	match upgrade_id:
+		"damage":
+			melee_damage += 8
+			ranged_damage += 4
+			GameState.log_event("Level Up: Sharpened Blade (+8 Weapon DMG, +4 Spell Power)!")
+		"health":
+			_base_max_health += 30
+			_sync_equipment_stats()
+			health.heal(45)
+			GameState.report_player_health(peer_id, health.current_health, health.max_health)
+			GameState.log_event("Level Up: Titan Vitality (+30 Max HP & healed 45 HP)!")
+		"haste":
+			_bonus_attack_speed = minf(0.80, _bonus_attack_speed + 0.12)
+			GameState.log_event("Level Up: Bladedancer's Haste (+12%% Attack Speed)!")
+		"crit":
+			_bonus_crit_chance = minf(0.75, _bonus_crit_chance + 0.10)
+			GameState.log_event("Level Up: Executioner's Focus (%d%% Crit Chance)!" % int(round(get_effective_crit_chance() * 100.0)))
+		"vampiric":
+			_bonus_lifesteal_on_kill += 6
+			_base_max_health += 10
+			_sync_equipment_stats()
+			health.heal(10)
+			GameState.report_player_health(peer_id, health.current_health, health.max_health)
+			GameState.log_event("Level Up: Sanguine Reaver (+%d HP on kill, +10 Max HP)!" % _bonus_lifesteal_on_kill)
+		"fortress":
+			_bonus_defense += 4
+			_bonus_all_res = mini(60, _bonus_all_res + 10)
+			_sync_equipment_stats()
+			GameState.log_event("Level Up: Ironclad Bulwark (+4 DEF, +10%% All Resist)!")
+		"swiftness":
+			move_speed += 0.8
+			max_stamina += 20.0
+			stamina_regen_rate += 6.0
+			_stamina = minf(max_stamina, _stamina + 20.0)
+			GameState.log_event("Level Up: Windstrider Boots (+0.8 Speed, +20 Max Stamina)!")
+		"arcane_surge":
+			ranged_damage += 10
+			_bonus_spell_cdr = minf(0.50, _bonus_spell_cdr + 0.12)
+			GameState.log_event("Level Up: Arcane Overcharge (+10 Spell Power, -12%% Spell CD)!")
+		"cleave":
+			_bonus_melee_reach = minf(0.72, _bonus_melee_reach + 0.16)
+			_bonus_knockback_mult = minf(1.80, _bonus_knockback_mult + 0.15)
+			melee_damage += 5
+			GameState.log_event("Level Up: Titan's Reach (+16%% Melee Reach, +5 Weapon DMG)!")
+		"element":
+			var elem_id: String = str(choice.get("element_id", "fire"))
+			var info: Dictionary = progression.unlock_or_upgrade_element(elem_id)
+			GameState.log_event("Level Up: %s is now Lv %d! (Press Q to swap spells)" % [info["label"], int(info["spell_level"])])
+	if progression:
+		progression.record_upgrade_taken(choice)
+		progression.consume_level_up()
+
+
+func _on_enemy_killed_for_sustain(_category_id: String, _new_count: int) -> void:
+	if _bonus_lifesteal_on_kill <= 0 or health == null or health.is_dead:
+		return
+	if health.current_health < health.max_health:
+		var before: int = health.current_health
+		health.heal(_bonus_lifesteal_on_kill)
+		var gained: int = health.current_health - before
+		if gained > 0:
+			GameState.report_player_health(peer_id, health.current_health, health.max_health)
+			DamageNumber.spawn_text(self, "+%d HP" % gained, 2.2, Color(0.32, 1.0, 0.56), 0.90)
 
 
 func get_stamina() -> float:
@@ -942,6 +1042,10 @@ func _apply_vertical_melee_hitbox(w_class: String, is_special: bool) -> void:
 			reach = 1.36 if is_special else 1.22
 			box_scale = Vector3(1.22, 1.28, 1.38) if is_special else Vector3(1.06, 1.18, 1.06)
 
+	var reach_mult: float = 1.0 + _bonus_melee_reach
+	reach *= reach_mult
+	box_scale = Vector3(box_scale.x * (1.0 + _bonus_melee_reach * 0.85), box_scale.y * (1.0 + _bonus_melee_reach * 0.35), box_scale.z * reach_mult)
+
 	var y_center: float = clampf(_melee_hitbox_base_pos.y + sin(pitch_clamped) * reach * 1.22, 0.28, 2.55)
 	var z_center: float = -cos(pitch_clamped) * reach
 	melee_hitbox.position = Vector3(0.0, y_center, z_center)
@@ -1125,8 +1229,12 @@ func _perform_melee(w_class: String = "sword", is_special: bool = false) -> void
 	_weapon_action_timer = 0.0
 	_weapon_action_kind = ""
 	_has_prev_swing_angles = false
-	melee_hitbox.damage = maxi(1, step_damage)
-	melee_hitbox.knockback_force = step_knockback
+	var crit_roll: Dictionary = _roll_crit(maxi(1, step_damage))
+	melee_hitbox.damage = int(crit_roll["damage"])
+	melee_hitbox.is_crit = bool(crit_roll["is_crit"])
+	melee_hitbox.knockback_force = step_knockback * _bonus_knockback_mult
+	if melee_hitbox.is_crit:
+		_wind_trail_tint = Color(1.0, 0.72, 0.22, 1.0)
 	_configure_melee_element_status()
 	_apply_vertical_melee_hitbox(w_class, is_special)
 	slash_arc.visible = false
@@ -1852,7 +1960,10 @@ func _perform_bow_shot(is_volley: bool = false, draw_ratio: float = 0.5) -> void
 		var arrow: Projectile = projectile_scene.instantiate() as Projectile
 		get_tree().current_scene.add_child(arrow)
 		arrow.global_position = spawn_origin
-		arrow.setup(dir, "player", peer_id, base_dmg, arrow_info)
+		var crit_roll: Dictionary = _roll_crit(base_dmg)
+		var shot_info: Dictionary = arrow_info.duplicate()
+		shot_info["is_crit"] = bool(crit_roll["is_crit"])
+		arrow.setup(dir, "player", peer_id, int(crit_roll["damage"]), shot_info)
 
 	var bow_pitch: float = lerpf(0.92, 1.12, charge) * (0.94 if is_volley else 1.0)
 	SoundManager.play_sfx("bow_release", lerpf(0.76, 1.02, charge), bow_pitch, 0.05, 0.05)
@@ -1863,6 +1974,7 @@ func _perform_spell_cast(focus_kind: String = "ring", is_burst: bool = false) ->
 		return
 	_snap_facing_to_aim()
 	var spd_scale: float = 1.0 / get_effective_attack_speed_mult()
+	var cdr_scale: float = clampf(1.0 - _bonus_spell_cdr, 0.50, 1.0)
 	var weapon_id: String = str(inventory.equipped_weapon.get("id", "")) if inventory else ""
 
 	var spell: Dictionary = progression.get_active_spell_info().duplicate(true)
@@ -1876,7 +1988,7 @@ func _perform_spell_cast(focus_kind: String = "ring", is_burst: bool = false) ->
 			if is_burst:
 				bolt_count = 5 if weapon_id == "voidlord_archstaff" else 3
 				raw_damage *= 0.86
-				_ranged_cooldown_max = 1.02 * spd_scale
+				_ranged_cooldown_max = 1.02 * spd_scale * cdr_scale
 				_ranged_cooldown_timer = _ranged_cooldown_max
 				_start_ranged_weapon_action("staff_burst", 0.42 * spd_scale)
 			else:
@@ -1884,7 +1996,7 @@ func _perform_spell_cast(focus_kind: String = "ring", is_burst: bool = false) ->
 				spell["scale_mult"] = float(spell.get("scale_mult", 1.0)) * 1.24
 				if float(spell.get("splash_radius", 0.0)) > 0.0:
 					spell["splash_radius"] = float(spell["splash_radius"]) + 1.0
-				_ranged_cooldown_max = 0.66 * spd_scale
+				_ranged_cooldown_max = 0.66 * spd_scale * cdr_scale
 				_ranged_cooldown_timer = _ranged_cooldown_max
 				_start_ranged_weapon_action("staff_cast", 0.34 * spd_scale)
 		"wand":
@@ -1893,18 +2005,18 @@ func _perform_spell_cast(focus_kind: String = "ring", is_burst: bool = false) ->
 				bolt_count = 3
 				spread_deg = 8.5
 				raw_damage *= 0.74
-				_ranged_cooldown_max = 0.78 * spd_scale
+				_ranged_cooldown_max = 0.78 * spd_scale * cdr_scale
 				_ranged_cooldown_timer = _ranged_cooldown_max
 				_start_ranged_weapon_action("wand_fan", 0.30 * spd_scale)
 			else:
 				raw_damage *= 0.86
-				_ranged_cooldown_max = 0.36 * spd_scale
+				_ranged_cooldown_max = 0.36 * spd_scale * cdr_scale
 				_ranged_cooldown_timer = _ranged_cooldown_max
 				_wand_flick_side = -_wand_flick_side
 				_start_ranged_weapon_action("wand_cast", 0.22 * spd_scale)
 		_:
 			# Spell Ring off-hand cast
-			_ranged_cooldown_max = ranged_cooldown * spd_scale
+			_ranged_cooldown_max = ranged_cooldown * spd_scale * cdr_scale
 			_ranged_cooldown_timer = _ranged_cooldown_max
 
 	var total_damage: int = maxi(1, int(round(raw_damage)))
@@ -1929,7 +2041,10 @@ func _perform_spell_cast(focus_kind: String = "ring", is_burst: bool = false) ->
 		var bolt: Projectile = projectile_scene.instantiate() as Projectile
 		get_tree().current_scene.add_child(bolt)
 		bolt.global_position = spawn_origin
-		bolt.setup(dir, "player", peer_id, total_damage, spell)
+		var crit_roll: Dictionary = _roll_crit(total_damage)
+		var bolt_info: Dictionary = spell.duplicate()
+		bolt_info["is_crit"] = bool(crit_roll["is_crit"])
+		bolt.setup(dir, "player", peer_id, int(crit_roll["damage"]), bolt_info)
 
 	SoundManager.play_spell_cast(str(spell.get("id", "arcane")), focus_kind, is_burst)
 
@@ -1985,6 +2100,8 @@ func _sync_active_spell_visuals() -> void:
 			_orb_vfx_node = null
 		if can_cast and spell_id in ["fire", "frost", "lightning", "poison"]:
 			_orb_vfx_node = ElementalVFX.attach_element_vfx(cast_orb_mesh, spell_id, 0.14, false, "CastOrbVFX")
+			if _orb_vfx_node:
+				_orb_vfx_node.visible = not GameState.first_person_camera
 	GameState.report_player_element(peer_id, spell_id, str(spell["label"]), spell_color)
 
 
@@ -2023,6 +2140,10 @@ func _sync_camera_visibility(is_first_person: bool) -> void:
 			(n as Node3D).visible = not is_first_person
 	if armor_visual:
 		armor_visual.visible = (not is_first_person) and inventory != null and (not inventory.equipped_armor.is_empty())
+	if _status_vfx_node != null and is_instance_valid(_status_vfx_node):
+		_status_vfx_node.visible = not is_first_person
+	if _orb_vfx_node != null and is_instance_valid(_orb_vfx_node):
+		_orb_vfx_node.visible = not is_first_person
 
 
 func _update_walk_motion(delta: float) -> void:
@@ -2187,7 +2308,7 @@ func _sync_equipment_stats(fill_initial_hp: bool = false) -> void:
 	if health == null or inventory == null:
 		return
 	var bonuses: Dictionary = inventory.get_stat_bonuses()
-	health.damage_reduction = int(bonuses["defense_bonus"])
+	health.damage_reduction = int(bonuses["defense_bonus"]) + _bonus_defense
 
 	var new_max_hp: int = _base_max_health + int(bonuses["max_hp_bonus"])
 	if new_max_hp != health.max_health or fill_initial_hp:

@@ -116,6 +116,17 @@ var _selected_inv_slot: String = ""
 var _selected_inv_bag_idx: int = -1
 var _selected_merchant_sell_idx: int = -1
 
+var _level_up_backdrop: ColorRect = null
+var _level_up_panel: PanelContainer = null
+var _level_up_vbox: VBoxContainer = null
+var _level_up_badge_label: Label = null
+var _level_up_pending_label: Label = null
+var _level_up_cards_row: HBoxContainer = null
+var _level_up_stats_label: Label = null
+var _level_up_reroll_btn: Button = null
+var _level_up_rerolls_left: int = 1
+var _level_up_card_nodes: Array = []
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -131,6 +142,7 @@ func _ready() -> void:
 	tooltip_panel.visible = false
 
 	_setup_mobile_ui()
+	_setup_level_up_flair_ui()
 
 	choice_btn_1.pressed.connect(func() -> void: _select_choice(0))
 	choice_btn_2.pressed.connect(func() -> void: _select_choice(1))
@@ -719,10 +731,16 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event is InputEventKey and event.pressed and not event.echo:
 			if event.keycode == KEY_1:
 				_select_choice(0)
+				get_viewport().set_input_as_handled()
 			elif event.keycode == KEY_2:
 				_select_choice(1)
+				get_viewport().set_input_as_handled()
 			elif event.keycode == KEY_3:
 				_select_choice(2)
+				get_viewport().set_input_as_handled()
+			elif event.keycode == KEY_R:
+				_on_reroll_level_up_pressed()
+				get_viewport().set_input_as_handled()
 		return
 
 	if game_over_overlay.visible:
@@ -1629,7 +1647,7 @@ func _on_player_died(peer_id: int) -> void:
 	if peer_id != _local_peer_id:
 		return
 	tooltip_panel.visible = false
-	level_up_overlay.visible = false
+	_set_level_up_visible(false)
 	inventory_overlay.visible = false
 	merchant_overlay.visible = false
 	pause_overlay.visible = false
@@ -1692,41 +1710,497 @@ func _on_victory_reached(zones_cleared: int) -> void:
 	_show_banner("RUN COMPLETE! %d ROOMS CLEARED — OPEN THE REWARD CHEST!" % zones_cleared, Color(1.0, 0.88, 0.35, 1.0), 4.2)
 
 
+func _setup_level_up_flair_ui() -> void:
+	if level_up_overlay == null:
+		return
+	_level_up_panel = level_up_overlay.get_node_or_null("LevelUpPanel") as PanelContainer
+	_level_up_vbox = level_up_overlay.get_node_or_null("LevelUpPanel/LevelUpVBox") as VBoxContainer
+	if _level_up_panel == null or _level_up_vbox == null:
+		return
+
+	# Atmospheric full-screen dim scrim positioned directly beneath LevelUpOverlay
+	_level_up_backdrop = ColorRect.new()
+	_level_up_backdrop.name = "LevelUpBackdrop"
+	_level_up_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_level_up_backdrop.color = Color(0.03, 0.025, 0.07, 0.78)
+	_level_up_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	_level_up_backdrop.visible = false
+	add_child(_level_up_backdrop)
+	move_child(_level_up_backdrop, level_up_overlay.get_index())
+
+	# Hide legacy plain text hint & stacked buttons while preserving @onready refs
+	var legacy_hint: Node = _level_up_vbox.get_node_or_null("HintLabel")
+	if legacy_hint is Control:
+		(legacy_hint as Control).visible = false
+	choice_btn_1.visible = false
+	choice_btn_2.visible = false
+	choice_btn_3.visible = false
+
+	# Ornate obsidian-and-gold showcase frame
+	var panel_sb: StyleBoxFlat = StyleBoxFlat.new()
+	panel_sb.bg_color = Color(0.07, 0.065, 0.125, 0.96)
+	panel_sb.border_width_left = 2
+	panel_sb.border_width_top = 3
+	panel_sb.border_width_right = 2
+	panel_sb.border_width_bottom = 2
+	panel_sb.border_color = Color(0.98, 0.78, 0.30, 0.85)
+	panel_sb.corner_radius_top_left = 18
+	panel_sb.corner_radius_top_right = 18
+	panel_sb.corner_radius_bottom_left = 18
+	panel_sb.corner_radius_bottom_right = 18
+	panel_sb.content_margin_left = 24
+	panel_sb.content_margin_right = 24
+	panel_sb.content_margin_top = 18
+	panel_sb.content_margin_bottom = 18
+	panel_sb.shadow_color = Color(0.95, 0.72, 0.20, 0.24)
+	panel_sb.shadow_size = 24
+	panel_sb.shadow_offset = Vector2(0, 8)
+	_level_up_panel.add_theme_stylebox_override("panel", panel_sb)
+	_level_up_panel.custom_minimum_size = Vector2(760, 420)
+	_level_up_vbox.add_theme_constant_override("separation", 12)
+
+	# Style main header title
+	level_up_title.add_theme_font_size_override("font_size", 26)
+	level_up_title.add_theme_color_override("font_color", Color(1.0, 0.90, 0.56, 1.0))
+	level_up_title.add_theme_color_override("font_shadow_color", Color(0.45, 0.24, 0.02, 0.85))
+	level_up_title.add_theme_constant_override("shadow_offset_y", 2)
+
+	# Subtitle / pending badge row directly below TitleLabel
+	var sub_row: HBoxContainer = HBoxContainer.new()
+	sub_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	sub_row.add_theme_constant_override("separation", 12)
+	_level_up_vbox.add_child(sub_row)
+	_level_up_vbox.move_child(sub_row, 1)
+
+	_level_up_badge_label = Label.new()
+	_level_up_badge_label.text = "CHOOSE A BLESSING TO FORGE YOUR BUILD"
+	_level_up_badge_label.add_theme_font_size_override("font_size", 12)
+	_level_up_badge_label.add_theme_color_override("font_color", Color(0.76, 0.78, 0.90, 0.92))
+	sub_row.add_child(_level_up_badge_label)
+
+	_level_up_pending_label = Label.new()
+	_level_up_pending_label.visible = false
+	_level_up_pending_label.add_theme_font_size_override("font_size", 12)
+	_level_up_pending_label.add_theme_color_override("font_color", Color(1.0, 0.84, 0.34, 1.0))
+	sub_row.add_child(_level_up_pending_label)
+
+	# Golden filigree divider
+	var div: ColorRect = ColorRect.new()
+	div.custom_minimum_size = Vector2(0, 2)
+	div.color = Color(0.98, 0.78, 0.30, 0.32)
+	_level_up_vbox.add_child(div)
+	_level_up_vbox.move_child(div, 2)
+
+	# 3-Card horizontal showcase row
+	_level_up_cards_row = HBoxContainer.new()
+	_level_up_cards_row.name = "UpgradeCardsRow"
+	_level_up_cards_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_level_up_cards_row.add_theme_constant_override("separation", 16)
+	_level_up_vbox.add_child(_level_up_cards_row)
+	_level_up_vbox.move_child(_level_up_cards_row, 3)
+
+	# Bottom bar: Live hero build stats + Reroll button
+	var footer_row: HBoxContainer = HBoxContainer.new()
+	footer_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	footer_row.add_theme_constant_override("separation", 14)
+	_level_up_vbox.add_child(footer_row)
+	_level_up_vbox.move_child(footer_row, 4)
+
+	var stats_pill: PanelContainer = PanelContainer.new()
+	var stats_sb: StyleBoxFlat = StyleBoxFlat.new()
+	stats_sb.bg_color = Color(0.11, 0.11, 0.18, 0.88)
+	stats_sb.border_width_left = 1
+	stats_sb.border_width_top = 1
+	stats_sb.border_width_right = 1
+	stats_sb.border_width_bottom = 1
+	stats_sb.border_color = Color(0.55, 0.58, 0.74, 0.34)
+	stats_sb.corner_radius_top_left = 8
+	stats_sb.corner_radius_top_right = 8
+	stats_sb.corner_radius_bottom_left = 8
+	stats_sb.corner_radius_bottom_right = 8
+	stats_sb.content_margin_left = 12
+	stats_sb.content_margin_right = 12
+	stats_sb.content_margin_top = 6
+	stats_sb.content_margin_bottom = 6
+	stats_pill.add_theme_stylebox_override("panel", stats_sb)
+	stats_pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer_row.add_child(stats_pill)
+
+	_level_up_stats_label = Label.new()
+	_level_up_stats_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_level_up_stats_label.add_theme_font_size_override("font_size", 12)
+	_level_up_stats_label.add_theme_color_override("font_color", Color(0.86, 0.88, 0.96, 1.0))
+	stats_pill.add_child(_level_up_stats_label)
+
+	_level_up_reroll_btn = Button.new()
+	_level_up_reroll_btn.custom_minimum_size = Vector2(182, 34)
+	_level_up_reroll_btn.focus_mode = Control.FOCUS_NONE
+	_level_up_reroll_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_level_up_reroll_btn.add_theme_font_size_override("font_size", 12)
+	_level_up_reroll_btn.add_theme_color_override("font_color", Color(1.0, 0.90, 0.58, 1.0))
+	var rr_norm: StyleBoxFlat = StyleBoxFlat.new()
+	rr_norm.bg_color = Color(0.18, 0.14, 0.28, 0.94)
+	rr_norm.border_width_left = 1
+	rr_norm.border_width_top = 1
+	rr_norm.border_width_right = 1
+	rr_norm.border_width_bottom = 1
+	rr_norm.border_color = Color(0.95, 0.76, 0.34, 0.72)
+	rr_norm.corner_radius_top_left = 8
+	rr_norm.corner_radius_top_right = 8
+	rr_norm.corner_radius_bottom_left = 8
+	rr_norm.corner_radius_bottom_right = 8
+	rr_norm.content_margin_left = 12
+	rr_norm.content_margin_right = 12
+	var rr_hover: StyleBoxFlat = rr_norm.duplicate()
+	rr_hover.bg_color = Color(0.28, 0.21, 0.42, 0.98)
+	rr_hover.border_color = Color(1.0, 0.88, 0.46, 1.0)
+	var rr_dis: StyleBoxFlat = rr_norm.duplicate()
+	rr_dis.bg_color = Color(0.11, 0.10, 0.15, 0.55)
+	rr_dis.border_color = Color(0.40, 0.40, 0.48, 0.30)
+	_level_up_reroll_btn.add_theme_stylebox_override("normal", rr_norm)
+	_level_up_reroll_btn.add_theme_stylebox_override("hover", rr_hover)
+	_level_up_reroll_btn.add_theme_stylebox_override("pressed", rr_hover)
+	_level_up_reroll_btn.add_theme_stylebox_override("disabled", rr_dis)
+	_level_up_reroll_btn.pressed.connect(_on_reroll_level_up_pressed)
+	footer_row.add_child(_level_up_reroll_btn)
+
+
+func _set_level_up_visible(vis: bool) -> void:
+	if level_up_overlay:
+		level_up_overlay.visible = vis
+	if _level_up_backdrop:
+		_level_up_backdrop.visible = vis
+
+
+func _update_level_up_stats_strip(player: Player) -> void:
+	if _level_up_stats_label == null or player == null:
+		return
+	var atk: int = player.get_effective_melee_damage()
+	var spl: int = player.get_effective_ranged_damage()
+	var hp_max: int = player.health.max_health if player.health else 100
+	var def_val: int = player.get_effective_defense()
+	var crit_pct: int = int(round(player.get_effective_crit_chance() * 100.0))
+	var aspd_pct: int = int(round(player.get_effective_attack_speed_mult() * 100.0))
+	_level_up_stats_label.text = "ATK %d   |   SPL %d   |   HP %d   |   DEF %d   |   CRIT %d%%   |   ASPD %d%%" % [
+		atk, spl, hp_max, def_val, crit_pct, aspd_pct
+	]
+
+
+func _update_reroll_button() -> void:
+	if _level_up_reroll_btn == null:
+		return
+	var touch_on: bool = GameState.is_touch_controls_active()
+	if _level_up_rerolls_left > 0:
+		_level_up_reroll_btn.disabled = false
+		_level_up_reroll_btn.text = ("Reroll Choices (%d)" % _level_up_rerolls_left) if touch_on else ("Reroll [R] (%d left)" % _level_up_rerolls_left)
+	else:
+		_level_up_reroll_btn.disabled = true
+		_level_up_reroll_btn.text = "Reroll Used"
+
+
+func _build_upgrade_card(index: int, choice: Dictionary, compact: bool, touch_on: bool) -> Button:
+	var accent: Color = choice.get("accent", Color(1.0, 0.78, 0.28, 1.0))
+	var card_size: Vector2 = Vector2(204, 232) if compact else Vector2(236, 286)
+
+	var card: Button = Button.new()
+	card.text = ""
+	card.custom_minimum_size = card_size
+	card.focus_mode = Control.FOCUS_NONE
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	card.pivot_offset = card_size * 0.5
+
+	var sb_normal: StyleBoxFlat = StyleBoxFlat.new()
+	sb_normal.bg_color = Color(0.10, 0.095, 0.17, 0.96)
+	sb_normal.border_width_left = 2
+	sb_normal.border_width_top = 5
+	sb_normal.border_width_right = 2
+	sb_normal.border_width_bottom = 2
+	sb_normal.border_color = Color(accent.r, accent.g, accent.b, 0.65)
+	sb_normal.corner_radius_top_left = 14
+	sb_normal.corner_radius_top_right = 14
+	sb_normal.corner_radius_bottom_left = 14
+	sb_normal.corner_radius_bottom_right = 14
+	sb_normal.shadow_color = Color(accent.r, accent.g, accent.b, 0.16)
+	sb_normal.shadow_size = 12
+	sb_normal.shadow_offset = Vector2(0, 4)
+
+	var sb_hover: StyleBoxFlat = sb_normal.duplicate()
+	sb_hover.bg_color = Color(
+		lerpf(0.13, accent.r, 0.14),
+		lerpf(0.125, accent.g, 0.14),
+		lerpf(0.22, accent.b, 0.14),
+		0.99
+	)
+	sb_hover.border_color = accent.lerp(Color.WHITE, 0.25)
+	sb_hover.shadow_color = Color(accent.r, accent.g, accent.b, 0.42)
+	sb_hover.shadow_size = 20
+
+	var sb_pressed: StyleBoxFlat = sb_hover.duplicate()
+	sb_pressed.bg_color = sb_hover.bg_color.lightened(0.08)
+
+	card.add_theme_stylebox_override("normal", sb_normal)
+	card.add_theme_stylebox_override("hover", sb_hover)
+	card.add_theme_stylebox_override("pressed", sb_pressed)
+
+	var margin: MarginContainer = MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pad: int = 10 if compact else 14
+	margin.add_theme_constant_override("margin_left", pad)
+	margin.add_theme_constant_override("margin_right", pad)
+	margin.add_theme_constant_override("margin_top", pad)
+	margin.add_theme_constant_override("margin_bottom", pad)
+	card.add_child(margin)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_theme_constant_override("separation", 6 if compact else 8)
+	margin.add_child(vbox)
+
+	# Top row: Category pill + Rank badge
+	var top_row: HBoxContainer = HBoxContainer.new()
+	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(top_row)
+
+	var cat_pill: PanelContainer = PanelContainer.new()
+	cat_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cat_sb: StyleBoxFlat = StyleBoxFlat.new()
+	cat_sb.bg_color = Color(accent.r, accent.g, accent.b, 0.18)
+	cat_sb.border_width_left = 1
+	cat_sb.border_width_top = 1
+	cat_sb.border_width_right = 1
+	cat_sb.border_width_bottom = 1
+	cat_sb.border_color = Color(accent.r, accent.g, accent.b, 0.55)
+	cat_sb.corner_radius_top_left = 6
+	cat_sb.corner_radius_top_right = 6
+	cat_sb.corner_radius_bottom_left = 6
+	cat_sb.corner_radius_bottom_right = 6
+	cat_sb.content_margin_left = 6
+	cat_sb.content_margin_right = 6
+	cat_sb.content_margin_top = 2
+	cat_sb.content_margin_bottom = 2
+	cat_pill.add_theme_stylebox_override("panel", cat_sb)
+	top_row.add_child(cat_pill)
+
+	var cat_lbl: Label = Label.new()
+	cat_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cat_lbl.text = str(choice.get("category", "UPGRADE"))
+	cat_lbl.add_theme_font_size_override("font_size", 10)
+	cat_lbl.add_theme_color_override("font_color", accent.lerp(Color.WHITE, 0.35))
+	cat_pill.add_child(cat_lbl)
+
+	var spacer: Control = Control.new()
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_row.add_child(spacer)
+
+	var rank_lbl: Label = Label.new()
+	rank_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rank_lbl.text = str(choice.get("rank_text", "NEW"))
+	rank_lbl.add_theme_font_size_override("font_size", 10)
+	rank_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.54, 0.95))
+	top_row.add_child(rank_lbl)
+
+	# Animated procedural emblem centerpiece
+	var emblem_center: CenterContainer = CenterContainer.new()
+	emblem_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(emblem_center)
+
+	var emblem: UpgradeEmblem = UpgradeEmblem.new()
+	var emblem_dim: float = 54.0 if compact else 72.0
+	emblem.custom_minimum_size = Vector2(emblem_dim, emblem_dim)
+	emblem.configure(str(choice.get("icon", "sword")), accent)
+	emblem_center.add_child(emblem)
+
+	# Upgrade title
+	var title_lbl: Label = Label.new()
+	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_lbl.text = str(choice.get("title", "Upgrade"))
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title_lbl.add_theme_font_size_override("font_size", 15 if compact else 17)
+	title_lbl.add_theme_color_override("font_color", Color(1.0, 0.96, 0.86, 1.0))
+	vbox.add_child(title_lbl)
+
+	# Stat highlight chip
+	var stat_pill: PanelContainer = PanelContainer.new()
+	stat_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var stat_sb: StyleBoxFlat = StyleBoxFlat.new()
+	stat_sb.bg_color = Color(accent.r, accent.g, accent.b, 0.14)
+	stat_sb.border_width_left = 1
+	stat_sb.border_width_top = 1
+	stat_sb.border_width_right = 1
+	stat_sb.border_width_bottom = 1
+	stat_sb.border_color = Color(accent.r, accent.g, accent.b, 0.45)
+	stat_sb.corner_radius_top_left = 7
+	stat_sb.corner_radius_top_right = 7
+	stat_sb.corner_radius_bottom_left = 7
+	stat_sb.corner_radius_bottom_right = 7
+	stat_sb.content_margin_left = 8
+	stat_sb.content_margin_right = 8
+	stat_sb.content_margin_top = 3
+	stat_sb.content_margin_bottom = 3
+	stat_pill.add_theme_stylebox_override("panel", stat_sb)
+	vbox.add_child(stat_pill)
+
+	var stat_lbl: Label = Label.new()
+	stat_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stat_lbl.text = str(choice.get("stat_badge", ""))
+	stat_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stat_lbl.add_theme_font_size_override("font_size", 11 if compact else 12)
+	stat_lbl.add_theme_color_override("font_color", accent.lerp(Color.WHITE, 0.48))
+	stat_pill.add_child(stat_lbl)
+
+	# Description
+	var desc_lbl: Label = Label.new()
+	desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	desc_lbl.text = str(choice.get("description", ""))
+	desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	desc_lbl.add_theme_font_size_override("font_size", 11 if compact else 12)
+	desc_lbl.add_theme_color_override("font_color", Color(0.80, 0.82, 0.90, 0.94))
+	vbox.add_child(desc_lbl)
+
+	# Footer hotkey / tap prompt
+	var foot_lbl: Label = Label.new()
+	foot_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	foot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	foot_lbl.text = "TAP TO CHOOSE" if touch_on else ("[%d]  CHOOSE" % (index + 1))
+	foot_lbl.add_theme_font_size_override("font_size", 11)
+	foot_lbl.add_theme_color_override("font_color", Color(accent.r, accent.g, accent.b, 0.92))
+	vbox.add_child(foot_lbl)
+
+	# Hover lift animation + emblem glow boost (works while paused!)
+	card.mouse_entered.connect(func() -> void:
+		emblem.hovered = true
+		card.pivot_offset = card.size * 0.5
+		var tw: Tween = create_tween()
+		tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		tw.tween_property(card, "scale", Vector2(1.045, 1.045), 0.11).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	)
+	card.mouse_exited.connect(func() -> void:
+		emblem.hovered = false
+		card.pivot_offset = card.size * 0.5
+		var tw: Tween = create_tween()
+		tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		tw.tween_property(card, "scale", Vector2.ONE, 0.11).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	)
+	card.pressed.connect(func() -> void:
+		_select_choice(index)
+	)
+	return card
+
+
+func _populate_level_up_cards() -> void:
+	if _level_up_cards_row == null:
+		return
+	for child in _level_up_cards_row.get_children():
+		child.queue_free()
+	_level_up_card_nodes.clear()
+
+	var vp_size: Vector2 = get_viewport().get_visible_rect().size
+	var compact: bool = vp_size.y < 520.0 or vp_size.x < 920.0
+	var touch_on: bool = GameState.is_touch_controls_active()
+	if _level_up_panel:
+		_level_up_panel.custom_minimum_size = Vector2(660, 340) if compact else Vector2(780, 440)
+	_level_up_cards_row.add_theme_constant_override("separation", 10 if compact else 16)
+
+	for i in range(mini(3, _current_choices.size())):
+		var card: Button = _build_upgrade_card(i, _current_choices[i], compact, touch_on)
+		_level_up_cards_row.add_child(card)
+		_level_up_card_nodes.append(card)
+
+
+func _animate_level_up_entrance(include_backdrop: bool = true) -> void:
+	if include_backdrop and _level_up_backdrop:
+		_level_up_backdrop.modulate.a = 0.0
+		var b_tw: Tween = create_tween()
+		b_tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		b_tw.tween_property(_level_up_backdrop, "modulate:a", 1.0, 0.18)
+
+	if include_backdrop and _level_up_panel:
+		_level_up_panel.modulate.a = 0.0
+		var p_tw: Tween = create_tween()
+		p_tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		p_tw.tween_property(_level_up_panel, "modulate:a", 1.0, 0.18)
+
+	for i in range(_level_up_card_nodes.size()):
+		var card: Control = _level_up_card_nodes[i] as Control
+		if card == null or not is_instance_valid(card):
+			continue
+		card.modulate.a = 0.0
+		card.scale = Vector2(0.86, 0.86)
+		var delay_s: float = float(i) * 0.065
+		var tw: Tween = create_tween()
+		tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		tw.set_parallel(true)
+		tw.tween_property(card, "modulate:a", 1.0, 0.18).set_delay(delay_s)
+		tw.tween_property(card, "scale", Vector2.ONE, 0.26).set_delay(delay_s).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _on_reroll_level_up_pressed() -> void:
+	if _level_up_rerolls_left <= 0:
+		return
+	var player: Player = _get_local_player()
+	if player == null or player.progression == null:
+		return
+	_level_up_rerolls_left -= 1
+	var exclude_ids: Array = []
+	for ch in _current_choices:
+		exclude_ids.append(str(ch.get("id", "")))
+	_current_choices = player.progression.get_upgrade_choices(exclude_ids)
+	_update_reroll_button()
+	_populate_level_up_cards()
+	_animate_level_up_entrance(false)
+	SoundManager.play_sfx("pickup_item", 0.65, 1.24, 0.04)
+
+
 func _open_level_up_menu() -> void:
 	var player: Player = _get_local_player()
 	if player == null or player.progression == null:
 		return
 	if player.progression.pending_level_ups <= 0:
-		level_up_overlay.visible = false
+		_set_level_up_visible(false)
 		get_tree().paused = false
 		return
 
+	_level_up_rerolls_left = 1
 	_current_choices = player.progression.get_upgrade_choices()
-	level_up_title.text = "LEVEL %d — CHOOSE AN UPGRADE" % player.progression.level
+	level_up_title.text = "LEVEL UP!  —  REACHED LEVEL %d" % player.progression.level
 
-	var buttons: Array = [choice_btn_1, choice_btn_2, choice_btn_3]
-	for i in range(mini(buttons.size(), _current_choices.size())):
-		var choice: Dictionary = _current_choices[i]
-		var btn: Button = buttons[i]
-		btn.text = "[%d] %s — %s" % [i + 1, choice["title"], choice["description"]]
+	var extra_pending: int = player.progression.pending_level_ups - 1
+	if _level_up_pending_label:
+		_level_up_pending_label.visible = extra_pending > 0
+		_level_up_pending_label.text = "(+%d MORE UPGRADE%s WAITING)" % [extra_pending, "S" if extra_pending != 1 else ""]
 
-	level_up_overlay.visible = true
+	_update_level_up_stats_strip(player)
+	_update_reroll_button()
+	_populate_level_up_cards()
+
+	var was_open: bool = level_up_overlay.visible
+	_set_level_up_visible(true)
 	get_tree().paused = true
+	_animate_level_up_entrance(not was_open)
 
 
 func _select_choice(index: int) -> void:
 	if index < 0 or index >= _current_choices.size():
 		return
-	SoundManager.play_sfx("pickup_item", 0.78, 1.08, 0.03)
+	var chosen: Dictionary = _current_choices[index]
+	SoundManager.play_sfx("pickup_item", 0.82, 1.12, 0.03)
 	var player: Player = _get_local_player()
 	if player:
-		player.apply_upgrade(_current_choices[index])
+		player.apply_upgrade(chosen)
 
 	if player and player.progression and player.progression.pending_level_ups > 0:
 		_open_level_up_menu()
 	else:
-		level_up_overlay.visible = false
+		_set_level_up_visible(false)
 		get_tree().paused = false
+		var title: String = str(chosen.get("title", "Upgrade")).to_upper()
+		var accent: Color = chosen.get("accent", Color(1.0, 0.86, 0.36, 1.0))
+		_show_banner("UPGRADE ACQUIRED: %s!" % title, accent.lerp(Color.WHITE, 0.25), 2.4)
 
 
 func _on_restart_pressed() -> void:

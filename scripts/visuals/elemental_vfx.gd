@@ -67,11 +67,29 @@ static func _get_poison_fume_mesh() -> ArrayMesh:
 	], 5, 1.0, 1.0, false, false)
 
 
+static var _mat_cache: Dictionary = {}
+static var _curve_cache: Dictionary = {}
+static var _grad_cache: Dictionary = {}
+static var _active_bursts: Array = []
+static var _active_flash_lights: Array = []
+const MAX_ACTIVE_BURSTS: int = 4
+const MAX_ACTIVE_FLASH_LIGHTS: int = 1
+
+
 static func _make_particle_mat(
 	color: Color,
 	emissive: bool = true,
 	transparent: bool = true
 ) -> StandardMaterial3D:
+	var key: String = "%d_%d_%d_%d_%d" % [
+		int(round(color.r * 255.0)),
+		int(round(color.g * 255.0)),
+		int(round(color.b * 255.0)),
+		1 if emissive else 0,
+		1 if transparent else 0,
+	]
+	if _mat_cache.has(key):
+		return _mat_cache[key] as StandardMaterial3D
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.albedo_color = color
@@ -81,20 +99,38 @@ static func _make_particle_mat(
 		mat.roughness = 0.92
 	if transparent:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_mat_cache[key] = mat
 	return mat
 
 
 static func _make_taper_curve(start_v: float, mid_v: float, end_v: float) -> Curve:
+	var key: String = "%d_%d_%d" % [int(round(start_v * 100.0)), int(round(mid_v * 100.0)), int(round(end_v * 100.0))]
+	if _curve_cache.has(key):
+		return _curve_cache[key] as Curve
 	var c: Curve = Curve.new()
 	c.min_value = 0.0
 	c.max_value = maxf(1.0, maxf(start_v, maxf(mid_v, end_v)))
 	c.add_point(Vector2(0.0, start_v))
 	c.add_point(Vector2(0.35, mid_v))
 	c.add_point(Vector2(1.0, end_v))
+	_curve_cache[key] = c
 	return c
 
 
 static func _make_gradient(colors: Array, offsets: Array) -> Gradient:
+	var key_parts: PackedStringArray = PackedStringArray()
+	for i in range(colors.size()):
+		var col: Color = colors[i]
+		key_parts.append("%d:%d,%d,%d,%d" % [
+			int(round(float(offsets[i]) * 100.0)),
+			int(round(col.r * 255.0)),
+			int(round(col.g * 255.0)),
+			int(round(col.b * 255.0)),
+			int(round(col.a * 255.0)),
+		])
+	var key: String = "|".join(key_parts)
+	if _grad_cache.has(key):
+		return _grad_cache[key] as Gradient
 	var g: Gradient = Gradient.new()
 	var off_arr: PackedFloat32Array = PackedFloat32Array()
 	var col_arr: PackedColorArray = PackedColorArray()
@@ -103,6 +139,7 @@ static func _make_gradient(colors: Array, offsets: Array) -> Gradient:
 		col_arr.append(colors[i])
 	g.offsets = off_arr
 	g.colors = col_arr
+	_grad_cache[key] = g
 	return g
 
 
@@ -404,9 +441,21 @@ static func spawn_impact_burst(
 	if not (elem_type in ["fire", "frost", "lightning", "poison"]):
 		return
 
+	# Prune finished bursts and enforce strict cap so multi-target cleaves & AoEs stay 60fps
+	var alive_bursts: Array = []
+	for b in _active_bursts:
+		if is_instance_valid(b):
+			alive_bursts.append(b)
+	_active_bursts = alive_bursts
+	if _active_bursts.size() >= MAX_ACTIVE_BURSTS:
+		var oldest: Node = _active_bursts.pop_front()
+		if is_instance_valid(oldest):
+			oldest.queue_free()
+
 	var root: Node3D = Node3D.new()
 	parent.add_child(root)
 	root.global_position = world_pos
+	_active_bursts.append(root)
 
 	var burst: CPUParticles3D = CPUParticles3D.new()
 	burst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -425,46 +474,47 @@ static func spawn_impact_burst(
 		"fire":
 			burst.mesh = _get_flame_mesh()
 			burst.material_override = _make_particle_mat(Color(1.0, 0.88, 0.55, 1.0), true, true)
-			burst.amount = int(round(18 * scale_mult))
-			burst.lifetime = 0.48
+			burst.amount = maxi(6, int(round(12 * scale_mult)))
+			burst.lifetime = 0.44
 			burst.gravity = Vector3(0.0, 4.2, 0.0)
 			burst.initial_velocity_min = 2.2 * scale_mult
-			burst.initial_velocity_max = 5.2 * scale_mult
+			burst.initial_velocity_max = 5.0 * scale_mult
 			burst.color_ramp = _make_gradient(
 				[Color(1.0, 0.95, 0.5, 1.0), Color(1.0, 0.42, 0.08, 0.85), Color(0.25, 0.14, 0.12, 0.0)],
 				[0.0, 0.5, 1.0]
 			)
-			# Extra smoke ring burst for fire explosions
-			var smoke: CPUParticles3D = CPUParticles3D.new()
-			smoke.mesh = _get_smoke_mesh()
-			smoke.material_override = _make_particle_mat(Color(0.20, 0.18, 0.18, 1.0), true, true)
-			smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			smoke.one_shot = true
-			smoke.explosiveness = 0.85
-			smoke.local_coords = false
-			smoke.amount = int(round(12 * scale_mult))
-			smoke.lifetime = 0.72
-			smoke.spread = 160.0
-			smoke.gravity = Vector3(0.0, 2.8, 0.0)
-			smoke.initial_velocity_min = 1.4 * scale_mult
-			smoke.initial_velocity_max = 3.2 * scale_mult
-			smoke.scale_amount_min = 1.0 * scale_mult
-			smoke.scale_amount_max = 1.8 * scale_mult
-			smoke.color_ramp = _make_gradient(
-				[Color(0.28, 0.22, 0.20, 0.60), Color(0.10, 0.10, 0.11, 0.0)],
-				[0.0, 1.0]
-			)
-			root.add_child(smoke)
-			smoke.emitting = true
+			# Extra smoke ring burst for larger fire explosions
+			if scale_mult >= 1.0:
+				var smoke: CPUParticles3D = CPUParticles3D.new()
+				smoke.mesh = _get_smoke_mesh()
+				smoke.material_override = _make_particle_mat(Color(0.20, 0.18, 0.18, 1.0), true, true)
+				smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				smoke.one_shot = true
+				smoke.explosiveness = 0.85
+				smoke.local_coords = false
+				smoke.amount = maxi(5, int(round(8 * scale_mult)))
+				smoke.lifetime = 0.62
+				smoke.spread = 160.0
+				smoke.gravity = Vector3(0.0, 2.8, 0.0)
+				smoke.initial_velocity_min = 1.4 * scale_mult
+				smoke.initial_velocity_max = 3.2 * scale_mult
+				smoke.scale_amount_min = 1.0 * scale_mult
+				smoke.scale_amount_max = 1.8 * scale_mult
+				smoke.color_ramp = _make_gradient(
+					[Color(0.28, 0.22, 0.20, 0.60), Color(0.10, 0.10, 0.11, 0.0)],
+					[0.0, 1.0]
+				)
+				root.add_child(smoke)
+				smoke.emitting = true
 
 		"frost":
 			burst.mesh = _get_snow_mesh()
 			burst.material_override = _make_particle_mat(Color(0.84, 0.98, 1.0, 1.0), true, true)
-			burst.amount = int(round(22 * scale_mult))
-			burst.lifetime = 0.65
+			burst.amount = maxi(6, int(round(14 * scale_mult)))
+			burst.lifetime = 0.56
 			burst.gravity = Vector3(0.0, -3.4, 0.0)
 			burst.initial_velocity_min = 1.8 * scale_mult
-			burst.initial_velocity_max = 4.6 * scale_mult
+			burst.initial_velocity_max = 4.4 * scale_mult
 			burst.color_ramp = _make_gradient(
 				[Color(0.96, 1.0, 1.0, 1.0), Color(0.50, 0.90, 1.0, 0.8), Color(0.42, 0.82, 1.0, 0.0)],
 				[0.0, 0.55, 1.0]
@@ -473,11 +523,11 @@ static func spawn_impact_burst(
 		"lightning":
 			burst.mesh = _get_spark_mesh()
 			burst.material_override = _make_particle_mat(Color(1.0, 0.98, 0.62, 1.0), true, true)
-			burst.amount = int(round(16 * scale_mult))
-			burst.lifetime = 0.34
+			burst.amount = maxi(6, int(round(11 * scale_mult)))
+			burst.lifetime = 0.32
 			burst.gravity = Vector3(0.0, -2.0, 0.0)
 			burst.initial_velocity_min = 3.0 * scale_mult
-			burst.initial_velocity_max = 6.5 * scale_mult
+			burst.initial_velocity_max = 6.2 * scale_mult
 			burst.color_ramp = _make_gradient(
 				[Color(1.0, 1.0, 0.88, 1.0), Color(0.70, 0.94, 1.0, 0.8), Color(0.45, 0.72, 1.0, 0.0)],
 				[0.0, 0.45, 1.0]
@@ -486,10 +536,10 @@ static func spawn_impact_burst(
 			impact_tendrils = LightningTendrils.new()
 			root.add_child(impact_tendrils)
 			impact_tendrils.setup_ambient(
-				maxi(4, int(round(5 * scale_mult))),
+				maxi(3, int(round(4 * scale_mult))),
 				0.18 * scale_mult,
 				0.55 * scale_mult,
-				1.35 * scale_mult,
+				1.25 * scale_mult,
 				Color(0.95, 0.98, 0.58, 1.0),
 				0.040 * scale_mult
 			)
@@ -497,13 +547,13 @@ static func spawn_impact_burst(
 		"poison":
 			burst.mesh = _get_acid_drop_mesh()
 			burst.material_override = _make_particle_mat(Color(0.44, 1.0, 0.24, 1.0), true, true)
-			burst.amount = int(round(20 * scale_mult))
-			burst.lifetime = 0.56
+			burst.amount = maxi(6, int(round(13 * scale_mult)))
+			burst.lifetime = 0.50
 			burst.direction = Vector3(0.0, 0.55, 0.0)
 			burst.spread = 115.0
 			burst.gravity = Vector3(0.0, -14.5, 0.0)
 			burst.initial_velocity_min = 1.8 * scale_mult
-			burst.initial_velocity_max = 4.6 * scale_mult
+			burst.initial_velocity_max = 4.4 * scale_mult
 			burst.color_ramp = _make_gradient(
 				[Color(0.62, 1.0, 0.28, 1.0), Color(0.24, 0.92, 0.16, 0.85), Color(0.14, 0.56, 0.10, 0.0)],
 				[0.0, 0.55, 1.0]
@@ -512,22 +562,31 @@ static func spawn_impact_burst(
 	root.add_child(burst)
 	burst.emitting = true
 
-	# Brief elemental flash light
-	var flash: OmniLight3D = OmniLight3D.new()
-	flash.light_color = col
-	flash.light_energy = 2.6 * scale_mult
-	flash.omni_range = 4.5 * scale_mult
-	root.add_child(flash)
+	# Rate-limit dynamic OmniLight3D impact flashes so multi-hit AoEs never exceed GL Compatibility light budgets
+	var alive_lights: Array = []
+	for l in _active_flash_lights:
+		if is_instance_valid(l) and (l as OmniLight3D).visible:
+			alive_lights.append(l)
+	_active_flash_lights = alive_lights
+
+	var flash: OmniLight3D = null
+	if _active_flash_lights.size() < MAX_ACTIVE_FLASH_LIGHTS:
+		flash = OmniLight3D.new()
+		flash.light_color = col
+		flash.light_energy = 2.4 * scale_mult
+		flash.omni_range = 4.2 * scale_mult
+		root.add_child(flash)
+		_active_flash_lights.append(flash)
 
 	var tree: SceneTree = parent.get_tree()
 	if tree:
-		tree.create_timer(0.24).timeout.connect(func() -> void:
-			if is_instance_valid(flash):
+		tree.create_timer(0.20).timeout.connect(func() -> void:
+			if flash != null and is_instance_valid(flash):
 				flash.visible = false
 			if is_instance_valid(impact_tendrils):
 				impact_tendrils.visible = false
 		)
-		tree.create_timer(0.95).timeout.connect(func() -> void:
+		tree.create_timer(0.82).timeout.connect(func() -> void:
 			if is_instance_valid(root):
 				root.queue_free()
 		)

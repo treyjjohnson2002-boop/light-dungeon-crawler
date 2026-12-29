@@ -66,8 +66,8 @@
 			flex-direction: column;
 			align-items: center;
 			justify-content: center;
-			gap: 16px;
-			background: radial-gradient(circle at 50% 42%, #191728 0%, #0a0a12 72%);
+			gap: 14px;
+			background: radial-gradient(circle at 50% 38%, #211c33 0%, #100e1c 48%, #07070d 100%);
 			z-index: 20;
 			padding: 24px;
 			text-align: center;
@@ -77,43 +77,129 @@
 			opacity: 0;
 			pointer-events: none;
 		}
+		.splash-emblem {
+			position: relative;
+			width: 118px;
+			height: 118px;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+		}
+		.splash-ring {
+			position: absolute;
+			inset: 0;
+			border-radius: 50%;
+			border: 2px solid rgba(250, 206, 94, 0.2);
+			border-top-color: #ffd970;
+			border-right-color: rgba(130, 215, 255, 0.72);
+			box-shadow: 0 0 26px rgba(250, 185, 62, 0.28);
+			animation: spin-ring 2.6s linear infinite;
+		}
+		.splash-ring.inner {
+			inset: 8px;
+			border-top-color: transparent;
+			border-right-color: transparent;
+			border-bottom-color: rgba(255, 198, 86, 0.75);
+			border-left-color: rgba(168, 128, 255, 0.55);
+			animation: spin-ring-rev 4.0s linear infinite;
+		}
+		@keyframes spin-ring {
+			from { transform: rotate(0deg); }
+			to { transform: rotate(360deg); }
+		}
+		@keyframes spin-ring-rev {
+			from { transform: rotate(360deg); }
+			to { transform: rotate(0deg); }
+		}
 		.splash-icon {
-			width: 96px;
-			height: 96px;
-			border-radius: 22px;
-			border: 2px solid rgba(250, 206, 94, 0.72);
-			box-shadow: 0 12px 34px rgba(0, 0, 0, 0.65), 0 0 28px rgba(250, 185, 62, 0.25);
+			width: 82px;
+			height: 82px;
+			border-radius: 20px;
+			border: 2px solid rgba(250, 206, 94, 0.78);
+			box-shadow: 0 12px 34px rgba(0, 0, 0, 0.7), 0 0 24px rgba(250, 185, 62, 0.3);
+			animation: pulse-icon 2.4s ease-in-out infinite;
+		}
+		@keyframes pulse-icon {
+			0%, 100% { transform: scale(1); }
+			50% { transform: scale(1.035); }
 		}
 		.splash-title {
 			font-size: 22px;
-			font-weight: 700;
-			letter-spacing: 0.08em;
+			font-weight: 800;
+			letter-spacing: 0.12em;
 			color: #ffe8a8;
-			margin: 0;
+			text-shadow: 0 2px 16px rgba(255, 190, 72, 0.32);
+			margin: 2px 0 0 0;
+		}
+		.splash-subtitle {
+			font-size: 11px;
+			font-weight: 600;
+			letter-spacing: 0.22em;
+			text-transform: uppercase;
+			color: rgba(210, 196, 164, 0.72);
+			margin-top: -8px;
+		}
+		.progress-wrap {
+			width: min(360px, 82vw);
+			display: flex;
+			flex-direction: column;
+			gap: 7px;
+		}
+		.progress-header {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			font-size: 12px;
+			color: #ddd2b8;
+		}
+		#progress-pct {
+			font-weight: 700;
+			color: #ffd875;
+			font-variant-numeric: tabular-nums;
 		}
 		.progress-track {
-			width: min(320px, 78vw);
-			height: 10px;
-			background: rgba(255, 255, 255, 0.1);
-			border: 1px solid rgba(250, 206, 94, 0.45);
+			width: 100%;
+			height: 11px;
+			background: rgba(255, 255, 255, 0.08);
+			border: 1px solid rgba(250, 206, 94, 0.52);
 			border-radius: 999px;
 			overflow: hidden;
+			box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.6);
 		}
 		#progress-fill {
 			width: 8%;
 			height: 100%;
-			background: linear-gradient(90deg, #e59d2c, #ffe17a);
+			background: linear-gradient(90deg, #c97b1e 0%, #f5c34b 50%, #fff0a8 75%, #e59d2c 100%);
+			background-size: 200% 100%;
 			border-radius: 999px;
-			transition: width 0.12s ease-out;
+			transition: width 0.14s ease-out;
+			animation: shimmer-bar 1.8s linear infinite;
+			box-shadow: 0 0 12px rgba(255, 212, 92, 0.55);
+		}
+		@keyframes shimmer-bar {
+			from { background-position: 200% 0; }
+			to { background-position: 0% 0; }
 		}
 		#status-notice {
-			font-size: 13px;
+			font-size: 12.5px;
 			color: #cfc8b8;
 			max-width: 440px;
 			line-height: 1.45;
 		}
 		#status-notice.error {
 			color: #ff8c7a;
+		}
+		#loading-tip {
+			margin-top: 6px;
+			padding: 8px 14px;
+			border-radius: 10px;
+			background: rgba(255, 255, 255, 0.045);
+			border: 1px solid rgba(250, 206, 94, 0.22);
+			font-size: 12px;
+			color: #bfb8ce;
+			max-width: min(440px, 88vw);
+			line-height: 1.4;
+			transition: opacity 0.28s ease;
 		}
 		#rotate-overlay {
 			position: fixed;
@@ -184,10 +270,21 @@
 	<canvas id="canvas">Your browser does not support WebGL2.</canvas>
 
 	<div id="status-overlay">
-		<img class="splash-icon" src="apple-touch-icon-180.png" alt="Light Dungeon Crawler">
+		<div class="splash-emblem">
+			<div class="splash-ring"></div>
+			<div class="splash-ring inner"></div>
+			<img class="splash-icon" src="apple-touch-icon-180.png" alt="Light Dungeon Crawler">
+		</div>
 		<h1 class="splash-title">LIGHT DUNGEON CRAWLER</h1>
-		<div class="progress-track"><div id="progress-fill"></div></div>
-		<div id="status-notice">Entering the Whispering Cave...</div>
+		<div class="splash-subtitle">Arcane Depths</div>
+		<div class="progress-wrap">
+			<div class="progress-header">
+				<span id="status-notice">Kindling dungeon torches...</span>
+				<span id="progress-pct">8%</span>
+			</div>
+			<div class="progress-track"><div id="progress-fill"></div></div>
+		</div>
+		<div id="loading-tip">Tip: Dodge-roll through heavy swings to stay untouched and counterattack.</div>
 	</div>
 
 	<div id="rotate-overlay">
@@ -209,12 +306,36 @@
 		(function () {
 			const statusOverlay = document.getElementById('status-overlay');
 			const progressFill = document.getElementById('progress-fill');
+			const progressPct = document.getElementById('progress-pct');
 			const statusNotice = document.getElementById('status-notice');
+			const loadingTip = document.getElementById('loading-tip');
 			const rotateOverlay = document.getElementById('rotate-overlay');
 			const rotateDismissBtn = document.getElementById('rotate-dismiss-btn');
 			const installBanner = document.getElementById('ios-install-banner');
 			const installDismissBtn = document.getElementById('ios-install-dismiss');
 			const safeProbe = document.getElementById('safe-probe');
+
+			const TIPS = [
+				'Tip: Dodge-roll through heavy swings to stay untouched and counterattack.',
+				'Tip: Switch between Isometric and First-Person view anytime with V or the Cam button.',
+				'Tip: Combine elemental spells with melee combos to trigger burn, slow, shock, and poison.',
+				'Tip: Clear every wave in a chamber to unlock the next sealed doorway and claim boss chests.',
+				'Tip: Visit the Forge & Armory to spend banked gold on permanent dungeon upgrades.',
+			];
+			let tipIndex = Math.floor(Math.random() * TIPS.length);
+			if (loadingTip) loadingTip.textContent = TIPS[tipIndex];
+			const tipTimer = setInterval(function () {
+				if (!loadingTip || statusOverlay.classList.contains('hidden')) {
+					clearInterval(tipTimer);
+					return;
+				}
+				tipIndex = (tipIndex + 1) % TIPS.length;
+				loadingTip.style.opacity = '0';
+				setTimeout(function () {
+					loadingTip.textContent = TIPS[tipIndex];
+					loadingTip.style.opacity = '1';
+				}, 220);
+			}, 3200);
 
 			let rotateDismissed = false;
 
@@ -317,12 +438,13 @@
 				}).catch(function () {});
 			}
 
-			const BUILD_TAG = 'v4';
+			const BUILD_TAG = 'v5';
 			const GODOT_CONFIG = $GODOT_CONFIG;
 			const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 			const engine = new Engine(GODOT_CONFIG);
 
 			function displayFailureNotice(err) {
+				clearInterval(tipTimer);
 				console.error(err);
 				statusNotice.classList.add('error');
 				if (err instanceof Error) {
@@ -345,11 +467,21 @@
 					if (current > 0 && total > 0) {
 						const pct = Math.min(100, Math.round((current / total) * 100));
 						progressFill.style.width = Math.max(8, pct) + '%';
-						statusNotice.textContent = 'Loading dungeon assets (' + BUILD_TAG + ')... ' + pct + '%';
+						if (progressPct) progressPct.textContent = pct + '%';
+						if (pct < 45) {
+							statusNotice.textContent = 'Downloading dungeon engine (' + BUILD_TAG + ')...';
+						} else if (pct < 92) {
+							statusNotice.textContent = 'Unpacking crypts & spells (' + BUILD_TAG + ')...';
+						} else {
+							statusNotice.textContent = 'Awakening the dungeon...';
+						}
 					}
 				},
 			}).then(function () {
+				clearInterval(tipTimer);
 				progressFill.style.width = '100%';
+				if (progressPct) progressPct.textContent = '100%';
+				statusNotice.textContent = 'Ready!';
 				statusOverlay.classList.add('hidden');
 				setTimeout(function () {
 					statusOverlay.style.display = 'none';

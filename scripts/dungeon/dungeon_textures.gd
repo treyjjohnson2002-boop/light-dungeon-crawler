@@ -197,6 +197,13 @@ static func apply_wall_texture(mat: StandardMaterial3D, scale_factor: float = 0.
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
+const TEX_SIZE: int = 128
+
+
+static func prewarm_surface(surface: String, theme_id: String = "cave") -> void:
+	_get_texture_set(surface, theme_id)
+
+
 static func _get_texture_set(surface: String, theme_id: String) -> Dictionary:
 	var norm_theme: String = theme_id
 	if not (norm_theme in ["cave", "ruins", "fortress", "citadel"]):
@@ -218,7 +225,7 @@ static func _get_texture_set(surface: String, theme_id: String) -> Dictionary:
 
 
 static func _generate_floor_set(theme_id: String) -> Dictionary:
-	var size: int = 192
+	var size: int = TEX_SIZE
 	var heights: PackedFloat32Array = PackedFloat32Array()
 	heights.resize(size * size)
 
@@ -327,7 +334,7 @@ static func _generate_floor_set(theme_id: String) -> Dictionary:
 
 
 static func _generate_wall_set(theme_id: String) -> Dictionary:
-	var size: int = 192
+	var size: int = TEX_SIZE
 	var heights: PackedFloat32Array = PackedFloat32Array()
 	heights.resize(size * size)
 
@@ -372,7 +379,7 @@ static func _generate_wall_set(theme_id: String) -> Dictionary:
 			for x in range(size):
 				var wobble: float = 0.0
 				if theme_id == "ruins":
-					wobble = (_smooth_noise(x, y, 10, 409) - 0.5) * 3.8
+					wobble = (_smooth_noise(x, y, 8, 409) - 0.5) * 2.6
 				var shifted_x: float = fposmod(float(x) + row_offset * col_px + wobble, float(size))
 				var col: int = int(floor(shifted_x / col_px))
 				var local_x: float = fposmod(shifted_x, col_px)
@@ -388,8 +395,8 @@ static func _generate_wall_set(theme_id: String) -> Dictionary:
 				var h: float
 				var lum: float
 				var rough: float
-				var mortar_w: float = 3.4 if theme_id == "ruins" else 2.8
-				var bevel_w: float = 5.4 if theme_id == "ruins" else 4.8
+				var mortar_w: float = 2.3 if theme_id == "ruins" else 1.9
+				var bevel_w: float = 3.6 if theme_id == "ruins" else 3.2
 				if edge_dist < mortar_w:
 					# Deeply recessed dark mortar channel
 					h = 0.02 + absf(grain) * 0.12
@@ -416,7 +423,7 @@ static func _generate_wall_set(theme_id: String) -> Dictionary:
 				var tint_r: float = lum * (1.0 + (brick_hash - 0.5) * 0.07)
 				var tint_g: float = lum * 0.98
 				var tint_b: float = lum * (0.99 - (brick_hash - 0.5) * 0.05)
-				if theme_id == "citadel" and edge_dist >= mortar_w and edge_dist < mortar_w + 1.8:
+				if theme_id == "citadel" and edge_dist >= mortar_w and edge_dist < mortar_w + 1.3:
 					# Subtle gilded trim glint along grand citadel masonry seams
 					tint_r = lerpf(tint_r, 0.96, 0.34)
 					tint_g = lerpf(tint_g, 0.80, 0.28)
@@ -439,7 +446,7 @@ static func _generate_ceiling_art_set(theme_id: String) -> Dictionary:
 	## - ruins: recessed stone coffers crossed by dark timber beams & iron studs
 	## - fortress: gothic groin-vault ribs with carved central rosette bosses
 	## - citadel: grand fresco rosette & gilded octagonal vault paneling
-	var size: int = 192
+	var size: int = TEX_SIZE
 	var heights: PackedFloat32Array = PackedFloat32Array()
 	heights.resize(size * size)
 
@@ -605,7 +612,7 @@ static func _smooth_noise(x: int, y: int, cell: int, seed_val: int) -> float:
 	var fy: float = float(y - gy * cell) / float(cell)
 	var sx: float = fx * fx * (3.0 - 2.0 * fx)
 	var sy: float = fy * fy * (3.0 - 2.0 * fy)
-	var wrap: int = maxi(1, 192 / cell)
+	var wrap: int = maxi(1, TEX_SIZE / cell)
 	var x0: int = posmod(gx, wrap)
 	var x1: int = posmod(gx + 1, wrap)
 	var y0: int = posmod(gy, wrap)

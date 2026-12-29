@@ -152,6 +152,7 @@ func _build_south_entry_gate_and_trigger() -> void:
 	_south_gate_body.collision_mask = 0
 	_south_gate_target_y = -DOOR_H * 0.5 - 0.35
 	_south_gate_body.position = Vector3(0.0, _south_gate_target_y, half_d)
+	_south_gate_body.visible = false
 	add_child(_south_gate_body)
 
 	var gate_box: BoxMesh = BoxMesh.new()
@@ -168,14 +169,14 @@ func _build_south_entry_gate_and_trigger() -> void:
 	_south_gate_col.disabled = true
 	_south_gate_body.add_child(_south_gate_col)
 
-	# Room Entry Trigger cleanly inside the south doorway (front edge at half_d - 2.0)
+	# Room Entry Trigger cleanly inside the south doorway (front edge at half_d - 2.6)
 	_entry_trigger = Area3D.new()
 	_entry_trigger.name = "RoomEntryTrigger"
 	_entry_trigger.collision_layer = 16
 	_entry_trigger.collision_mask = 2
 	_entry_trigger.monitoring = false
 	_entry_trigger.monitorable = false
-	_entry_trigger.position = Vector3(0.0, 1.4, half_d - 3.2)
+	_entry_trigger.position = Vector3(0.0, 1.4, half_d - 3.8)
 	add_child(_entry_trigger)
 
 	var t_shape: BoxShape3D = BoxShape3D.new()
@@ -191,7 +192,15 @@ func close_south_entry() -> void:
 	_entry_triggered = true
 	if _entry_trigger != null and is_instance_valid(_entry_trigger):
 		_entry_trigger.set_deferred("monitoring", false)
+	# Ensure no player is standing inside the south doorway threshold when the gate rises
+	var gate_world_z: float = global_position.z + room_size.y * 0.5
+	for p in GameState.get_all_players():
+		if is_instance_valid(p) and p is Node3D:
+			var p3: Node3D = p as Node3D
+			if p3.global_position.z > gate_world_z - 1.35:
+				p3.global_position.z = gate_world_z - 1.5
 	if _south_gate_body != null and is_instance_valid(_south_gate_body):
+		_south_gate_body.visible = true
 		_south_gate_target_y = DOOR_H * 0.5
 		_south_gate_body.set_deferred("collision_layer", 1)
 	if _south_gate_col != null and is_instance_valid(_south_gate_col):
@@ -337,7 +346,7 @@ func _build_interior_structure(layout: Dictionary, zone: Dictionary) -> void:
 				rock_mi.mesh = rock_mesh
 				rock_mi.set_surface_override_material(0, _wall_mat)
 				rock_mi.scale.y = rock_h / 2.2
-				rock_mi.position = Vector3(edge_x + inner_sign * 0.14, -w_size.y * 0.5 + rock_h * 0.5, oz)
+				rock_mi.position = Vector3(edge_x - inner_sign * 0.08, -w_size.y * 0.5 + rock_h * 0.5, oz)
 				rock_mi.rotation.y = randf_range(-0.22, 0.22)
 				body.add_child(rock_mi)
 
@@ -346,7 +355,7 @@ func _build_interior_structure(layout: Dictionary, zone: Dictionary) -> void:
 					body, "CaveCrystal",
 					LowPolyMeshes.crystal("cave_wall_crys", 0.22, 0.78, 5),
 					rock_crystal_mat,
-					Vector3(edge_x + inner_sign * 0.22, -w_size.y * 0.5 + 1.35, randf_range(-w_size.z * 0.25, w_size.z * 0.25)),
+					Vector3(edge_x + inner_sign * 0.10, -w_size.y * 0.5 + 1.35, randf_range(-w_size.z * 0.25, w_size.z * 0.25)),
 					Vector3(randf_range(-16.0, 16.0), 0.0, -inner_sign * 32.0)
 				)
 		elif w_style == "wall":

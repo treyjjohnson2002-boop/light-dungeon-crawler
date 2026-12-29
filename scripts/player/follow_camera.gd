@@ -127,12 +127,14 @@ func _process(delta: float) -> void:
 			GameState.mobile_fp_look_delta = Vector2.ZERO
 		var local_player: Node3D = active_players[0]
 		fov = lerpf(fov, 74.0, 10.0 * delta)
+		near = 0.14
 		global_position = local_player.global_position + Vector3(0.0, fp_eye_height, 0.0) + shake_offset
 		rotation = Vector3(_fp_pitch, _fp_yaw, 0.0)
 		DungeonTextures.update_cutout_focus(global_position, global_position, false)
 		return
 
 	fov = lerpf(fov, 54.0, 10.0 * delta)
+	near = 0.08
 	var focus: Vector3 = Vector3.ZERO
 	for player in active_players:
 		focus += player.global_position

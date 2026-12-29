@@ -419,10 +419,39 @@ var mobile_use_potion_queued: bool = false
 var mobile_fp_look_delta: Vector2 = Vector2.ZERO
 var _cached_web_touch_checked: bool = false
 var _cached_web_touch_result: bool = false
+var _save_dirty: bool = false
+var _save_timer: float = 0.0
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_load_progress()
+
+
+func _process(delta: float) -> void:
+	if _save_dirty:
+		_save_timer -= delta
+		if _save_timer <= 0.0:
+			flush_progress_save()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		flush_progress_save()
+
+
+func _mark_progress_dirty(delay: float = 1.6) -> void:
+	_save_dirty = true
+	if _save_timer <= 0.0:
+		_save_timer = delay
+
+
+func flush_progress_save() -> void:
+	if not _save_dirty:
+		return
+	_save_dirty = false
+	_save_timer = 0.0
+	_save_progress()
 
 
 func is_web_platform() -> bool:
@@ -697,7 +726,7 @@ func add_banked_gold(amount: int) -> void:
 	if amount <= 0:
 		return
 	banked_gold += amount
-	_save_progress()
+	_mark_progress_dirty()
 	meta_progress_changed.emit()
 
 
@@ -932,6 +961,7 @@ func report_enemies_remaining(remaining: int, total: int) -> void:
 
 
 func report_room_cleared(zone_index: int, zone_name: String, next_zone_name: String) -> void:
+	flush_progress_save()
 	room_cleared.emit(zone_index, zone_name, next_zone_name)
 
 
@@ -951,7 +981,7 @@ func record_kill(category_id: String, amount: int = 1) -> void:
 		return
 	var next_val: int = maxi(0, int(kill_counts.get(category_id, 0))) + amount
 	kill_counts[category_id] = next_val
-	_save_progress()
+	_mark_progress_dirty()
 	trophy_kill_recorded.emit(category_id, next_val)
 	meta_progress_changed.emit()
 
@@ -1003,6 +1033,7 @@ func request_camera_shake(intensity: float = 0.35, duration: float = 0.25) -> vo
 
 
 func report_victory(zones_cleared: int) -> void:
+	flush_progress_save()
 	victory_reached.emit(zones_cleared)
 
 
@@ -1032,6 +1063,8 @@ func log_event(message: String) -> void:
 
 
 func _save_progress() -> void:
+	_save_dirty = false
+	_save_timer = 0.0
 	var data: Dictionary = {
 		"highest_unlocked_difficulty": highest_unlocked_difficulty,
 		"current_difficulty_tier": current_difficulty_tier,

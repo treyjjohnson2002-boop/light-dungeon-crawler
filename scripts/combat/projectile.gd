@@ -26,6 +26,7 @@ var burn_dps: int = 0
 var poison_duration: float = 0.0
 var poison_dps: int = 0
 var shock_duration: float = 0.0
+var is_crit: bool = false
 
 var visual_style: String = ""
 
@@ -62,6 +63,7 @@ func setup(spawn_dir: Vector3, proj_team: String, proj_owner_id: int, proj_damag
 		poison_duration = float(spell_info.get("poison_duration", 0.0))
 		poison_dps = int(spell_info.get("poison_dps", 0))
 		shock_duration = float(spell_info.get("shock_duration", 0.0))
+		is_crit = bool(spell_info.get("is_crit", false))
 		var col: Color = spell_info.get("color", ElementalVFX.get_element_color(element_id))
 		_apply_element_visuals(col)
 		if spell_info.has("scale_mult"):
@@ -182,8 +184,11 @@ func _on_area_entered(area: Area3D) -> void:
 	_spawn_impact_vfx()
 	if hit_landed:
 		var is_arrow_proj: bool = visual_style == "arrow" or element_id == "arrow"
+		if is_crit and hurtbox.team != "player" and hit_actor is Node3D:
+			DamageNumber.spawn_text(hit_actor as Node3D, "CRIT!", 2.55, Color(1.0, 0.62, 0.14), 1.15)
+			GameState.request_camera_shake(0.08, 0.08)
 		if hurtbox.team != "player" or element_id in ["fire", "frost", "lightning", "poison"]:
-			SoundManager.play_hit_impact(element_id, splash_radius > 0.0, global_position, is_arrow_proj)
+			SoundManager.play_hit_impact(element_id, splash_radius > 0.0 or is_crit, global_position, is_arrow_proj)
 		_apply_elemental_effects(hit_actor)
 	queue_free()
 

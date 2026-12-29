@@ -102,6 +102,10 @@ void fragment() {
 				rim_glow = (1.0 - fade) * 0.35;
 			}
 		}
+	} else {
+		if (length(v_world_pos - cutout_cam_pos) < 0.36) {
+			discard;
+		}
 	}
 
 	ALBEDO = albedo_color.rgb * COLOR.rgb;
