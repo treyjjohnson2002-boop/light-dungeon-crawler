@@ -17,10 +17,35 @@ var _flair_orbiters: Array = []
 var _flair_lights: Array = []
 var _flair_mats: Array = []
 var _flair_embers: CPUParticles3D
+var _room_active: bool = true
 
 
 func _ready() -> void:
 	_build_ambient_dust()
+	_apply_active_state()
+
+
+func set_room_active(active: bool) -> void:
+	_room_active = active
+	_apply_active_state()
+
+
+func _apply_active_state() -> void:
+	set_process(_room_active)
+	if _dust_particles and is_instance_valid(_dust_particles):
+		_dust_particles.emitting = _room_active
+	if _flair_embers and is_instance_valid(_flair_embers):
+		_flair_embers.emitting = _room_active
+	for b in _braziers:
+		var light: OmniLight3D = b.get("light", null)
+		if light != null and is_instance_valid(light):
+			light.visible = _room_active
+	for c_light in _chandelier_lights:
+		if is_instance_valid(c_light):
+			(c_light as OmniLight3D).visible = _room_active
+	for f_light in _flair_lights:
+		if is_instance_valid(f_light):
+			(f_light as OmniLight3D).visible = _room_active
 
 
 func rebuild_for_room(
@@ -76,14 +101,15 @@ func rebuild_for_room(
 		_dust_particles.position = Vector3(0.0, 0.85, 0.0)
 
 	set_theme(torch_color, torch_energy, accent_color)
+	_apply_active_state()
 
 
 func set_theme(torch_color: Color, torch_energy: float, accent_color: Color) -> void:
 	_base_torch_energy = torch_energy
 	for i in range(_braziers.size()):
 		var b: Dictionary = _braziers[i]
-		var light: OmniLight3D = b["light"]
-		if is_instance_valid(light):
+		var light: OmniLight3D = b.get("light", null)
+		if light != null and is_instance_valid(light):
 			light.light_color = torch_color
 			light.light_energy = torch_energy
 	for c_light in _chandelier_lights:
@@ -91,9 +117,9 @@ func set_theme(torch_color: Color, torch_energy: float, accent_color: Color) -> 
 			c_light.light_color = torch_color.lerp(Color(1.0, 0.88, 0.62, 1.0), 0.3)
 			c_light.light_energy = torch_energy * 0.72
 	for f_mat in _flame_mats:
-		if f_mat is StandardMaterial3D:
-			f_mat.albedo_color = torch_color.lightened(0.35)
-			f_mat.emission = torch_color
+		if f_mat is Material:
+			DungeonTextures.set_material_tint(f_mat, torch_color.lightened(0.35))
+			DungeonTextures.set_material_emission(f_mat, torch_color)
 	if _rune_mat:
 		_rune_mat.albedo_color = Color(accent_color.r, accent_color.g, accent_color.b, 0.36)
 		_rune_mat.emission = accent_color
@@ -108,8 +134,8 @@ func _process(delta: float) -> void:
 		var b: Dictionary = _braziers[i]
 		var phase: float = _time * (5.8 + float(i) * 0.7) + float(i) * 1.9
 		var flicker: float = sin(phase) * 0.12 + sin(phase * 2.3) * 0.07
-		var light: OmniLight3D = b["light"]
-		if is_instance_valid(light):
+		var light: OmniLight3D = b.get("light", null)
+		if light != null and is_instance_valid(light):
 			light.light_energy = maxf(0.6, _base_torch_energy * (1.0 + flicker))
 		var flame: MeshInstance3D = b["flame"]
 		if is_instance_valid(flame):
@@ -203,11 +229,9 @@ func _build_ceiling_and_vaults(
 
 		# Cave Entrance Skylight Crack in Room 1 (sunlight/moonlight pouring into the cavern)
 		if is_entrance_room:
-			var sky_mat: StandardMaterial3D = StandardMaterial3D.new()
-			sky_mat.albedo_color = Color(0.76, 0.92, 1.0, 1.0)
-			sky_mat.emission_enabled = true
-			sky_mat.emission = Color(0.62, 0.86, 1.0, 1.0)
-			sky_mat.emission_energy_multiplier = 2.6
+			var sky_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(
+				Color(0.76, 0.92, 1.0, 1.0), 0.0, 0.4, Color(0.62, 0.86, 1.0, 1.0), 2.6, 4.2, true
+			)
 			var fissure: BoxMesh = BoxMesh.new()
 			fissure.size = Vector3(4.2, 0.12, 2.2)
 			fissure.material = sky_mat
@@ -376,20 +400,26 @@ func _spawn_chandelier(anchor_pos: Vector3, theme_id: String, torch_color: Color
 	chain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(chain)
 
-	# Chandelier ring built from 6 iron bars + glowing candle orbs
+	# Chandelier ring built from 6 iron bars + glowing candle orbs (shared meshes + ceiling cutout)
 	var ring_r: float = 1.15 if theme_id == "citadel" else 0.92
-	var flame_mat: StandardMaterial3D = StandardMaterial3D.new()
-	flame_mat.albedo_color = torch_color.lightened(0.35)
-	flame_mat.emission_enabled = true
-	flame_mat.emission = torch_color
-	flame_mat.emission_energy_multiplier = 3.0
+	var flame_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(
+		torch_color.lightened(0.35), 0.0, 0.3, torch_color, 3.0, 4.2, true
+	)
 	_flame_mats.append(flame_mat)
+
+	var bar_mesh: BoxMesh = BoxMesh.new()
+	bar_mesh.size = Vector3(ring_r * 1.02, 0.12, 0.12)
+	bar_mesh.material = gold_trim if theme_id == "citadel" else iron_mat
+
+	var candle_mesh: SphereMesh = SphereMesh.new()
+	candle_mesh.radius = 0.11
+	candle_mesh.height = 0.24
+	candle_mesh.radial_segments = 8
+	candle_mesh.rings = 4
+	candle_mesh.material = flame_mat
 
 	for i in range(6):
 		var a: float = (TAU / 6.0) * float(i)
-		var bar_mesh: BoxMesh = BoxMesh.new()
-		bar_mesh.size = Vector3(ring_r * 1.02, 0.12, 0.12)
-		bar_mesh.material = gold_trim if theme_id == "citadel" else iron_mat
 		var bar: MeshInstance3D = MeshInstance3D.new()
 		bar.mesh = bar_mesh
 		bar.position = Vector3(sin(a) * ring_r * 0.88, -drop_len, cos(a) * ring_r * 0.88)
@@ -397,10 +427,6 @@ func _spawn_chandelier(anchor_pos: Vector3, theme_id: String, torch_color: Color
 		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(bar)
 
-		var candle_mesh: SphereMesh = SphereMesh.new()
-		candle_mesh.radius = 0.11
-		candle_mesh.height = 0.24
-		candle_mesh.material = flame_mat
 		var candle: MeshInstance3D = MeshInstance3D.new()
 		candle.mesh = candle_mesh
 		candle.position = Vector3(sin(a) * ring_r, -drop_len + 0.18, cos(a) * ring_r)
@@ -454,27 +480,31 @@ func _build_architectural_trim(half_w: float, half_d: float, wall_height: float,
 		var inst: MeshInstance3D = MeshInstance3D.new()
 		inst.mesh = box
 		inst.position = spec["pos"]
+		inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_dynamic_root.add_child(inst)
 
 
 func _build_south_entrance_arch(half_d: float, theme_id: String, wall_color: Color, is_entrance_room: bool, has_open_south_entry: bool = false) -> void:
 	# Decorative entrance archway framing the south wall (left open when connected to a stone hallway!)
 	var arch_mat: ShaderMaterial = DungeonTextures.create_cutout_wall_material(wall_color.lightened(0.08), 0.54, 0.1, theme_id)
-	var recess_mat: StandardMaterial3D = StandardMaterial3D.new()
-	recess_mat.albedo_color = Color(0.18, 0.26, 0.34, 1.0) if is_entrance_room else Color(0.04, 0.04, 0.06, 1.0)
-	if is_entrance_room:
-		recess_mat.emission_enabled = true
-		recess_mat.emission = Color(0.28, 0.48, 0.68, 1.0)
-		recess_mat.emission_energy_multiplier = 0.7
+	var recess_col: Color = Color(0.18, 0.26, 0.34, 1.0) if is_entrance_room else Color(0.04, 0.04, 0.06, 1.0)
+	var recess_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(
+		recess_col,
+		0.0,
+		0.85,
+		Color(0.28, 0.48, 0.68, 1.0) if is_entrance_room else Color.BLACK,
+		0.7 if is_entrance_room else 0.0
+	)
 
 	var z_pos: float = half_d - 0.45
+	var jamb: BoxMesh = BoxMesh.new()
+	jamb.size = Vector3(0.75, 3.6, 0.85)
+	jamb.material = arch_mat
 	for side in [-1.0, 1.0]:
-		var jamb: BoxMesh = BoxMesh.new()
-		jamb.size = Vector3(0.75, 3.6, 0.85)
-		jamb.material = arch_mat
 		var j_inst: MeshInstance3D = MeshInstance3D.new()
 		j_inst.mesh = jamb
 		j_inst.position = Vector3(side * 2.25, 1.8, z_pos)
+		j_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_dynamic_root.add_child(j_inst)
 
 	var lintel: BoxMesh = BoxMesh.new()
@@ -483,6 +513,7 @@ func _build_south_entrance_arch(half_d: float, theme_id: String, wall_color: Col
 	var l_inst: MeshInstance3D = MeshInstance3D.new()
 	l_inst.mesh = lintel
 	l_inst.position = Vector3(0.0, 3.65, z_pos)
+	l_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_dynamic_root.add_child(l_inst)
 
 	if not has_open_south_entry:
@@ -492,6 +523,7 @@ func _build_south_entrance_arch(half_d: float, theme_id: String, wall_color: Col
 		var b_inst: MeshInstance3D = MeshInstance3D.new()
 		b_inst.mesh = backing
 		b_inst.position = Vector3(0.0, 1.65, half_d - 0.56)
+		b_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_dynamic_root.add_child(b_inst)
 
 
@@ -507,12 +539,9 @@ func _build_wall_depth_relief(
 
 	if theme_id == "cave":
 		# Organic jagged rock wall outcrops & glowing cave crystal clusters along West/East walls
-		var crystal_mat: StandardMaterial3D = StandardMaterial3D.new()
-		crystal_mat.albedo_color = accent_color.lightened(0.25)
-		crystal_mat.emission_enabled = true
-		crystal_mat.emission = accent_color
-		crystal_mat.emission_energy_multiplier = 1.9
-		crystal_mat.roughness = 0.22
+		var crystal_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(
+			accent_color.lightened(0.25), 0.08, 0.22, accent_color, 1.9
+		)
 
 		var count_per_side: int = maxi(3, int(round(half_d / 3.4)))
 		for side in [-1.0, 1.0]:
@@ -529,6 +558,7 @@ func _build_wall_depth_relief(
 				rock.mesh = rock_mesh
 				rock.position = Vector3(side * (half_w - rw * 0.35), rh * 0.48, z_pos)
 				rock.rotation = Vector3(randf_range(-0.08, 0.08), randf_range(-0.22, 0.22), side * randf_range(-0.12, 0.06))
+				rock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				_dynamic_root.add_child(rock)
 
 				# Add glowing mineral crystal spires on ~60% of cave wall outcrops
@@ -548,66 +578,71 @@ func _build_wall_depth_relief(
 							z_pos + randf_range(-0.55, 0.55)
 						)
 						c_inst.rotation = Vector3(randf_range(-0.35, 0.35), randf() * TAU, side * randf_range(0.25, 0.55))
+						c_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 						_dynamic_root.add_child(c_inst)
 
 	else:
 		# Architectural stone wall pilasters/buttresses along West & East walls
 		var pilaster_count: int = maxi(2, int(round((half_d * 2.0) / 6.8)))
-		var banner_mat: StandardMaterial3D = StandardMaterial3D.new()
-		banner_mat.albedo_color = Color(0.58, 0.12, 0.18, 1.0) if theme_id == "citadel" else Color(0.18, 0.28, 0.54, 1.0)
-		banner_mat.roughness = 0.85
+		var banner_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(
+			Color(0.58, 0.12, 0.18, 1.0) if theme_id == "citadel" else Color(0.18, 0.28, 0.54, 1.0),
+			0.0, 0.85
+		)
+		var gold_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(
+			Color(0.92, 0.76, 0.30, 1.0), 0.75, 0.32
+		)
+		var rune_strip_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(
+			accent_color, 0.1, 0.3, accent_color, 1.6
+		)
 
-		var gold_mat: StandardMaterial3D = StandardMaterial3D.new()
-		gold_mat.albedo_color = Color(0.92, 0.76, 0.30, 1.0)
-		gold_mat.metallic = 0.75
-		gold_mat.roughness = 0.32
+		var pil_box: BoxMesh = BoxMesh.new()
+		pil_box.size = Vector3(0.75, wall_height - 0.3, 0.85)
+		pil_box.material = stone_mat
 
-		var rune_strip_mat: StandardMaterial3D = StandardMaterial3D.new()
-		rune_strip_mat.albedo_color = accent_color
-		rune_strip_mat.emission_enabled = true
-		rune_strip_mat.emission = accent_color
-		rune_strip_mat.emission_energy_multiplier = 1.6
+		var strip_box: BoxMesh = BoxMesh.new()
+		strip_box.size = Vector3(0.08, wall_height - 1.6, 0.12)
+		strip_box.material = rune_strip_mat
+
+		var cloth: BoxMesh = BoxMesh.new()
+		cloth.size = Vector3(0.06, 2.35, 1.05)
+		cloth.material = banner_mat
+
+		var rod: BoxMesh = BoxMesh.new()
+		rod.size = Vector3(0.14, 0.1, 1.32)
+		rod.material = gold_mat
 
 		for side in [-1.0, 1.0]:
 			for i in range(pilaster_count):
 				var t: float = float(i + 1) / float(pilaster_count + 1)
 				var pz: float = lerpf(-half_d + 2.0, half_d - 2.0, t)
 
-				var pil_box: BoxMesh = BoxMesh.new()
-				pil_box.size = Vector3(0.75, wall_height - 0.3, 0.85)
-				pil_box.material = stone_mat
 				var pil: MeshInstance3D = MeshInstance3D.new()
 				pil.mesh = pil_box
 				pil.position = Vector3(side * (half_w - 0.58), (wall_height - 0.3) * 0.5, pz)
+				pil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				_dynamic_root.add_child(pil)
 
 				if theme_id == "citadel":
-					var strip_box: BoxMesh = BoxMesh.new()
-					strip_box.size = Vector3(0.08, wall_height - 1.6, 0.12)
-					strip_box.material = rune_strip_mat
 					var strip: MeshInstance3D = MeshInstance3D.new()
 					strip.mesh = strip_box
 					strip.position = Vector3(side * (half_w - 0.98), wall_height * 0.48, pz)
+					strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					_dynamic_root.add_child(strip)
 
 				# Hang fortress/citadel tapestries between pilasters
 				if (theme_id == "fortress" or theme_id == "citadel") and i < pilaster_count:
 					var bz: float = pz + (half_d * 2.0 - 4.0) / float(pilaster_count + 1) * 0.5
 					if absf(bz) < half_d - 2.2:
-						var cloth: BoxMesh = BoxMesh.new()
-						cloth.size = Vector3(0.06, 2.35, 1.05)
-						cloth.material = banner_mat
 						var cloth_inst: MeshInstance3D = MeshInstance3D.new()
 						cloth_inst.mesh = cloth
 						cloth_inst.position = Vector3(side * (half_w - 0.56), minf(wall_height - 1.85, 3.65), bz)
+						cloth_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 						_dynamic_root.add_child(cloth_inst)
 
-						var rod: BoxMesh = BoxMesh.new()
-						rod.size = Vector3(0.14, 0.1, 1.32)
-						rod.material = gold_mat
 						var rod_inst: MeshInstance3D = MeshInstance3D.new()
 						rod_inst.mesh = rod
 						rod_inst.position = Vector3(side * (half_w - 0.58), minf(wall_height - 0.65, 4.85), bz)
+						rod_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 						_dynamic_root.add_child(rod_inst)
 
 
@@ -736,6 +771,7 @@ func _build_floor_relief_and_runes(
 		c_inst.mesh = chip
 		c_inst.position = Vector3(sx, 0.03, sz)
 		c_inst.rotation.y = randf() * TAU
+		c_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_dynamic_root.add_child(c_inst)
 
 
@@ -751,12 +787,9 @@ func _build_randomized_terrain_features(
 	var desired: int = randi_range(2, 4)
 	var placed: Array = []
 	var prop_mat: ShaderMaterial = DungeonTextures.create_cutout_wall_material(wall_color.lightened(0.16), 0.56, 0.06, theme_id)
-
-	var crystal_mat: StandardMaterial3D = StandardMaterial3D.new()
-	crystal_mat.albedo_color = accent_color.lightened(0.22)
-	crystal_mat.emission_enabled = true
-	crystal_mat.emission = accent_color
-	crystal_mat.emission_energy_multiplier = 1.8
+	var crystal_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(
+		accent_color.lightened(0.22), 0.1, 0.28, accent_color, 1.8
+	)
 
 	var attempts: int = 0
 	while placed.size() < desired and attempts < 45:
@@ -789,7 +822,7 @@ func _build_randomized_terrain_features(
 		_spawn_terrain_cluster(candidate, theme_id, prop_mat, crystal_mat)
 
 
-func _spawn_terrain_cluster(pos: Vector3, theme_id: String, prop_mat: Material, accent_mat: StandardMaterial3D) -> void:
+func _spawn_terrain_cluster(pos: Vector3, theme_id: String, prop_mat: Material, accent_mat: Material) -> void:
 	var body: StaticBody3D = StaticBody3D.new()
 	body.collision_layer = 1
 	body.collision_mask = 0
@@ -891,10 +924,33 @@ func _spawn_terrain_cluster(pos: Vector3, theme_id: String, prop_mat: Material, 
 
 
 func _build_braziers(half_w: float, half_d: float, theme_id: String, torch_color: Color, torch_energy: float) -> void:
-	var iron_mat: StandardMaterial3D = StandardMaterial3D.new()
-	iron_mat.albedo_color = Color(0.24, 0.18, 0.14, 1.0) if theme_id == "cave" else Color(0.18, 0.17, 0.21, 1.0)
-	iron_mat.metallic = 0.25 if theme_id == "cave" else 0.72
-	iron_mat.roughness = 0.65 if theme_id == "cave" else 0.42
+	var iron_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(
+		Color(0.24, 0.18, 0.14, 1.0) if theme_id == "cave" else Color(0.18, 0.17, 0.21, 1.0),
+		0.25 if theme_id == "cave" else 0.72,
+		0.65 if theme_id == "cave" else 0.42
+	)
+	var f_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(
+		torch_color.lightened(0.35), 0.0, 0.3, torch_color, 3.2
+	)
+	_flame_mats.append(f_mat)
+
+	var stand_mesh: CylinderMesh = CylinderMesh.new()
+	stand_mesh.top_radius = 0.16
+	stand_mesh.bottom_radius = 0.28
+	stand_mesh.height = 1.65
+	stand_mesh.radial_segments = 8
+	stand_mesh.material = iron_mat
+
+	var bowl_mesh: CylinderMesh = CylinderMesh.new()
+	bowl_mesh.top_radius = 0.46
+	bowl_mesh.bottom_radius = 0.24
+	bowl_mesh.height = 0.34
+	bowl_mesh.radial_segments = 8
+	bowl_mesh.material = iron_mat
+
+	var flame_mesh: BoxMesh = BoxMesh.new()
+	flame_mesh.size = Vector3(0.32, 0.56, 0.32)
+	flame_mesh.material = f_mat
 
 	var ix: float = maxf(4.0, half_w - 1.75)
 	var iz: float = maxf(4.0, half_d - 1.75)
@@ -910,53 +966,41 @@ func _build_braziers(half_w: float, half_d: float, theme_id: String, torch_color
 		positions.append(Vector3(-ix, 0.0, 0.0))
 		positions.append(Vector3(ix, 0.0, 0.0))
 
-	for pos in positions:
+	for i in range(positions.size()):
+		var pos: Vector3 = positions[i]
 		var root: Node3D = Node3D.new()
 		root.position = pos
 		_dynamic_root.add_child(root)
 
-		var stand_mesh: CylinderMesh = CylinderMesh.new()
-		stand_mesh.top_radius = 0.16
-		stand_mesh.bottom_radius = 0.28
-		stand_mesh.height = 1.65
-		stand_mesh.material = iron_mat
 		var stand: MeshInstance3D = MeshInstance3D.new()
 		stand.mesh = stand_mesh
 		stand.position = Vector3(0.0, 0.82, 0.0)
+		stand.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(stand)
 
-		var bowl_mesh: CylinderMesh = CylinderMesh.new()
-		bowl_mesh.top_radius = 0.46
-		bowl_mesh.bottom_radius = 0.24
-		bowl_mesh.height = 0.34
-		bowl_mesh.material = iron_mat
 		var bowl: MeshInstance3D = MeshInstance3D.new()
 		bowl.mesh = bowl_mesh
 		bowl.position = Vector3(0.0, 1.72, 0.0)
+		bowl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(bowl)
 
-		var f_mat: StandardMaterial3D = StandardMaterial3D.new()
-		f_mat.albedo_color = torch_color.lightened(0.35)
-		f_mat.emission_enabled = true
-		f_mat.emission = torch_color
-		f_mat.emission_energy_multiplier = 3.2
-		_flame_mats.append(f_mat)
-
-		var flame_mesh: BoxMesh = BoxMesh.new()
-		flame_mesh.size = Vector3(0.32, 0.56, 0.32)
-		flame_mesh.material = f_mat
 		var flame: MeshInstance3D = MeshInstance3D.new()
 		flame.mesh = flame_mesh
 		flame.position = Vector3(0.0, 2.15, 0.0)
 		flame.rotation = Vector3(deg_to_rad(12.0), deg_to_rad(45.0), deg_to_rad(12.0))
+		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(flame)
 
-		var light: OmniLight3D = OmniLight3D.new()
-		light.position = Vector3(0.0, 2.75, 0.0)
-		light.light_color = torch_color
-		light.light_energy = torch_energy
-		light.omni_range = maxf(13.0, minf(half_w, half_d) * 1.25)
-		root.add_child(light)
+		# Attach OmniLight3D to the 4 primary corner braziers (ZoneDoor beacon already lights the north gate)
+		# to keep GL Compatibility forward lighting smooth without losing warm room illumination.
+		var light: OmniLight3D = null
+		if i < 4:
+			light = OmniLight3D.new()
+			light.position = Vector3(0.0, 2.75, 0.0)
+			light.light_color = torch_color
+			light.light_energy = torch_energy * 1.15
+			light.omni_range = maxf(16.0, maxf(half_w, half_d) * 1.35)
+			root.add_child(light)
 
 		_braziers.append({"light": light, "flame": flame})
 
@@ -964,7 +1008,7 @@ func _build_braziers(half_w: float, half_d: float, theme_id: String, torch_color
 func _build_ambient_dust() -> void:
 	_dust_particles = CPUParticles3D.new()
 	_dust_particles.position = Vector3(0.0, 0.85, 0.0)
-	_dust_particles.amount = 40
+	_dust_particles.amount = 22
 	_dust_particles.lifetime = 4.8
 	_dust_particles.preprocess = 2.0
 	_dust_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
@@ -996,8 +1040,10 @@ func _build_boss_room_decor(half_w: float, half_d: float, wall_height: float, bo
 	match boss_theme:
 		"spider":
 			# Giant corner silk web drapes, glowing brood egg clusters along walls, and emerald venom floor pools
-			var silk_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.76, 0.84, 0.76, 0.62), 0.0, 0.85, Color.BLACK, 0.0, true)
-			var egg_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+			var silk_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(
+				Color(0.76, 0.84, 0.76, 0.62), 0.0, 0.85, Color.BLACK, 0.0, 4.2, true
+			)
+			var egg_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(
 				Color(0.36, 1.0, 0.28, 1.0), 0.08, 0.28,
 				Color(0.24, 0.96, 0.18, 1.0), 2.2
 			)
@@ -1015,43 +1061,48 @@ func _build_boss_room_decor(half_w: float, half_d: float, wall_height: float, bo
 					var cz: float = sz * (half_d - 3.6)
 					# Angled corner web struts high above the ground
 					for k in range(3):
-						LowPolyMeshes.add_detail(
+						var web_mi: MeshInstance3D = LowPolyMeshes.add_detail(
 							_dynamic_root, "WebStrand_%s_%s_%d" % [str(sx), str(sz), k],
 							strand_mesh, silk_mat,
 							Vector3(cx - sx * float(k) * 0.7, wall_height - 1.8 - float(k) * 0.4, cz - sz * float(k) * 0.5),
 							Vector3(sz * 38.0, float(k) * 24.0, -sx * 46.0)
 						)
+						if web_mi:
+							web_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					# Glowing brood egg cluster near perimeter wall
 					for e in range(3):
-						LowPolyMeshes.add_detail(
+						var egg_mi: MeshInstance3D = LowPolyMeshes.add_detail(
 							_dynamic_root, "WallEgg_%s_%s_%d" % [str(sx), str(sz), e],
 							egg_mesh, egg_mat,
 							Vector3(sx * (half_w - 2.3) - sx * float(e) * 0.52, 0.36 + float(e % 2) * 0.14, sz * (half_d - 4.8) - sz * float(e) * 0.45),
 							Vector3(float(e) * 10.0, float(e) * 45.0, -sx * 14.0),
 							Vector3.ONE * (0.9 + float(e) * 0.18)
 						)
+						if egg_mi:
+							egg_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			# Shallow decorative venom floor puddles
+			var disc: CylinderMesh = CylinderMesh.new()
+			disc.top_radius = 2.4
+			disc.bottom_radius = 2.6
+			disc.height = 0.03
+			disc.radial_segments = 8
+			disc.material = pool_mat
 			for p_pos in [Vector3(-6.2, 0.02, -4.5), Vector3(6.2, 0.02, -4.5), Vector3(0.0, 0.02, 4.8)]:
-				var disc: CylinderMesh = CylinderMesh.new()
-				disc.top_radius = 2.4
-				disc.bottom_radius = 2.6
-				disc.height = 0.03
-				disc.radial_segments = 8
-				disc.material = pool_mat
 				var mi: MeshInstance3D = MeshInstance3D.new()
 				mi.mesh = disc
 				mi.position = p_pos
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				_dynamic_root.add_child(mi)
 
 		"serpent":
 			# Sunken jade water basin inlay + 4 sculpted hooded Serpent Idol statues with glowing eyes
-			var jade_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.08, 0.34, 0.30, 1.0), 0.25, 0.42)
-			var gold_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.88, 0.70, 0.24, 1.0), 0.72, 0.32)
+			var jade_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(Color(0.08, 0.34, 0.30, 1.0), 0.25, 0.42)
+			var gold_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(Color(0.88, 0.70, 0.24, 1.0), 0.72, 0.32)
 			var water_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
 				Color(0.08, 0.42, 0.44, 0.56), 0.18, 0.18,
 				Color(0.14, 0.76, 0.70, 1.0), 0.95, true
 			)
-			var eye_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+			var eye_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(
 				Color(0.28, 1.0, 0.78, 1.0), 0.1, 0.2,
 				Color(0.20, 0.98, 0.72, 1.0), 3.2
 			)
@@ -1065,6 +1116,7 @@ func _build_boss_room_decor(half_w: float, half_d: float, wall_height: float, bo
 			var b_mi: MeshInstance3D = MeshInstance3D.new()
 			b_mi.mesh = basin
 			b_mi.position = Vector3(0.0, 0.016, -1.5)
+			b_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_dynamic_root.add_child(b_mi)
 
 			# 4 Perimeter Serpent Idol Statues facing the center
@@ -1085,9 +1137,9 @@ func _build_boss_room_decor(half_w: float, half_d: float, wall_height: float, bo
 
 		"skeleton":
 			# Giant Bone Rib Arches along West & East walls + Ossuary Skull Piles with Soulfire Glow
-			var bone_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.84, 0.80, 0.70, 1.0), 0.08, 0.76)
-			var dark_bone: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.58, 0.54, 0.46, 1.0), 0.10, 0.82)
-			var soul_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+			var bone_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(Color(0.84, 0.80, 0.70, 1.0), 0.08, 0.76)
+			var dark_bone: ShaderMaterial = DungeonTextures.create_cutout_prop_material(Color(0.58, 0.54, 0.46, 1.0), 0.10, 0.82)
+			var soul_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(
 				Color(0.42, 0.90, 1.0, 1.0), 0.1, 0.2,
 				Color(0.32, 0.84, 1.0, 1.0), 3.0
 			)
@@ -1104,26 +1156,34 @@ func _build_boss_room_decor(half_w: float, half_d: float, wall_height: float, bo
 				# Stacked ossuary bone & skull alcoves
 				for oz in [-7.0, 7.0]:
 					for k in range(3):
-						LowPolyMeshes.add_detail(
+						var sk_mi: MeshInstance3D = LowPolyMeshes.add_detail(
 							_dynamic_root, "SkullPile_%s_%s_%d" % [str(side), str(oz), k],
 							skull_mesh, bone_mat if k % 2 == 0 else dark_bone,
 							Vector3(side * (half_w - 1.9), 0.32 + float(k) * 0.42, oz + float(k - 1) * 0.42),
 							Vector3(0.0, -side * 90.0 + float(k) * 18.0, 0.0)
 						)
-					LowPolyMeshes.add_detail(
+						if sk_mi:
+							sk_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					var sf_mi: MeshInstance3D = LowPolyMeshes.add_detail(
 						_dynamic_root, "SoulFlame_%s_%s" % [str(side), str(oz)],
 						LowPolyMeshes.crystal("ossuary_soul", 0.24, 0.85, 5),
 						soul_mat,
 						Vector3(side * (half_w - 1.9), 1.75, oz)
 					)
+					if sf_mi:
+						sf_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 		"cultist_god":
 			# Massive glowing 5-pointed Void Ritual Pentagram inlaid across the floor + 4 Altar Monoliths with floating Void Crystals
-			var obsidian_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.12, 0.07, 0.18, 1.0), 0.26, 0.52)
-			var gold_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.92, 0.72, 0.24, 1.0), 0.76, 0.28)
+			var obsidian_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(Color(0.12, 0.07, 0.18, 1.0), 0.26, 0.52)
+			var gold_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(Color(0.92, 0.72, 0.24, 1.0), 0.76, 0.28)
 			var star_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
 				Color(0.88, 0.24, 1.0, 0.72), 0.05, 0.2,
 				Color(0.84, 0.18, 1.0, 1.0), 2.8, true
+			)
+			var monolith_crystal_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(
+				Color(0.88, 0.24, 1.0, 1.0), 0.05, 0.2,
+				Color(0.84, 0.18, 1.0, 1.0), 2.8
 			)
 			var star_r: float = minf(half_w, half_d) * 0.58
 			# 5-point ritual pentagram star lines on the floor
@@ -1142,19 +1202,21 @@ func _build_boss_room_decor(half_w: float, half_d: float, wall_height: float, bo
 				mi.mesh = bar
 				mi.position = mid
 				mi.rotation.y = yaw
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				_dynamic_root.add_child(mi)
 
 			# Outer 12-segment glowing ritual ring
 			var ring_r: float = star_r + 0.55
+			var ring_seg: BoxMesh = BoxMesh.new()
+			ring_seg.size = Vector3(ring_r * 0.54, 0.035, 0.22)
+			ring_seg.material = star_mat
 			for i in range(12):
 				var ang: float = (TAU / 12.0) * float(i)
-				var seg: BoxMesh = BoxMesh.new()
-				seg.size = Vector3(ring_r * 0.54, 0.035, 0.22)
-				seg.material = star_mat
 				var mi: MeshInstance3D = MeshInstance3D.new()
-				mi.mesh = seg
+				mi.mesh = ring_seg
 				mi.position = Vector3(sin(ang) * ring_r, 0.032, cos(ang) * ring_r)
 				mi.rotation.y = ang
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				_dynamic_root.add_child(mi)
 
 			# 4 Corner Cultist Altar Monoliths topped with glowing Void Crystals
@@ -1176,11 +1238,11 @@ func _build_boss_room_decor(half_w: float, half_d: float, wall_height: float, bo
 					LowPolyMeshes.add_detail(
 						_dynamic_root, "VoidCrystal_%s_%s" % [str(sx), str(sz)],
 						LowPolyMeshes.crystal("void_altar_crys", 0.42, 1.35, 6),
-						star_mat, m_pos + Vector3(0.0, 5.15, 0.0)
+						monolith_crystal_mat, m_pos + Vector3(0.0, 5.15, 0.0)
 					)
 		_:
 			# Warden or default boss accent
-			var accent_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+			var accent_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(
 				accent_color, 0.2, 0.3, accent_color, 2.0
 			)
 			for sx in [-1.0, 1.0]:
@@ -1204,7 +1266,7 @@ func _build_boss_flair(half_w: float, half_d: float, wall_height: float, accent:
 	)
 	beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var gold_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.9, 0.72, 0.28, 1.0), 0.8, 0.3)
+	var gold_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(Color(0.9, 0.72, 0.28, 1.0), 0.8, 0.3)
 
 	# Concentric glowing rings on the floor around the arena center
 	var base_r: float = clampf(minf(half_w, half_d) * 0.5, 3.5, 8.0)
@@ -1213,32 +1275,39 @@ func _build_boss_flair(half_w: float, half_d: float, wall_height: float, accent:
 		var rr: float = base_r * (0.55 + 0.3 * float(ri))
 		ring.inner_radius = rr - 0.07
 		ring.outer_radius = rr + 0.07
-		ring.rings = 48
+		ring.rings = 32
 		ring.ring_segments = 6
 		ring.material = glow_mat
 		var rmi: MeshInstance3D = MeshInstance3D.new()
 		rmi.mesh = ring
 		rmi.scale = Vector3(1.0, 0.25, 1.0)
 		rmi.position = Vector3(0.0, 0.05, 0.0)
+		rmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_dynamic_root.add_child(rmi)
 
-	# Corner light beams with gilded bases
+	# Corner light beams with gilded bases (shared beam mesh)
+	var beam: CylinderMesh = CylinderMesh.new()
+	beam.top_radius = 0.55
+	beam.bottom_radius = 0.85
+	beam.height = wall_height
+	beam.radial_segments = 10
+	beam.material = beam_mat
 	for sx in [-1.0, 1.0]:
 		for sz in [-1.0, 1.0]:
 			var cx: float = sx * (half_w - 2.2)
 			var cz: float = sz * (half_d - 2.2)
-			var beam: CylinderMesh = CylinderMesh.new()
-			beam.top_radius = 0.55
-			beam.bottom_radius = 0.85
-			beam.height = wall_height
-			beam.radial_segments = 10
-			beam.material = beam_mat
 			var bmi: MeshInstance3D = MeshInstance3D.new()
 			bmi.mesh = beam
 			bmi.position = Vector3(cx, wall_height * 0.5, cz)
 			bmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_dynamic_root.add_child(bmi)
-			LowPolyMeshes.add_detail(_dynamic_root, "FlairBase", LowPolyMeshes.beveled_block("boss_flair_base", Vector3(1.5, 0.4, 1.5), 0.08), gold_mat, Vector3(cx, 0.2, cz))
+			var base_mi: MeshInstance3D = LowPolyMeshes.add_detail(
+				_dynamic_root, "FlairBase_%s_%s" % [str(sx), str(sz)],
+				LowPolyMeshes.beveled_block("boss_flair_base", Vector3(1.5, 0.4, 1.5), 0.08),
+				gold_mat, Vector3(cx, 0.2, cz)
+			)
+			if base_mi:
+				base_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 	# Orbiting crystal shards above the arena
 	var shard_mesh: ArrayMesh = LowPolyMeshes.crystal("boss_flair_shard", 0.3, 1.0, 5)
@@ -1267,7 +1336,7 @@ func _build_boss_flair(half_w: float, half_d: float, wall_height: float, accent:
 
 	# Rising embers in the accent color
 	var embers: CPUParticles3D = CPUParticles3D.new()
-	embers.amount = 60
+	embers.amount = 32
 	embers.lifetime = 5.0
 	embers.preprocess = 3.0
 	embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX

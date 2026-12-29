@@ -572,6 +572,7 @@ func _preload_next_chunk(next_idx: int) -> void:
 	_arena.add_child(chunk)
 	chunk.position = Vector3(0.0, 0.0, next_z)
 	chunk.build_chunk(next_idx, next_zone, next_layout, true, next_idx < _zones.size() - 1, true)
+	chunk.set_room_active(false)
 	chunk.player_entered_chunk.connect(_on_player_entered_preloaded_chunk)
 	_preloaded_chunk = chunk
 
@@ -588,6 +589,7 @@ func _connect_active_chunk_signals(chunk: DungeonRoomChunk) -> void:
 func _activate_current_chunk(instant_spawn: bool) -> void:
 	if _current_chunk == null:
 		return
+	_current_chunk.set_room_active(true)
 	_current_zone_index = _current_chunk.zone_index
 	var zone: Dictionary = _current_chunk.zone_data
 	var layout: Dictionary = _current_chunk.layout_data
@@ -667,6 +669,7 @@ func _on_player_entered_preloaded_chunk(chunk: DungeonRoomChunk) -> void:
 	# Auto-collect any remaining floor gold before retiring the previous room chunk
 	if _current_chunk != null and is_instance_valid(_current_chunk):
 		_sweep_remaining_gold_in_chunk(_current_chunk)
+		_current_chunk.set_room_active(false)
 		_retiring_chunks.append({"node": _current_chunk, "timer": 0.65})
 
 	_current_chunk = chunk
@@ -1240,6 +1243,8 @@ func _on_room_cleared() -> void:
 			_spawn_boss_reward_chest()
 			GameState.heal_all_players(45)
 		_spawn_wandering_merchant()
+		if _preloaded_chunk != null and is_instance_valid(_preloaded_chunk):
+			_preloaded_chunk.set_room_active(true)
 		if _current_chunk.zone_door:
 			_current_chunk.zone_door.unlock_door(next_name, is_boss_next, false)
 		GameState.report_room_cleared(_current_zone_index + 1, str(current_zone["name"]), next_name)

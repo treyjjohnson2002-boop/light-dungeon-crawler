@@ -6,9 +6,21 @@ extends RefCounted
 ## ribbed fortress vaults, and gilded citadel fresco rosettes).
 
 const WALL_CUTOUT_SHADER: Shader = preload("res://scripts/dungeon/wall_cutout.gdshader")
+const PROP_CUTOUT_SHADER: Shader = preload("res://scripts/dungeon/prop_cutout.gdshader")
 
 static var _cache: Dictionary = {}
-static var _cutout_materials: Array = []
+static var _cutout_materials: Array = [] # Array of WeakRef to ShaderMaterial
+static var _last_cam_pos: Vector3 = Vector3(0.0, 10.0, 17.0)
+static var _last_player_pos: Vector3 = Vector3(0.0, 1.0, 9.0)
+static var _last_cutout_enabled: bool = true
+static var _has_focus_update: bool = false
+
+
+static func _register_cutout_material(mat: ShaderMaterial) -> void:
+	mat.set_shader_parameter("cutout_cam_pos", _last_cam_pos)
+	mat.set_shader_parameter("cutout_player_pos", _last_player_pos)
+	mat.set_shader_parameter("cutout_enabled", 1.0 if _last_cutout_enabled else 0.0)
+	_cutout_materials.append(weakref(mat))
 
 
 static func create_cutout_wall_material(
@@ -16,14 +28,14 @@ static func create_cutout_wall_material(
 	scale_factor: float = 0.48,
 	metallic: float = 0.0,
 	theme_id: String = "fortress",
-	cam_near_fade: float = 0.0,
+	cam_near_fade: float = 2.8,
 	self_illum: float = 0.0,
 	is_ceiling_prop: bool = false
 ) -> ShaderMaterial:
 	var mat: ShaderMaterial = ShaderMaterial.new()
 	mat.shader = WALL_CUTOUT_SHADER
 	apply_cutout_wall_theme(mat, tint, theme_id, scale_factor, metallic, cam_near_fade, self_illum, is_ceiling_prop)
-	_cutout_materials.append(mat)
+	_register_cutout_material(mat)
 	return mat
 
 
@@ -33,7 +45,7 @@ static func apply_cutout_wall_theme(
 	theme_id: String = "fortress",
 	scale_factor: float = 0.48,
 	metallic: float = 0.0,
-	cam_near_fade: float = 0.0,
+	cam_near_fade: float = 2.8,
 	self_illum: float = 0.0,
 	is_ceiling_prop: bool = false
 ) -> void:
@@ -53,6 +65,28 @@ static func apply_cutout_wall_theme(
 	mat.set_shader_parameter("ceiling_prop", 1.0 if is_ceiling_prop else 0.0)
 
 
+static func create_cutout_prop_material(
+	albedo: Color,
+	metallic: float = 0.0,
+	roughness: float = 0.72,
+	emission_col: Color = Color(0.0, 0.0, 0.0, 1.0),
+	emission_energy: float = 0.0,
+	cam_near_fade: float = 2.8,
+	is_ceiling_prop: bool = false
+) -> ShaderMaterial:
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	mat.shader = PROP_CUTOUT_SHADER
+	mat.set_shader_parameter("albedo_color", albedo)
+	mat.set_shader_parameter("metallic_val", metallic)
+	mat.set_shader_parameter("roughness_val", roughness)
+	mat.set_shader_parameter("emission_color", emission_col)
+	mat.set_shader_parameter("emission_energy", emission_energy)
+	mat.set_shader_parameter("cam_near_fade", cam_near_fade)
+	mat.set_shader_parameter("ceiling_prop", 1.0 if is_ceiling_prop else 0.0)
+	_register_cutout_material(mat)
+	return mat
+
+
 static func create_ceiling_art_material(
 	tint: Color,
 	theme_id: String = "fortress",
@@ -61,7 +95,7 @@ static func create_ceiling_art_material(
 	var mat: ShaderMaterial = ShaderMaterial.new()
 	mat.shader = WALL_CUTOUT_SHADER
 	apply_ceiling_art_theme(mat, tint, theme_id, scale_factor)
-	_cutout_materials.append(mat)
+	_register_cutout_material(mat)
 	return mat
 
 
@@ -82,8 +116,9 @@ static func apply_ceiling_art_theme(
 	mat.set_shader_parameter("normal_strength", 1.25)
 	mat.set_shader_parameter("parallax_depth", 0.022)
 	mat.set_shader_parameter("metallic_val", 0.12 if theme_id == "citadel" else 0.04)
-	mat.set_shader_parameter("cam_near_fade", 3.8)
+	mat.set_shader_parameter("cam_near_fade", 4.5)
 	mat.set_shader_parameter("self_illumination", 0.16)
+	mat.set_shader_parameter("ceiling_prop", 1.0)
 
 
 static func set_material_tint(mat: Material, tint: Color) -> void:
@@ -93,15 +128,39 @@ static func set_material_tint(mat: Material, tint: Color) -> void:
 		(mat as StandardMaterial3D).albedo_color = tint
 
 
+static func set_material_emission(mat: Material, emission_col: Color, energy: float = -1.0) -> void:
+	if mat is ShaderMaterial:
+		var sm: ShaderMaterial = mat as ShaderMaterial
+		sm.set_shader_parameter("emission_color", emission_col)
+		if energy >= 0.0:
+			sm.set_shader_parameter("emission_energy", energy)
+	elif mat is StandardMaterial3D:
+		var std: StandardMaterial3D = mat as StandardMaterial3D
+		std.emission = emission_col
+		if energy >= 0.0:
+			std.emission_energy_multiplier = energy
+
+
 static func update_cutout_focus(cam_pos: Vector3, player_pos: Vector3, enabled: bool = true) -> void:
+	if _has_focus_update and enabled == _last_cutout_enabled:
+		if cam_pos.distance_squared_to(_last_cam_pos) < 0.000025 and player_pos.distance_squared_to(_last_player_pos) < 0.000025:
+			return
+	_last_cam_pos = cam_pos
+	_last_player_pos = player_pos
+	_last_cutout_enabled = enabled
+	_has_focus_update = true
+
+	var en_val: float = 1.0 if enabled else 0.0
 	var alive: Array = []
-	for mat in _cutout_materials:
-		if is_instance_valid(mat) and mat is ShaderMaterial:
-			var sm: ShaderMaterial = mat as ShaderMaterial
-			sm.set_shader_parameter("cutout_cam_pos", cam_pos)
-			sm.set_shader_parameter("cutout_player_pos", player_pos)
-			sm.set_shader_parameter("cutout_enabled", 1.0 if enabled else 0.0)
-			alive.append(sm)
+	for wr in _cutout_materials:
+		if wr is WeakRef:
+			var ref = (wr as WeakRef).get_ref()
+			if ref != null and ref is ShaderMaterial:
+				var sm: ShaderMaterial = ref as ShaderMaterial
+				sm.set_shader_parameter("cutout_cam_pos", cam_pos)
+				sm.set_shader_parameter("cutout_player_pos", player_pos)
+				sm.set_shader_parameter("cutout_enabled", en_val)
+				alive.append(wr)
 	_cutout_materials = alive
 
 

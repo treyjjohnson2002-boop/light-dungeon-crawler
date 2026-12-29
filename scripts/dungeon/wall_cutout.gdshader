@@ -12,10 +12,10 @@ uniform float metallic_val = 0.0;
 
 uniform vec3 cutout_cam_pos = vec3(0.0, 10.0, 17.0);
 uniform vec3 cutout_player_pos = vec3(0.0, 1.0, 9.0);
-uniform float cutout_radius = 2.05;
-uniform float cutout_feather = 0.95;
+uniform float cutout_radius = 2.45;
+uniform float cutout_feather = 1.05;
 uniform float cutout_enabled = 1.0;
-uniform float cam_near_fade = 0.0;
+uniform float cam_near_fade = 2.8;
 uniform float self_illumination = 0.0;
 uniform float ceiling_prop = 0.0;
 
@@ -52,25 +52,24 @@ float bayer4x4(vec2 p) {
 vec2 parallax_offset(vec2 base_uv, vec2 view_tan, float view_n, float depth) {
 	float denom = max(abs(view_n), 0.35);
 	vec2 dir = (view_tan / denom) * depth;
-	// 2-step iterative parallax relief so stone faces visibly pop off recessed mortar
 	float h1 = texture(normal_tex, base_uv).a;
-	vec2 uv1 = base_uv + dir * (h1 - 0.45) * 0.6;
-	float h2 = texture(normal_tex, uv1).a;
-	return base_uv + dir * (h2 - 0.45);
+	return base_uv + dir * (h1 - 0.45);
 }
 
 void fragment() {
 	float rim_glow = 0.0;
 	if (cutout_enabled > 0.5) {
+		float bayer = bayer4x4(FRAGCOORD.xy);
+
 		if (ceiling_prop > 0.5) {
-			// Fade overhead ceiling props on the camera's side of the player in 3rd-person
-			float z_margin = (cutout_player_pos.z - 1.2) - v_world_pos.z;
+			// Fade overhead ceilings & ceiling props on the camera's side of the player in 3rd-person
+			float z_margin = (cutout_player_pos.z - 1.5) - v_world_pos.z;
 			if (z_margin < 0.0) {
 				discard;
 			}
-			if (z_margin < 3.4) {
-				float cf = clamp(z_margin / 3.4, 0.0, 1.0);
-				if (cf < bayer4x4(FRAGCOORD.xy)) {
+			if (z_margin < 3.6) {
+				float cf = clamp(z_margin / 3.6, 0.0, 1.0);
+				if (cf <= bayer) {
 					discard;
 				}
 			}
@@ -79,8 +78,8 @@ void fragment() {
 		if (cam_near_fade > 0.01) {
 			float cam_dist = length(v_world_pos - cutout_cam_pos);
 			if (cam_dist < cam_near_fade) {
-				float nf = clamp((cam_dist - cam_near_fade * 0.42) / max(cam_near_fade * 0.58, 0.01), 0.0, 1.0);
-				if (nf < bayer4x4(FRAGCOORD.xy)) {
+				float nf = clamp((cam_dist - cam_near_fade * 0.55) / max(cam_near_fade * 0.45, 0.01), 0.0, 1.0);
+				if (nf <= 0.001 || nf <= bayer) {
 					discard;
 				}
 			}
@@ -92,17 +91,25 @@ void fragment() {
 		vec3 to_frag = v_world_pos - cutout_cam_pos;
 		float proj = dot(to_frag, ray_dir);
 
-		// Only open a see-through patch in walls/pillars strictly between camera and player
-		if (proj > 0.5 && proj < seg_len - 0.35) {
-			vec3 closest = cutout_cam_pos + ray_dir * proj;
-			float perp_dist = length(v_world_pos - closest);
+		// Ensure fragments are strictly on the camera's side of the player in XZ so walls
+		// right south of the player open cleanly without clipping north walls behind the player
+		vec2 horiz_seg = vec2(seg.x, seg.z);
+		float horiz_len = length(horiz_seg);
+		vec2 horiz_dir = horiz_seg / max(horiz_len, 0.001);
+		float player_front = dot(cutout_player_pos.xz - v_world_pos.xz, horiz_dir);
+
+		// Open a clear see-through window all the way from the camera lens to the player
+		if (proj > -0.25 && proj < seg_len + 0.5 && player_front > 0.12) {
+			vec3 closest = cutout_cam_pos + ray_dir * clamp(proj, 0.0, seg_len);
+			vec3 diff = v_world_pos - closest;
+			float perp_dist = length(vec3(diff.x * 0.85, diff.y, diff.z));
 			if (perp_dist < cutout_radius) {
 				discard;
 			}
 			float outer = cutout_radius + cutout_feather;
 			if (perp_dist < outer) {
 				float fade = (perp_dist - cutout_radius) / max(cutout_feather, 0.001);
-				if (fade < bayer4x4(FRAGCOORD.xy)) {
+				if (fade <= bayer) {
 					discard;
 				}
 				rim_glow = (1.0 - fade) * 0.45;
@@ -110,7 +117,7 @@ void fragment() {
 		}
 	}
 
-	// Triplanar stone sampling with 3D parallax relief + steep bevel normals
+	// Triplanar stone sampling with 3D parallax relief, skipping near-zero axes for speed
 	vec3 wn = normalize(v_world_normal);
 	vec3 blend = pow(abs(wn), vec3(4.0));
 	blend /= max(blend.x + blend.y + blend.z, 0.0001);
@@ -119,35 +126,43 @@ void fragment() {
 	vec3 view_w = normalize(cam_world - v_world_pos);
 	float p_depth = parallax_depth * (1.0 - ceiling_prop * 0.65);
 
-	vec2 uv_x = parallax_offset(v_world_pos.zy * uv_scale, view_w.zy, wn.x, p_depth);
-	vec2 uv_y = parallax_offset(v_world_pos.xz * uv_scale, view_w.xz, wn.y, p_depth * 0.55);
-	vec2 uv_z = parallax_offset(v_world_pos.xy * uv_scale, view_w.xy, wn.z, p_depth);
+	vec3 tex_alb = vec3(0.0);
+	float tex_rough = 0.0;
+	float h_tri = 0.0;
+	vec3 accum_wn = vec3(0.0);
 
-	vec3 tex_alb = texture(albedo_tex, uv_x).rgb * blend.x
-		+ texture(albedo_tex, uv_y).rgb * blend.y
-		+ texture(albedo_tex, uv_z).rgb * blend.z;
+	if (blend.x > 0.02) {
+		vec2 uv_x = parallax_offset(v_world_pos.zy * uv_scale, view_w.zy, wn.x, p_depth);
+		tex_alb += texture(albedo_tex, uv_x).rgb * blend.x;
+		tex_rough += texture(roughness_tex, uv_x).r * blend.x;
+		vec4 nx_s = texture(normal_tex, uv_x);
+		h_tri += nx_s.a * blend.x;
+		vec3 nx = (nx_s.rgb * 2.0 - 1.0) * vec3(normal_strength, normal_strength, 1.0);
+		accum_wn += normalize(vec3(wn.x, nx.y, nx.x)) * blend.x;
+	}
+	if (blend.y > 0.02) {
+		vec2 uv_y = parallax_offset(v_world_pos.xz * uv_scale, view_w.xz, wn.y, p_depth * 0.55);
+		tex_alb += texture(albedo_tex, uv_y).rgb * blend.y;
+		tex_rough += texture(roughness_tex, uv_y).r * blend.y;
+		vec4 ny_s = texture(normal_tex, uv_y);
+		h_tri += ny_s.a * blend.y;
+		vec3 ny = (ny_s.rgb * 2.0 - 1.0) * vec3(normal_strength, normal_strength, 1.0);
+		accum_wn += normalize(vec3(ny.x, wn.y, ny.y)) * blend.y;
+	}
+	if (blend.z > 0.02) {
+		vec2 uv_z = parallax_offset(v_world_pos.xy * uv_scale, view_w.xy, wn.z, p_depth);
+		tex_alb += texture(albedo_tex, uv_z).rgb * blend.z;
+		tex_rough += texture(roughness_tex, uv_z).r * blend.z;
+		vec4 nz_s = texture(normal_tex, uv_z);
+		h_tri += nz_s.a * blend.z;
+		vec3 nz = (nz_s.rgb * 2.0 - 1.0) * vec3(normal_strength, normal_strength, 1.0);
+		accum_wn += normalize(vec3(nz.x, nz.y, wn.z)) * blend.z;
+	}
 
-	float tex_rough = texture(roughness_tex, uv_x).r * blend.x
-		+ texture(roughness_tex, uv_y).r * blend.y
-		+ texture(roughness_tex, uv_z).r * blend.z;
+	vec3 final_wn = normalize(accum_wn);
 
-	vec4 nx_s = texture(normal_tex, uv_x);
-	vec4 ny_s = texture(normal_tex, uv_y);
-	vec4 nz_s = texture(normal_tex, uv_z);
-
-	float h_tri = nx_s.a * blend.x + ny_s.a * blend.y + nz_s.a * blend.z;
 	// Cavity AO: deeply recessed mortar stays dark while protruding stone faces pop brightly
 	float cavity_ao = mix(0.46, 1.12, smoothstep(0.05, 0.58, h_tri));
-
-	vec3 nx = (nx_s.rgb * 2.0 - 1.0) * vec3(normal_strength, normal_strength, 1.0);
-	vec3 ny = (ny_s.rgb * 2.0 - 1.0) * vec3(normal_strength, normal_strength, 1.0);
-	vec3 nz = (nz_s.rgb * 2.0 - 1.0) * vec3(normal_strength, normal_strength, 1.0);
-
-	// Properly sign-aligned world-space triplanar normal reconstruction
-	vec3 n_x_world = normalize(vec3(wn.x, nx.y, nx.x));
-	vec3 n_y_world = normalize(vec3(ny.x, wn.y, ny.y));
-	vec3 n_z_world = normalize(vec3(nz.x, nz.y, wn.z));
-	vec3 final_wn = normalize(n_x_world * blend.x + n_y_world * blend.y + n_z_world * blend.z);
 
 	vec3 final_albedo = tex_alb * albedo_color.rgb * cavity_ao;
 	ALBEDO = final_albedo;

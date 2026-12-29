@@ -18,7 +18,7 @@ var _door_height: float = 3.0
 var _hinge_pivot: Node3D
 var _leaf_body: StaticBody3D
 var _door_col: CollisionShape3D
-var _lock_mat: StandardMaterial3D
+var _lock_mat: ShaderMaterial
 var _sconce_light: OmniLight3D
 var _prompt_label: Label3D
 var _open_angle: float = 0.0
@@ -54,10 +54,10 @@ func _build_door(theme_id: String, stone_color: Color, accent_color: Color) -> v
 	)
 
 	var wood_col: Color = Color(0.24, 0.20, 0.28, 1.0) if theme_id == "citadel" else Color(0.36, 0.22, 0.14, 1.0)
-	var wood_mat: StandardMaterial3D = LowPolyMeshes.make_mat(wood_col, 0.35 if theme_id == "citadel" else 0.08, 0.70)
-	var iron_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.26, 0.27, 0.33, 1.0), 0.72, 0.36)
-	var gold_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.95, 0.78, 0.30, 1.0), 0.78, 0.28)
-	_lock_mat = LowPolyMeshes.make_mat(
+	var wood_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(wood_col, 0.35 if theme_id == "citadel" else 0.08, 0.70)
+	var iron_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(Color(0.26, 0.27, 0.33, 1.0), 0.72, 0.36)
+	var gold_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(Color(0.95, 0.78, 0.30, 1.0), 0.78, 0.28)
+	_lock_mat = DungeonTextures.create_cutout_prop_material(
 		accent_color.lightened(0.15), 0.25, 0.25, accent_color, 2.2
 	)
 
@@ -156,9 +156,8 @@ func open_door() -> void:
 	if _prompt_label:
 		_prompt_label.visible = false
 	if _lock_mat:
-		_lock_mat.albedo_color = Color(0.40, 0.98, 0.62, 1.0)
-		_lock_mat.emission = Color(0.32, 0.96, 0.55, 1.0)
-		_lock_mat.emission_energy_multiplier = 1.2
+		DungeonTextures.set_material_tint(_lock_mat, Color(0.40, 0.98, 0.62, 1.0))
+		DungeonTextures.set_material_emission(_lock_mat, Color(0.32, 0.96, 0.55, 1.0), 1.2)
 	if _sconce_light:
 		_sconce_light.light_color = Color(0.55, 0.95, 0.72, 1.0)
 		_sconce_light.light_energy = 1.1
@@ -178,7 +177,7 @@ func _process(delta: float) -> void:
 
 	_pulse_phase += delta * 3.0
 	if _lock_mat:
-		_lock_mat.emission_energy_multiplier = 1.8 + sin(_pulse_phase) * 0.6
+		_lock_mat.set_shader_parameter("emission_energy", 1.8 + sin(_pulse_phase) * 0.6)
 
 	var player: Node3D = GameState.get_nearest_player(global_position)
 	if player == null:

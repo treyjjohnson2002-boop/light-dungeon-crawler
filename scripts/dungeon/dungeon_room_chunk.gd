@@ -231,13 +231,23 @@ func _build_north_connector_hallway(torch_col: Color) -> void:
 	_add_static_box("ConnectorWallWest", Vector3(-side_x, hall_h * 0.5, hall_z), Vector3(0.9, hall_h, CONNECTOR_LEN + 0.8), _wall_mat)
 	_add_static_box("ConnectorWallEast", Vector3(side_x, hall_h * 0.5, hall_z), Vector3(0.9, hall_h, CONNECTOR_LEN + 0.8), _wall_mat)
 
-	# Downward-facing hallway ceiling plane (backface culled from 3rd-person above, solid in 1st-person!)
+	# Downward-facing hallway ceiling plane (fades on camera side in 3rd-person, solid in 1st-person!)
 	var ceil_plane: PlaneMesh = PlaneMesh.new()
 	ceil_plane.size = Vector2(hall_w + 0.6, CONNECTOR_LEN + 0.8)
+	var wall_col: Color = (zone_data["wall_color"] as Color).lightened(0.20)
+	var ceil_mat: ShaderMaterial = DungeonTextures.create_cutout_wall_material(
+		wall_col,
+		0.44 if theme_id == "cave" else 0.48,
+		0.08 if theme_id == "citadel" else 0.0,
+		theme_id,
+		4.2,
+		0.08,
+		true
+	)
 	var ceil_mi: MeshInstance3D = MeshInstance3D.new()
 	ceil_mi.name = "ConnectorCeiling"
 	ceil_mi.mesh = ceil_plane
-	ceil_mi.set_surface_override_material(0, _wall_mat)
+	ceil_mi.set_surface_override_material(0, ceil_mat)
 	ceil_mi.position = Vector3(0.0, hall_h, hall_z)
 	ceil_mi.rotation.x = PI
 	ceil_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -277,7 +287,7 @@ func _build_interior_structure(layout: Dictionary, zone: Dictionary) -> void:
 	var wall_col: Color = zone.get("wall_color", Color(0.32, 0.28, 0.34, 1.0))
 	var accent_col: Color = zone.get("pillar_glow", Color(0.55, 0.88, 1.0, 1.0))
 
-	var rock_crystal_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+	var rock_crystal_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(
 		accent_col.lightened(0.15), 0.15, 0.28, accent_col, 1.8
 	)
 
@@ -403,6 +413,11 @@ func apply_theme_shift(torch_col: Color, energy: float, accent_col: Color) -> vo
 		atmosphere.set_theme(torch_col, energy, accent_col)
 
 
+func set_room_active(active: bool) -> void:
+	if atmosphere != null and is_instance_valid(atmosphere):
+		atmosphere.set_room_active(active)
+
+
 func clamp_local_pos(raw_pos: Vector3, margin_x: float = 2.4, margin_z: float = 2.6) -> Vector3:
 	var max_x: float = maxf(2.0, room_size.x * 0.5 - margin_x)
 	var max_z: float = maxf(2.0, room_size.y * 0.5 - margin_z)
@@ -477,6 +492,8 @@ func _add_static_box(node_name: String, pos: Vector3, sz: Vector3, mat: Material
 	mi.mesh = box
 	if mat:
 		mi.set_surface_override_material(0, mat)
+	if node_name == "Floor" or node_name == "ConnectorFloor":
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	body.add_child(mi)
 
 	var shape: BoxShape3D = BoxShape3D.new()

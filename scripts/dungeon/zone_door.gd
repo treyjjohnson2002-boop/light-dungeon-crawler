@@ -18,8 +18,8 @@ var _portal_mesh: MeshInstance3D
 var _portal_mat: StandardMaterial3D
 var _threshold_mesh: MeshInstance3D
 var _threshold_mat: StandardMaterial3D
-var _frame_mat: StandardMaterial3D
-var _gate_mat: StandardMaterial3D
+var _frame_mat: ShaderMaterial
+var _gate_mat: ShaderMaterial
 var _beacon_light: OmniLight3D
 var _status_label: Label3D
 var _trigger_area: Area3D
@@ -38,18 +38,13 @@ func _ready() -> void:
 
 func set_theme(theme_id: String, stone_color: Color) -> void:
 	if _frame_mat:
-		_frame_mat.albedo_color = stone_color.lightened(0.16)
-		DungeonTextures.apply_wall_texture(_frame_mat, 0.55, theme_id)
+		DungeonTextures.apply_cutout_wall_theme(_frame_mat, stone_color.lightened(0.16), theme_id, 0.55, 0.08 if theme_id == "citadel" else 0.0)
 	if _gate_mat:
-		_gate_mat.albedo_color = stone_color.darkened(0.12)
-		_gate_mat.metallic = 0.12 if theme_id == "cave" else 0.42
-		DungeonTextures.apply_wall_texture(_gate_mat, 0.62, theme_id)
+		DungeonTextures.apply_cutout_wall_theme(_gate_mat, stone_color.darkened(0.12), theme_id, 0.62, 0.12 if theme_id == "cave" else 0.42)
 
 
 func _build_doorway() -> void:
-	_frame_mat = StandardMaterial3D.new()
-	_frame_mat.albedo_color = Color(0.34, 0.31, 0.39, 1.0)
-	DungeonTextures.apply_wall_texture(_frame_mat, 0.55)
+	_frame_mat = DungeonTextures.create_cutout_wall_material(Color(0.34, 0.31, 0.39, 1.0), 0.55)
 
 	# Left & right stone archway columns + top lintel
 	var col_mesh: BoxMesh = BoxMesh.new()
@@ -84,10 +79,7 @@ func _build_doorway() -> void:
 
 	var gate_mesh_res: BoxMesh = BoxMesh.new()
 	gate_mesh_res.size = Vector3(door_width, door_height, 0.75)
-	_gate_mat = StandardMaterial3D.new()
-	_gate_mat.albedo_color = Color(0.28, 0.25, 0.32, 1.0)
-	_gate_mat.metallic = 0.35
-	DungeonTextures.apply_wall_texture(_gate_mat, 0.62)
+	_gate_mat = DungeonTextures.create_cutout_wall_material(Color(0.28, 0.25, 0.32, 1.0), 0.62, 0.35)
 	gate_mesh_res.material = _gate_mat
 
 	var gate_visual: MeshInstance3D = MeshInstance3D.new()

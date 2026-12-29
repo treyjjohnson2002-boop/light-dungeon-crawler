@@ -55,11 +55,7 @@ func _build_nodes() -> void:
 	# Glowing rune band or crystal collar near top of pillar
 	var trim_box: BoxMesh = BoxMesh.new()
 	trim_box.size = Vector3(pillar_size.x + 0.08, 0.22, pillar_size.z + 0.08)
-	var trim_mat: StandardMaterial3D = StandardMaterial3D.new()
-	trim_mat.albedo_color = _glow_color
-	trim_mat.emission_enabled = true
-	trim_mat.emission = _glow_color
-	trim_mat.emission_energy_multiplier = 1.6
+	var trim_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(_glow_color, 0.12, 0.35, _glow_color, 1.6)
 	trim_box.material = trim_mat
 
 	_trim_mesh = MeshInstance3D.new()

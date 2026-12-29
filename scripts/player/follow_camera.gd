@@ -148,8 +148,9 @@ func _process(delta: float) -> void:
 	var local_focus: Vector3 = focus - GameState.current_room_center
 	var half_w: float = maxf(8.0, GameState.current_room_half_size.x)
 	var half_d: float = maxf(8.0, GameState.current_room_half_size.y)
-	var south_start: float = maxf(1.0, half_d - 6.8)
-	var south_t: float = clampf((local_focus.z - south_start) / 5.5, 0.0, 1.0)
+	var south_start: float = maxf(1.0, half_d - 10.0)
+	var south_t: float = clampf((local_focus.z - south_start) / 8.0, 0.0, 1.0)
+	var wall_lift_bonus: float = maxf(0.0, GameState.current_room_height - 6.0) * 0.45
 	var side_start: float = maxf(2.0, half_w - 5.2)
 	var side_x_bias: float = 0.0
 	if absf(local_focus.x) > side_start:
@@ -158,7 +159,7 @@ func _process(delta: float) -> void:
 
 	var adaptive_offset: Vector3 = camera_offset + Vector3(
 		side_x_bias,
-		south_t * south_wall_lift,
+		south_t * (south_wall_lift + wall_lift_bonus),
 		-south_t * south_wall_pull_in
 	)
 

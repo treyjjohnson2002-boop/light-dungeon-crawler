@@ -5,22 +5,32 @@ extends RefCounted
 ## soft contact shadows under actors.
 
 static var _grit_normal: NoiseTexture2D
+static var _contact_shadow_mat: StandardMaterial3D
 
 
 static func _get_grit() -> NoiseTexture2D:
 	if _grit_normal == null:
 		var noise: FastNoiseLite = FastNoiseLite.new()
 		noise.noise_type = FastNoiseLite.TYPE_CELLULAR
-		noise.frequency = 0.045
-		noise.fractal_octaves = 3
+		noise.frequency = 0.055
+		noise.fractal_octaves = 2
 		_grit_normal = NoiseTexture2D.new()
-		_grit_normal.width = 256
-		_grit_normal.height = 256
+		_grit_normal.width = 128
+		_grit_normal.height = 128
 		_grit_normal.seamless = true
 		_grit_normal.as_normal_map = true
 		_grit_normal.bump_strength = 6.0
 		_grit_normal.noise = noise
 	return _grit_normal
+
+
+static func _get_contact_shadow_mat() -> StandardMaterial3D:
+	if _contact_shadow_mat == null:
+		_contact_shadow_mat = StandardMaterial3D.new()
+		_contact_shadow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_contact_shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_contact_shadow_mat.albedo_color = Color(0.0, 0.0, 0.0, 0.38)
+	return _contact_shadow_mat
 
 
 static func enhance_material(mat: StandardMaterial3D, grit_scale: float = 1.6, rim: float = 0.0) -> void:
@@ -92,12 +102,8 @@ static func enhance_enemy(enemy: Node3D) -> void:
 		disc.top_radius = radius
 		disc.bottom_radius = radius
 		disc.height = 0.01
-		disc.radial_segments = 20
-		var mat: StandardMaterial3D = StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.albedo_color = Color(0.0, 0.0, 0.0, 0.38)
-		disc.material = mat
+		disc.radial_segments = 14
+		disc.material = _get_contact_shadow_mat()
 		var mi: MeshInstance3D = MeshInstance3D.new()
 		mi.name = "ContactShadow"
 		mi.mesh = disc
