@@ -718,3 +718,71 @@ static func chest_lid(cache_key: String, width: float, height: float, depth: flo
 	var mesh: ArrayMesh = st.commit()
 	_mesh_cache[cache_key] = mesh
 	return mesh
+
+
+## Builds a curved or gently pointed Gothic/storybook arch ring in the XY plane
+## spanning [-span*0.5 .. +span*0.5] with springline at Y=0 and crown at Y=rise.
+static func arch_ring(
+	cache_key: String,
+	span: float,
+	rise: float,
+	thickness: float = 0.22,
+	depth: float = 0.42,
+	segments: int = 8,
+	pointed: bool = false
+) -> ArrayMesh:
+	if _mesh_cache.has(cache_key):
+		return _mesh_cache[cache_key]
+
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var half_w: float = span * 0.5
+	var hd: float = depth * 0.5
+	var segs: int = maxi(4, segments)
+
+	var in_f: Array = []
+	var in_b: Array = []
+	var out_f: Array = []
+	var out_b: Array = []
+	var dirs: Array = []
+
+	for i in range(segs + 1):
+		var u: float = float(i) / float(segs)
+		var ang: float = PI * (1.0 - u)
+		var ca: float = cos(ang)
+		var sa: float = sin(ang)
+		var ix: float = ca * half_w
+		var iy: float = sa * rise
+		if pointed:
+			var peak: float = 1.0 - absf(u * 2.0 - 1.0)
+			iy += peak * peak * rise * 0.30
+		var d2: Vector2 = Vector2(ca, sa).normalized()
+		var ox: float = ix + d2.x * thickness
+		var oy: float = iy + d2.y * thickness
+		dirs.append(Vector3(d2.x, d2.y, 0.0))
+		in_f.append(Vector3(ix, iy, hd))
+		in_b.append(Vector3(ix, iy, -hd))
+		out_f.append(Vector3(ox, oy, hd))
+		out_b.append(Vector3(ox, oy, -hd))
+
+	for i in range(segs):
+		var sh0: float = 0.90 + sin(PI * float(i) / float(segs)) * 0.16
+		var sh1: float = 0.90 + sin(PI * float(i + 1) / float(segs)) * 0.16
+		var out_dir: Vector3 = ((dirs[i] as Vector3) + (dirs[i + 1] as Vector3)).normalized()
+		# Front face (+Z)
+		_add_quad(st, in_f[i], out_f[i], out_f[i + 1], in_f[i + 1], Vector3.BACK, sh0, sh0, sh1, sh1)
+		# Back face (-Z)
+		_add_quad(st, in_b[i + 1], out_b[i + 1], out_b[i], in_b[i], Vector3.FORWARD, sh1 * 0.92, sh1 * 0.92, sh0 * 0.92, sh0 * 0.92)
+		# Outer rim
+		_add_quad(st, out_f[i], out_b[i], out_b[i + 1], out_f[i + 1], out_dir, sh0 * 1.04, sh0 * 1.04, sh1 * 1.04, sh1 * 1.04)
+		# Inner soffit
+		_add_quad(st, in_b[i], in_f[i], in_f[i + 1], in_b[i + 1], -out_dir, sh0 * 0.84, sh0 * 0.84, sh1 * 0.84, sh1 * 0.84)
+
+	# Bottom springline end caps
+	_add_quad(st, in_b[0], out_b[0], out_f[0], in_f[0], Vector3.DOWN, 0.82, 0.82, 0.82, 0.82)
+	_add_quad(st, in_f[segs], out_f[segs], out_b[segs], in_b[segs], Vector3.DOWN, 0.82, 0.82, 0.82, 0.82)
+
+	var mesh: ArrayMesh = st.commit()
+	_mesh_cache[cache_key] = mesh
+	return mesh

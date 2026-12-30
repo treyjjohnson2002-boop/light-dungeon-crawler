@@ -107,6 +107,8 @@ var _last_spell_color: Color = Color(0.45, 0.85, 1.0, 1.0)
 var _mobile_controls: MobileTouchControls = null
 var _pause_touch_button: Button = null
 var _pause_audio_button: Button = null
+var _pause_fov_slider: HSlider = null
+var _pause_fov_val_label: Label = null
 var _settings_overlay: CenterContainer = null
 var _settings_list: VBoxContainer = null
 var _touch_inv_bar: PanelContainer = null
@@ -129,6 +131,18 @@ var _level_up_reroll_btn: Button = null
 var _level_up_rerolls_left: int = 1
 var _level_up_card_nodes: Array = []
 
+var _hp_flair_bar: ResourceBarFlair = null
+var _mana_flair_bar: ResourceBarFlair = null
+var _stamina_flair_bar: ResourceBarFlair = null
+
+var _inventory_backdrop: ColorRect = null
+var _inventory_panel: PanelContainer = null
+var _merchant_backdrop: ColorRect = null
+var _merchant_panel: PanelContainer = null
+var _merchant_buy_grid: GridContainer = null
+var _merchant_card_nodes: Array = []
+var _merchant_sell_card_nodes: Array = []
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -145,6 +159,10 @@ func _ready() -> void:
 
 	_setup_mobile_ui()
 	_setup_level_up_flair_ui()
+	_setup_resource_bars_flair_ui()
+	_setup_hud_chrome_flair_ui()
+	_setup_inventory_flair_ui()
+	_setup_merchant_flair_ui()
 
 	choice_btn_1.pressed.connect(func() -> void: _select_choice(0))
 	choice_btn_2.pressed.connect(func() -> void: _select_choice(1))
@@ -183,18 +201,26 @@ func _ready() -> void:
 	GameState.merchant_open_requested.connect(_on_merchant_open_requested)
 	GameState.touch_controls_changed.connect(_on_touch_controls_changed)
 	GameState.audio_settings_changed.connect(_refresh_pause_audio_label)
+	GameState.camera_settings_changed.connect(_refresh_pause_fov_ui)
+	GameState.achievement_unlocked.connect(_on_achievement_unlocked)
 	get_viewport().size_changed.connect(_sync_mobile_hud_layout)
 
 	var player: Player = _get_local_player()
 	if player:
 		if player.health:
 			_on_player_health_changed(player.peer_id, player.health.current_health, player.health.max_health)
+			if _hp_flair_bar and player.health.max_health > 0:
+				_hp_flair_bar.set_ratio(float(player.health.current_health) / float(player.health.max_health), true)
 		if player.progression:
 			_on_player_xp_changed(player.peer_id, player.progression.current_xp, player.progression.xp_to_next, player.progression.level)
 			var spell: Dictionary = player.progression.get_active_spell_info()
 			_on_player_element_changed(player.peer_id, str(spell["id"]), str(spell["label"]), spell["color"])
 		if player.inventory:
 			_on_player_inventory_changed(player.peer_id, player.inventory.get_snapshot())
+		if _stamina_flair_bar:
+			_stamina_flair_bar.set_ratio(player.get_stamina_ratio(), true)
+		if _mana_flair_bar:
+			_mana_flair_bar.set_ratio(player.get_mana_ratio(), true)
 	_style_stamina_bar()
 	_sync_mobile_hud_layout()
 	_sync_crosshair()
@@ -212,7 +238,7 @@ func _setup_mobile_ui() -> void:
 			pause_overlay.visible = false
 			if _settings_overlay:
 				_settings_overlay.visible = false
-			merchant_overlay.visible = false
+			_set_merchant_visible(false)
 			_open_inventory()
 	)
 	_mobile_controls.camera_toggle_requested.connect(_on_toggle_camera_pressed)
@@ -225,20 +251,70 @@ func _setup_mobile_ui() -> void:
 			_open_pause_menu()
 	)
 
+	# Pause menu FOV slider bar (50° - 130°) directly below Camera button
+	var fov_card: PanelContainer = PanelContainer.new()
+	fov_card.add_theme_stylebox_override("panel", _make_slot_style(Color(0.55, 0.62, 0.80, 0.45), Color(0.08, 0.09, 0.15, 0.86), 1))
+	var fov_margin: MarginContainer = MarginContainer.new()
+	fov_margin.add_theme_constant_override("margin_left", 10)
+	fov_margin.add_theme_constant_override("margin_right", 10)
+	fov_margin.add_theme_constant_override("margin_top", 5)
+	fov_margin.add_theme_constant_override("margin_bottom", 5)
+	fov_card.add_child(fov_margin)
+
+	var fov_vbox: VBoxContainer = VBoxContainer.new()
+	fov_vbox.add_theme_constant_override("separation", 3)
+	fov_margin.add_child(fov_vbox)
+
+	var fov_top: HBoxContainer = HBoxContainer.new()
+	fov_vbox.add_child(fov_top)
+
+	var fov_lbl: Label = Label.new()
+	fov_lbl.text = "Field of View (FOV)"
+	fov_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fov_lbl.add_theme_font_size_override("font_size", 12)
+	fov_lbl.add_theme_color_override("font_color", Color(0.90, 0.92, 0.98, 1.0))
+	fov_top.add_child(fov_lbl)
+
+	_pause_fov_val_label = Label.new()
+	_pause_fov_val_label.text = "%d°" % int(round(GameState.camera_fov))
+	_pause_fov_val_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_pause_fov_val_label.add_theme_font_size_override("font_size", 12)
+	_pause_fov_val_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.48, 1.0))
+	fov_top.add_child(_pause_fov_val_label)
+
+	_pause_fov_slider = HSlider.new()
+	_pause_fov_slider.min_value = 50.0
+	_pause_fov_slider.max_value = 130.0
+	_pause_fov_slider.step = 1.0
+	_pause_fov_slider.value = GameState.camera_fov
+	_pause_fov_slider.custom_minimum_size = Vector2(0, 22)
+	_pause_fov_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pause_fov_slider.value_changed.connect(func(v: float) -> void:
+		if _pause_fov_val_label:
+			_pause_fov_val_label.text = "%d°" % int(round(v))
+		GameState.set_camera_fov(v, false)
+	)
+	_pause_fov_slider.drag_ended.connect(func(_changed: bool) -> void:
+		GameState.set_camera_fov(_pause_fov_slider.value, true)
+	)
+	fov_vbox.add_child(_pause_fov_slider)
+	pause_vbox.add_child(fov_card)
+	var cam_idx: int = pause_camera_button.get_index()
+	pause_vbox.move_child(fov_card, cam_idx + 1)
+
 	# Pause menu button to cycle Touch Controls (Auto / On / Off)
 	_pause_touch_button = Button.new()
 	_pause_touch_button.custom_minimum_size = Vector2(0, 38)
 	_pause_touch_button.pressed.connect(_on_toggle_touch_controls_pressed)
 	pause_vbox.add_child(_pause_touch_button)
-	var cam_idx: int = pause_camera_button.get_index()
-	pause_vbox.move_child(_pause_touch_button, cam_idx + 1)
+	pause_vbox.move_child(_pause_touch_button, cam_idx + 2)
 
 	# Pause menu button to open Settings (Audio Volumes, Camera Sensitivity, Brightness)
 	_pause_audio_button = Button.new()
 	_pause_audio_button.custom_minimum_size = Vector2(0, 38)
 	_pause_audio_button.pressed.connect(_open_settings_from_pause)
 	pause_vbox.add_child(_pause_audio_button)
-	pause_vbox.move_child(_pause_audio_button, cam_idx + 2)
+	pause_vbox.move_child(_pause_audio_button, cam_idx + 3)
 
 	_setup_settings_overlay()
 
@@ -379,7 +455,9 @@ func _add_hud_settings_slider(
 	step_val: float,
 	initial_val: float,
 	on_live_change: Callable,
-	on_commit: Callable
+	on_commit: Callable,
+	value_scale: float = 100.0,
+	value_suffix: String = "%"
 ) -> void:
 	var card: PanelContainer = PanelContainer.new()
 	card.add_theme_stylebox_override("panel", _make_slot_style(Color(0.45, 0.44, 0.58, 0.35), Color(0.08, 0.09, 0.14, 0.82), 1))
@@ -405,7 +483,7 @@ func _add_hud_settings_slider(
 	top_row.add_child(name_lbl)
 
 	var val_lbl: Label = Label.new()
-	val_lbl.text = "%d%%" % int(round(initial_val * 100.0))
+	val_lbl.text = "%d%s" % [int(round(initial_val * value_scale)), value_suffix]
 	val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	val_lbl.add_theme_font_size_override("font_size", 12)
 	val_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.48, 1.0))
@@ -419,7 +497,7 @@ func _add_hud_settings_slider(
 	slider.custom_minimum_size = Vector2(0, 24)
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.value_changed.connect(func(v: float) -> void:
-		val_lbl.text = "%d%%" % int(round(v * 100.0))
+		val_lbl.text = "%d%s" % [int(round(v * value_scale)), value_suffix]
 		on_live_change.call(v)
 	)
 	slider.drag_ended.connect(func(_changed: bool) -> void:
@@ -494,6 +572,12 @@ func _populate_settings_overlay() -> void:
 
 	_add_hud_settings_header("Display", Color(1.0, 0.88, 0.56, 1.0))
 	_add_hud_settings_slider(
+		"Field of View (FOV)", 50.0, 130.0, 1.0, GameState.camera_fov,
+		func(v: float) -> void: GameState.set_camera_fov(v, false),
+		func(v: float) -> void: GameState.set_camera_fov(v, true),
+		1.0, "°"
+	)
+	_add_hud_settings_slider(
 		"Brightness", 0.6, 1.6, 0.05, GameState.brightness_level,
 		func(v: float) -> void: GameState.set_brightness_level(v, false),
 		func(v: float) -> void: GameState.set_brightness_level(v, true)
@@ -539,6 +623,13 @@ func _refresh_pause_audio_label() -> void:
 		_pause_audio_button.text = "Settings (Sound: %s)" % GameState.get_audio_mode_label()
 
 
+func _refresh_pause_fov_ui() -> void:
+	if _pause_fov_slider and not is_equal_approx(_pause_fov_slider.value, GameState.camera_fov):
+		_pause_fov_slider.set_value_no_signal(GameState.camera_fov)
+	if _pause_fov_val_label:
+		_pause_fov_val_label.text = "%d°" % int(round(GameState.camera_fov))
+
+
 func _sync_mobile_hud_layout() -> void:
 	var touch_on: bool = GameState.is_touch_controls_active()
 	var vp_size: Vector2 = get_viewport().get_visible_rect().size
@@ -581,11 +672,11 @@ func _sync_mobile_hud_layout() -> void:
 			event_margin.anchor_top = 1.0
 			event_margin.anchor_bottom = 1.0
 			event_margin.offset_left = 0.0
-			event_margin.offset_right = 880.0
-			event_margin.offset_top = -50.0
+			event_margin.offset_right = 640.0
+			event_margin.offset_top = -64.0
 			event_margin.offset_bottom = 0.0
 			event_margin.add_theme_constant_override("margin_left", 16)
-			event_margin.add_theme_constant_override("margin_bottom", 16)
+			event_margin.add_theme_constant_override("margin_bottom", 14)
 			event_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 
 	if quit_button:
@@ -617,12 +708,327 @@ func _sync_mobile_hud_layout() -> void:
 		bag_header_label.text = "Backpack (Tap to inspect, Tap again to Use/Equip):" if touch_on else "Backpack (Left-Click: Use/Equip  |  Right-Click: Remove):"
 	if close_inv_button:
 		close_inv_button.text = "Close Inventory" if touch_on else "Close Inventory (I / Tab)"
-		close_inv_button.custom_minimum_size = Vector2(0, 42 if touch_on else 36)
+		close_inv_button.custom_minimum_size = Vector2(280, 42 if touch_on else 40)
 	if _touch_inv_bar:
 		_touch_inv_bar.visible = touch_on
 	_refresh_pause_touch_label()
 	_refresh_pause_audio_label()
 	_refresh_pause_camera_label()
+	_resize_fullscreenish_modals()
+
+
+func _setup_resource_bars_flair_ui() -> void:
+	var stats_panel: PanelContainer = get_node_or_null("MarginContainer/VBoxContainer/StatsPanel") as PanelContainer
+	var stats_vbox: VBoxContainer = get_node_or_null("MarginContainer/VBoxContainer/StatsPanel/StatsVBox") as VBoxContainer
+	if stats_panel:
+		var panel_sb: StyleBoxFlat = StyleBoxFlat.new()
+		panel_sb.bg_color = Color(0.06, 0.055, 0.11, 0.86)
+		panel_sb.border_width_left = 1
+		panel_sb.border_width_top = 2
+		panel_sb.border_width_right = 1
+		panel_sb.border_width_bottom = 1
+		panel_sb.border_color = Color(0.92, 0.74, 0.30, 0.52)
+		panel_sb.corner_radius_top_left = 12
+		panel_sb.corner_radius_top_right = 12
+		panel_sb.corner_radius_bottom_left = 12
+		panel_sb.corner_radius_bottom_right = 12
+		panel_sb.content_margin_left = 12
+		panel_sb.content_margin_right = 12
+		panel_sb.content_margin_top = 10
+		panel_sb.content_margin_bottom = 10
+		panel_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.36)
+		panel_sb.shadow_size = 10
+		panel_sb.shadow_offset = Vector2(0, 4)
+		stats_panel.add_theme_stylebox_override("panel", panel_sb)
+		stats_panel.custom_minimum_size = Vector2(304, 0)
+
+	if stats_vbox == null:
+		return
+
+	stats_vbox.add_theme_constant_override("separation", 5)
+
+	# Keep all stat labels crisp and bounded so StatsPanel never overlaps the top-center Zone banner
+	for stat_lbl in [hp_label, xp_label, dash_label, mana_label, ranged_label, loot_summary_label, buff_label]:
+		if stat_lbl:
+			stat_lbl.custom_minimum_size.x = 278.0
+			stat_lbl.clip_text = true
+			stat_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			stat_lbl.add_theme_font_size_override("font_size", 11)
+			stat_lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.78))
+			stat_lbl.add_theme_constant_override("shadow_offset_y", 1)
+
+	# Upgrade HP bar with custom animated ResourceBarFlair
+	if hp_bar:
+		hp_bar.visible = false
+		_hp_flair_bar = ResourceBarFlair.new()
+		_hp_flair_bar.name = "HpFlairBar"
+		_hp_flair_bar.custom_minimum_size = Vector2(276, 22)
+		_hp_flair_bar.configure("hp")
+		stats_vbox.add_child(_hp_flair_bar)
+		stats_vbox.move_child(_hp_flair_bar, hp_bar.get_index() + 1)
+	if hp_label:
+		hp_label.add_theme_font_size_override("font_size", 13)
+		hp_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.82, 1.0))
+		hp_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.75))
+		hp_label.add_theme_constant_override("shadow_offset_y", 1)
+
+	# Upgrade Stamina bar with custom animated ResourceBarFlair
+	if dash_bar:
+		dash_bar.visible = false
+		_stamina_flair_bar = ResourceBarFlair.new()
+		_stamina_flair_bar.name = "StaminaFlairBar"
+		_stamina_flair_bar.custom_minimum_size = Vector2(276, 18)
+		_stamina_flair_bar.configure("stamina")
+		stats_vbox.add_child(_stamina_flair_bar)
+		stats_vbox.move_child(_stamina_flair_bar, dash_bar.get_index() + 1)
+	if dash_label:
+		dash_label.add_theme_font_size_override("font_size", 12)
+		dash_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.75))
+		dash_label.add_theme_constant_override("shadow_offset_y", 1)
+
+	# Upgrade Mana bar with custom animated ResourceBarFlair
+	if mana_bar:
+		mana_bar.visible = false
+		_mana_flair_bar = ResourceBarFlair.new()
+		_mana_flair_bar.name = "ManaFlairBar"
+		_mana_flair_bar.custom_minimum_size = Vector2(276, 18)
+		_mana_flair_bar.configure("mana")
+		stats_vbox.add_child(_mana_flair_bar)
+		stats_vbox.move_child(_mana_flair_bar, mana_bar.get_index() + 1)
+	if mana_label:
+		mana_label.add_theme_font_size_override("font_size", 12)
+		mana_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.75))
+		mana_label.add_theme_constant_override("shadow_offset_y", 1)
+
+
+func _setup_hud_chrome_flair_ui() -> void:
+	# 1. Top-Center Zone & Objective Banner Panel
+	var zone_panel: PanelContainer = get_node_or_null("TopCenterContainer/TopVBox/ZonePanel") as PanelContainer
+	if zone_panel:
+		var z_sb: StyleBoxFlat = StyleBoxFlat.new()
+		z_sb.bg_color = Color(0.06, 0.055, 0.11, 0.86)
+		z_sb.border_width_left = 1
+		z_sb.border_width_top = 2
+		z_sb.border_width_right = 1
+		z_sb.border_width_bottom = 1
+		z_sb.border_color = Color(0.95, 0.76, 0.32, 0.68)
+		z_sb.corner_radius_top_left = 12
+		z_sb.corner_radius_top_right = 12
+		z_sb.corner_radius_bottom_left = 12
+		z_sb.corner_radius_bottom_right = 12
+		z_sb.content_margin_left = 18
+		z_sb.content_margin_right = 18
+		z_sb.content_margin_top = 8
+		z_sb.content_margin_bottom = 8
+		z_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.40)
+		z_sb.shadow_size = 12
+		z_sb.shadow_offset = Vector2(0, 4)
+		zone_panel.add_theme_stylebox_override("panel", z_sb)
+	if zone_label:
+		zone_label.add_theme_font_size_override("font_size", 14)
+		zone_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
+		zone_label.add_theme_constant_override("shadow_offset_y", 1)
+	if objective_label:
+		objective_label.add_theme_font_size_override("font_size", 12)
+		objective_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.85))
+		objective_label.add_theme_constant_override("shadow_offset_y", 1)
+
+	# 2. Top-Center Boss Health Panel & Bar
+	if boss_panel:
+		var b_sb: StyleBoxFlat = StyleBoxFlat.new()
+		b_sb.bg_color = Color(0.09, 0.045, 0.08, 0.90)
+		b_sb.border_width_left = 1
+		b_sb.border_width_top = 3
+		b_sb.border_width_right = 1
+		b_sb.border_width_bottom = 1
+		b_sb.border_color = Color(1.0, 0.34, 0.24, 0.85)
+		b_sb.corner_radius_top_left = 12
+		b_sb.corner_radius_top_right = 12
+		b_sb.corner_radius_bottom_left = 12
+		b_sb.corner_radius_bottom_right = 12
+		b_sb.content_margin_left = 16
+		b_sb.content_margin_right = 16
+		b_sb.content_margin_top = 8
+		b_sb.content_margin_bottom = 10
+		b_sb.shadow_color = Color(0.85, 0.16, 0.12, 0.28)
+		b_sb.shadow_size = 14
+		b_sb.shadow_offset = Vector2(0, 4)
+		boss_panel.add_theme_stylebox_override("panel", b_sb)
+	if boss_name_label:
+		boss_name_label.add_theme_font_size_override("font_size", 13)
+		boss_name_label.add_theme_color_override("font_color", Color(1.0, 0.86, 0.72, 1.0))
+		boss_name_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
+		boss_name_label.add_theme_constant_override("shadow_offset_y", 1)
+	if boss_hp_bar:
+		var bh_bg: StyleBoxFlat = StyleBoxFlat.new()
+		bh_bg.bg_color = Color(0.08, 0.03, 0.05, 0.96)
+		bh_bg.set_border_width_all(1)
+		bh_bg.border_color = Color(0.95, 0.64, 0.28, 0.72)
+		bh_bg.set_corner_radius_all(5)
+		boss_hp_bar.add_theme_stylebox_override("background", bh_bg)
+		var bh_fill: StyleBoxFlat = StyleBoxFlat.new()
+		bh_fill.bg_color = Color(0.92, 0.18, 0.22, 1.0)
+		bh_fill.set_corner_radius_all(4)
+		boss_hp_bar.add_theme_stylebox_override("fill", bh_fill)
+
+	# 3. Room Announcement Banner Panel
+	var banner_panel: PanelContainer = get_node_or_null("BannerContainer/BannerPanel") as PanelContainer
+	if banner_panel:
+		var bn_sb: StyleBoxFlat = StyleBoxFlat.new()
+		bn_sb.bg_color = Color(0.06, 0.055, 0.12, 0.92)
+		bn_sb.border_width_left = 2
+		bn_sb.border_width_top = 2
+		bn_sb.border_width_right = 2
+		bn_sb.border_width_bottom = 2
+		bn_sb.border_color = Color(0.98, 0.78, 0.30, 0.80)
+		bn_sb.corner_radius_top_left = 14
+		bn_sb.corner_radius_top_right = 14
+		bn_sb.corner_radius_bottom_left = 14
+		bn_sb.corner_radius_bottom_right = 14
+		bn_sb.content_margin_left = 24
+		bn_sb.content_margin_right = 24
+		bn_sb.content_margin_top = 10
+		bn_sb.content_margin_bottom = 10
+		bn_sb.shadow_color = Color(0.95, 0.72, 0.20, 0.24)
+		bn_sb.shadow_size = 16
+		bn_sb.shadow_offset = Vector2(0, 4)
+		banner_panel.add_theme_stylebox_override("panel", bn_sb)
+	if banner_label:
+		banner_label.add_theme_font_size_override("font_size", 18)
+		banner_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.88))
+		banner_label.add_theme_constant_override("shadow_offset_y", 2)
+
+	# 4. Compact Obsidian-and-Gold Keycap Controls Card (replaces tall grey text block)
+	var controls_panel: PanelContainer = get_node_or_null("ControlsMargin/ControlsPanel") as PanelContainer
+	var legacy_ctrl_lbl: Label = get_node_or_null("ControlsMargin/ControlsPanel/ControlsLabel") as Label
+	if controls_margin:
+		controls_margin.offset_left = -246.0
+		controls_margin.offset_bottom = 270.0
+	if controls_panel:
+		var c_sb: StyleBoxFlat = StyleBoxFlat.new()
+		c_sb.bg_color = Color(0.06, 0.055, 0.11, 0.82)
+		c_sb.border_width_left = 1
+		c_sb.border_width_top = 2
+		c_sb.border_width_right = 1
+		c_sb.border_width_bottom = 1
+		c_sb.border_color = Color(0.92, 0.74, 0.30, 0.48)
+		c_sb.corner_radius_top_left = 12
+		c_sb.corner_radius_top_right = 12
+		c_sb.corner_radius_bottom_left = 12
+		c_sb.corner_radius_bottom_right = 12
+		c_sb.content_margin_left = 10
+		c_sb.content_margin_right = 10
+		c_sb.content_margin_top = 8
+		c_sb.content_margin_bottom = 8
+		c_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.34)
+		c_sb.shadow_size = 10
+		c_sb.shadow_offset = Vector2(0, 4)
+		controls_panel.add_theme_stylebox_override("panel", c_sb)
+
+		if legacy_ctrl_lbl:
+			legacy_ctrl_lbl.visible = false
+
+		var ctrl_vbox: VBoxContainer = VBoxContainer.new()
+		ctrl_vbox.name = "ControlsCardVBox"
+		ctrl_vbox.add_theme_constant_override("separation", 3)
+		controls_panel.add_child(ctrl_vbox)
+
+		var hdr: Label = Label.new()
+		hdr.text = "CONTROLS"
+		hdr.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		hdr.add_theme_font_size_override("font_size", 11)
+		hdr.add_theme_color_override("font_color", Color(1.0, 0.88, 0.52, 0.96))
+		ctrl_vbox.add_child(hdr)
+
+		var c_div: ColorRect = ColorRect.new()
+		c_div.custom_minimum_size = Vector2(0, 1)
+		c_div.color = Color(0.95, 0.76, 0.32, 0.30)
+		ctrl_vbox.add_child(c_div)
+
+		var key_sb: StyleBoxFlat = StyleBoxFlat.new()
+		key_sb.bg_color = Color(0.14, 0.13, 0.22, 0.95)
+		key_sb.border_width_left = 1
+		key_sb.border_width_top = 1
+		key_sb.border_width_right = 1
+		key_sb.border_width_bottom = 2
+		key_sb.border_color = Color(0.86, 0.70, 0.32, 0.55)
+		key_sb.corner_radius_top_left = 4
+		key_sb.corner_radius_top_right = 4
+		key_sb.corner_radius_bottom_left = 4
+		key_sb.corner_radius_bottom_right = 4
+		key_sb.content_margin_left = 5
+		key_sb.content_margin_right = 5
+		key_sb.content_margin_top = 1
+		key_sb.content_margin_bottom = 1
+
+		var rows: Array = [
+			["WASD", "Move"],
+			["LMB / RMB", "Attack / Special"],
+			["Q", "Cycle Spell / Infusion"],
+			["Space / Shift", "Jump / Dash"],
+			["H / M", "HP / Mana Potion"],
+			["E", "Door / Chest / Trader"],
+			["I / Tab", "Inventory & Armory"],
+			["V", "1st-Person Camera"],
+			["Esc / P", "Pause & FOV"],
+		]
+		for row_data in rows:
+			var r_hbox: HBoxContainer = HBoxContainer.new()
+			r_hbox.add_theme_constant_override("separation", 7)
+			ctrl_vbox.add_child(r_hbox)
+
+			var cap: PanelContainer = PanelContainer.new()
+			cap.custom_minimum_size = Vector2(78, 0)
+			cap.add_theme_stylebox_override("panel", key_sb)
+			r_hbox.add_child(cap)
+
+			var k_lbl: Label = Label.new()
+			k_lbl.text = str(row_data[0])
+			k_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			k_lbl.add_theme_font_size_override("font_size", 10)
+			k_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.58, 1.0))
+			cap.add_child(k_lbl)
+
+			var a_lbl: Label = Label.new()
+			a_lbl.text = str(row_data[1])
+			a_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			a_lbl.add_theme_font_size_override("font_size", 10)
+			a_lbl.add_theme_color_override("font_color", Color(0.86, 0.88, 0.94, 0.94))
+			r_hbox.add_child(a_lbl)
+
+	# 5. Bottom-Left Event Log Toast Pill
+	if event_margin and event_label and event_label.get_parent() == event_margin:
+		var ev_panel: PanelContainer = PanelContainer.new()
+		ev_panel.name = "EventToastPanel"
+		ev_panel.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		ev_panel.size_flags_vertical = Control.SIZE_SHRINK_END
+		var ev_sb: StyleBoxFlat = StyleBoxFlat.new()
+		ev_sb.bg_color = Color(0.06, 0.055, 0.11, 0.84)
+		ev_sb.border_width_left = 3
+		ev_sb.border_width_top = 1
+		ev_sb.border_width_right = 1
+		ev_sb.border_width_bottom = 1
+		ev_sb.border_color = Color(0.95, 0.78, 0.34, 0.78)
+		ev_sb.corner_radius_top_left = 6
+		ev_sb.corner_radius_top_right = 10
+		ev_sb.corner_radius_bottom_left = 6
+		ev_sb.corner_radius_bottom_right = 10
+		ev_sb.content_margin_left = 12
+		ev_sb.content_margin_right = 14
+		ev_sb.content_margin_top = 7
+		ev_sb.content_margin_bottom = 7
+		ev_sb.shadow_color = Color(0.0, 0.0, 0.0, 0.38)
+		ev_sb.shadow_size = 10
+		ev_sb.shadow_offset = Vector2(0, 3)
+		ev_panel.add_theme_stylebox_override("panel", ev_sb)
+
+		event_margin.remove_child(event_label)
+		event_margin.add_child(ev_panel)
+		ev_panel.add_child(event_label)
+		event_label.add_theme_font_size_override("font_size", 12)
+		event_label.add_theme_color_override("font_color", Color(0.95, 0.92, 0.84, 1.0))
+		event_label.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.82))
+		event_label.add_theme_constant_override("shadow_offset_y", 1)
 
 
 func _style_stamina_bar() -> void:
@@ -651,6 +1057,32 @@ func _style_stamina_bar() -> void:
 		mp_fill.set_corner_radius_all(3)
 		mana_bar.add_theme_stylebox_override("fill", mp_fill)
 
+	if xp_bar:
+		var xp_bg := StyleBoxFlat.new()
+		xp_bg.bg_color = Color(0.08, 0.07, 0.14, 0.92)
+		xp_bg.set_border_width_all(1)
+		xp_bg.border_color = Color(0.74, 0.62, 0.28, 0.60)
+		xp_bg.set_corner_radius_all(4)
+		xp_bar.add_theme_stylebox_override("background", xp_bg)
+
+		var xp_fill := StyleBoxFlat.new()
+		xp_fill.bg_color = Color(0.96, 0.78, 0.28, 1.0)
+		xp_fill.set_corner_radius_all(4)
+		xp_bar.add_theme_stylebox_override("fill", xp_fill)
+
+	if ranged_bar:
+		var rg_bg := StyleBoxFlat.new()
+		rg_bg.bg_color = Color(0.07, 0.07, 0.13, 0.92)
+		rg_bg.set_border_width_all(1)
+		rg_bg.border_color = Color(0.50, 0.56, 0.74, 0.55)
+		rg_bg.set_corner_radius_all(4)
+		ranged_bar.add_theme_stylebox_override("background", rg_bg)
+
+		var rg_fill := StyleBoxFlat.new()
+		rg_fill.bg_color = Color(0.68, 0.56, 1.0, 1.0)
+		rg_fill.set_corner_radius_all(4)
+		ranged_bar.add_theme_stylebox_override("fill", rg_fill)
+
 
 func _process(delta: float) -> void:
 	var touch_on: bool = GameState.is_touch_controls_active()
@@ -660,14 +1092,20 @@ func _process(delta: float) -> void:
 		var stam_max: float = player.get_max_stamina()
 		var bow_drawing: bool = player.is_bow_drawing()
 		var bow_draw_pct: int = int(round(player.get_bow_draw_ratio() * 100.0))
+		var stam_exhausted: bool = player.is_stamina_exhausted()
 		dash_bar.value = player.get_stamina_ratio() * 100.0
-		if bow_drawing:
+		if _stamina_flair_bar:
+			_stamina_flair_bar.set_ratio(player.get_stamina_ratio())
+			_stamina_flair_bar.set_state(player.is_stamina_flashing() or stam_exhausted, bow_drawing, Color(1.0, 0.84, 0.32, 1.0))
+		if stam_exhausted:
+			dash_label.text = "Stamina: %d / %d (Exhausted — Recovering...)" % [int(round(stam_cur)), int(round(stam_max))]
+		elif bow_drawing:
 			dash_label.text = "Stamina: %d / %d (Holding Bow!)" % [int(round(stam_cur)), int(round(stam_max))]
 		elif touch_on:
 			dash_label.text = "Stamina: %d / %d" % [int(round(stam_cur)), int(round(stam_max))]
 		else:
 			dash_label.text = "Stamina: %d / %d (Shift Dash | Space Jump)" % [int(round(stam_cur)), int(round(stam_max))]
-		if player.is_stamina_flashing():
+		if stam_exhausted or player.is_stamina_flashing():
 			dash_label.add_theme_color_override("font_color", Color(1.0, 0.34, 0.30, 1.0))
 		elif bow_drawing:
 			dash_label.add_theme_color_override("font_color", Color(1.0, 0.84, 0.32, 1.0))
@@ -686,6 +1124,9 @@ func _process(delta: float) -> void:
 		var mp_full: int = int(round(player.get_spell_charge_full_cost()))
 		if mana_bar:
 			mana_bar.value = player.get_mana_ratio() * 100.0
+		if _mana_flair_bar:
+			_mana_flair_bar.set_ratio(player.get_mana_ratio())
+			_mana_flair_bar.set_state(player.is_mana_flashing(), spell_charging, Color(0.76, 0.56, 1.0, 1.0))
 		if mana_label:
 			if player.is_mana_flashing():
 				mana_label.text = "Mana: %d / %d (Not Enough Mana!)" % [int(round(mp_cur)), int(round(mp_max))]
@@ -711,6 +1152,8 @@ func _process(delta: float) -> void:
 		var w_tag: String = w_class.to_upper()
 		var bow_ring_tag: String = str(cm.get("bow_ring_tag", ""))
 		var bow_ring_col: Color = cm.get("bow_ring_color", Color(0.95, 0.86, 0.62, 1.0))
+		var melee_ring_tag: String = str(cm.get("melee_ring_tag", ""))
+		var melee_ring_col: Color = cm.get("melee_ring_color", Color(0.95, 0.86, 0.62, 1.0))
 		var pitch_deg: int = int(round(float(cm["pitch_deg"])))
 		var pitch_txt: String = "  |  Aim %+d°" % pitch_deg if abs(pitch_deg) >= 3 else ""
 		if bow_drawing:
@@ -740,8 +1183,11 @@ func _process(delta: float) -> void:
 		elif w_class == "bow" and not bow_ring_tag.is_empty():
 			ranged_label.text = "%s: %s / %s [%s]%s" % [w_tag, str(cm["lmb"]), str(cm["rmb"]), bow_ring_tag, pitch_txt]
 			ranged_label.add_theme_color_override("font_color", bow_ring_col.lerp(Color.WHITE, 0.25))
+		elif not (w_class in ["bow", "staff", "wand"]) and not melee_ring_tag.is_empty():
+			ranged_label.text = "%s: %s / %s [%s]%s" % [w_tag, str(cm["lmb"]), str(cm["rmb"]), melee_ring_tag, pitch_txt]
+			ranged_label.add_theme_color_override("font_color", melee_ring_col.lerp(Color.WHITE, 0.25))
 		else:
-			ranged_label.text = "%s: %s / %s%s" % [w_tag, str(cm["lmb"]), str(cm["rmb"]), pitch_txt] if touch_on else "%s: %s / %s (Equip Staff/Wand/Ring for Spells)%s" % [w_tag, str(cm["lmb"]), str(cm["rmb"]), pitch_txt]
+			ranged_label.text = "%s: %s / %s%s" % [w_tag, str(cm["lmb"]), str(cm["rmb"]), pitch_txt] if touch_on else "%s: %s / %s (Equip Staff/Wand for Spells)%s" % [w_tag, str(cm["lmb"]), str(cm["rmb"]), pitch_txt]
 			ranged_label.add_theme_color_override("font_color", Color(0.95, 0.86, 0.62, 1.0))
 		var status_parts: Array = []
 		var status_col: Color = Color(1.0, 0.65, 0.2, 1.0)
@@ -889,9 +1335,10 @@ func _open_pause_menu() -> void:
 	var lvl: int = player.progression.level if (player and player.progression) else 1
 	var z_name: String = GameState.current_zone_name if not GameState.current_zone_name.is_empty() else "Hall of Awakening"
 	var diff_name: String = str(GameState.get_difficulty_info()["name"])
-	pause_status_label.text = "Room %d/%d: %s [%s]  |  Lv %d  |  Treasury: %dg" % [GameState.current_level_index, GameState.TOTAL_RUN_ROOMS, z_name, diff_name, lvl, GameState.banked_gold]
+	pause_status_label.text = "Room %d/%d: %s [%s]  |  Lv %d  |  Treasury: %dg" % [GameState.current_level_index, GameState.get_active_run_rooms(), z_name, diff_name, lvl, GameState.banked_gold]
 	pause_difficulty_button.text = "Difficulty: %s (Unlocked: %d/4)" % [diff_name, GameState.highest_unlocked_difficulty]
 	_refresh_pause_camera_label()
+	_refresh_pause_fov_ui()
 	_refresh_pause_audio_label()
 	pause_overlay.visible = true
 	get_tree().paused = true
@@ -921,8 +1368,8 @@ func _on_difficulty_select_requested(newly_unlocked_tier: int, can_continue_gear
 
 func _open_difficulty_menu(newly_unlocked_tier: int, can_continue_gear: bool) -> void:
 	tooltip_panel.visible = false
-	inventory_overlay.visible = false
-	merchant_overlay.visible = false
+	_set_inventory_visible(false)
+	_set_merchant_visible(false)
 	pause_overlay.visible = false
 
 	var next_loop: int = GameState.current_run_loop + 1
@@ -939,10 +1386,10 @@ func _open_difficulty_menu(newly_unlocked_tier: int, can_continue_gear: bool) ->
 		diff_subtitle_label.text = "Continue into Run %d (+%d%% HP, +%d%% DMG, +%d%% SPD) or return to Main Menu for your Victory Scene:" % [next_loop, next_hp_pct, next_dmg_pct, next_spd_pct]
 	else:
 		diff_title_label.text = "DIFFICULTY TIERS (%d / %d Unlocked)" % [GameState.highest_unlocked_difficulty, GameState.DIFFICULTY_TIERS.size()]
-		diff_subtitle_label.text = "Beat a %d-room run (5 Bosses) to unlock the next Difficulty Tier (starts a fresh run):" % GameState.TOTAL_RUN_ROOMS
+		diff_subtitle_label.text = "Beat a %d-room dungeon run to unlock the next Difficulty Tier (starts a fresh run):" % GameState.get_active_run_rooms()
 
-	keep_gear_check.visible = can_continue_gear
-	keep_gear_check.button_pressed = can_continue_gear
+	keep_gear_check.visible = false
+	keep_gear_check.button_pressed = false
 	diff_victory_button.visible = can_continue_gear
 	diff_cancel_button.text = "Stay in Boss Room" if can_continue_gear else "Cancel"
 
@@ -997,11 +1444,10 @@ func _on_diff_victory_pressed() -> void:
 	GameState.request_victory_menu()
 
 
-func _select_difficulty_tier(tier: int, allow_keep: bool) -> void:
-	var keep_gear: bool = allow_keep and keep_gear_check.button_pressed
+func _select_difficulty_tier(tier: int, _allow_keep: bool) -> void:
 	difficulty_overlay.visible = false
 	get_tree().paused = false
-	GameState.choose_next_difficulty(tier, keep_gear)
+	GameState.choose_next_difficulty(tier, false)
 
 
 func _close_difficulty_menu() -> void:
@@ -1010,22 +1456,59 @@ func _close_difficulty_menu() -> void:
 		get_tree().paused = false
 
 
+func _set_inventory_visible(vis: bool) -> void:
+	if inventory_overlay:
+		inventory_overlay.visible = vis
+	if _inventory_backdrop:
+		_inventory_backdrop.visible = vis
+
+
+func _set_merchant_visible(vis: bool) -> void:
+	if merchant_overlay:
+		merchant_overlay.visible = vis
+	if _merchant_backdrop:
+		_merchant_backdrop.visible = vis
+
+
+func _get_fullscreenish_panel_size() -> Vector2:
+	var vp_size: Vector2 = get_viewport().get_visible_rect().size
+	return Vector2(
+		clampf(vp_size.x * 0.90, 660.0, 1480.0),
+		clampf(vp_size.y * 0.88, 460.0, 940.0)
+	)
+
+
+func _resize_fullscreenish_modals() -> void:
+	var target_sz: Vector2 = _get_fullscreenish_panel_size()
+	if _inventory_panel:
+		_inventory_panel.custom_minimum_size = target_sz
+	if _merchant_panel:
+		_merchant_panel.custom_minimum_size = target_sz
+	if hero_preview_rect:
+		var compact: bool = target_sz.y < 560.0 or target_sz.x < 880.0
+		hero_preview_rect.custom_minimum_size = Vector2(128, 128) if compact else Vector2(168, 168)
+
+
 func _open_inventory() -> void:
 	tooltip_panel.visible = false
-	merchant_overlay.visible = false
+	_set_merchant_visible(false)
 	_clear_touch_inv_selection()
 	var player: Player = _get_local_player()
 	if player and player.inventory:
 		_last_inv_snapshot = player.inventory.get_snapshot()
+	_resize_fullscreenish_modals()
 	_refresh_inventory_panel()
-	inventory_overlay.visible = true
+	var was_open: bool = inventory_overlay.visible
+	_set_inventory_visible(true)
 	get_tree().paused = true
+	if not was_open:
+		_animate_modal_entrance(_inventory_backdrop, _inventory_panel)
 
 
 func _close_inventory() -> void:
 	tooltip_panel.visible = false
 	_clear_touch_inv_selection()
-	inventory_overlay.visible = false
+	_set_inventory_visible(false)
 	if not level_up_overlay.visible and not merchant_overlay.visible and not pause_overlay.visible and not difficulty_overlay.visible:
 		get_tree().paused = false
 
@@ -1039,25 +1522,417 @@ func _on_merchant_open_requested(merchant_name: String) -> void:
 
 func _open_merchant_shop() -> void:
 	tooltip_panel.visible = false
-	inventory_overlay.visible = false
+	_set_inventory_visible(false)
 	pause_overlay.visible = false
 	_selected_merchant_sell_idx = -1
 	var player: Player = _get_local_player()
 	if player and player.inventory:
 		_last_inv_snapshot = player.inventory.get_snapshot()
+	_resize_fullscreenish_modals()
 	merchant_feedback_label.text = "\"Browse my elemental-warding wares or sell your spare dungeon spoils!\""
-	merchant_feedback_label.add_theme_color_override("font_color", Color(0.86, 0.88, 0.72, 1.0))
+	merchant_feedback_label.add_theme_color_override("font_color", Color(0.92, 0.88, 0.68, 1.0))
 	_refresh_merchant_panel()
-	merchant_overlay.visible = true
+	var was_open: bool = merchant_overlay.visible
+	_set_merchant_visible(true)
 	get_tree().paused = true
+	if not was_open:
+		_animate_modal_entrance(_merchant_backdrop, _merchant_panel, _merchant_card_nodes if _merchant_tab == "buy" else _merchant_sell_card_nodes)
 
 
 func _close_merchant_shop() -> void:
 	tooltip_panel.visible = false
 	_selected_merchant_sell_idx = -1
-	merchant_overlay.visible = false
+	_set_merchant_visible(false)
 	if not level_up_overlay.visible and not inventory_overlay.visible and not pause_overlay.visible and not difficulty_overlay.visible:
 		get_tree().paused = false
+
+
+func _make_ornate_frame_style(
+	border_col: Color = Color(0.98, 0.78, 0.30, 0.85),
+	shadow_col: Color = Color(0.95, 0.72, 0.20, 0.24),
+	pad_h: int = 24,
+	pad_v: int = 18
+) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(0.07, 0.065, 0.125, 0.96)
+	sb.border_width_left = 2
+	sb.border_width_top = 3
+	sb.border_width_right = 2
+	sb.border_width_bottom = 2
+	sb.border_color = border_col
+	sb.corner_radius_top_left = 18
+	sb.corner_radius_top_right = 18
+	sb.corner_radius_bottom_left = 18
+	sb.corner_radius_bottom_right = 18
+	sb.content_margin_left = pad_h
+	sb.content_margin_right = pad_h
+	sb.content_margin_top = pad_v
+	sb.content_margin_bottom = pad_v
+	sb.shadow_color = shadow_col
+	sb.shadow_size = 24
+	sb.shadow_offset = Vector2(0, 8)
+	return sb
+
+
+func _make_ornate_card_style(
+	accent: Color,
+	bg_col: Color,
+	top_border: int = 4,
+	corner_r: int = 12,
+	shadow_alpha: float = 0.16,
+	shadow_sz: int = 10
+) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = bg_col
+	sb.border_width_left = 2
+	sb.border_width_top = top_border
+	sb.border_width_right = 2
+	sb.border_width_bottom = 2
+	sb.border_color = accent
+	sb.corner_radius_top_left = corner_r
+	sb.corner_radius_top_right = corner_r
+	sb.corner_radius_bottom_left = corner_r
+	sb.corner_radius_bottom_right = corner_r
+	if shadow_alpha > 0.0:
+		sb.shadow_color = Color(accent.r, accent.g, accent.b, shadow_alpha)
+		sb.shadow_size = shadow_sz
+		sb.shadow_offset = Vector2(0, 4)
+	return sb
+
+
+func _make_stats_pill_style() -> StyleBoxFlat:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = Color(0.11, 0.11, 0.18, 0.90)
+	sb.border_width_left = 1
+	sb.border_width_top = 1
+	sb.border_width_right = 1
+	sb.border_width_bottom = 1
+	sb.border_color = Color(0.55, 0.58, 0.74, 0.36)
+	sb.corner_radius_top_left = 9
+	sb.corner_radius_top_right = 9
+	sb.corner_radius_bottom_left = 9
+	sb.corner_radius_bottom_right = 9
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	sb.content_margin_top = 7
+	sb.content_margin_bottom = 7
+	return sb
+
+
+func _make_gold_divider() -> ColorRect:
+	var div: ColorRect = ColorRect.new()
+	div.custom_minimum_size = Vector2(0, 2)
+	div.color = Color(0.98, 0.78, 0.30, 0.32)
+	return div
+
+
+func _style_ornate_button(btn: Button, accent: Color = Color(0.95, 0.76, 0.34, 1.0), active: bool = false) -> void:
+	if btn == null:
+		return
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var sb_norm: StyleBoxFlat = StyleBoxFlat.new()
+	sb_norm.bg_color = Color(0.24, 0.18, 0.36, 0.98) if active else Color(0.14, 0.12, 0.22, 0.94)
+	sb_norm.border_width_left = 1
+	sb_norm.border_width_top = 2 if active else 1
+	sb_norm.border_width_right = 1
+	sb_norm.border_width_bottom = 1
+	sb_norm.border_color = accent if active else Color(accent.r, accent.g, accent.b, 0.55)
+	sb_norm.corner_radius_top_left = 9
+	sb_norm.corner_radius_top_right = 9
+	sb_norm.corner_radius_bottom_left = 9
+	sb_norm.corner_radius_bottom_right = 9
+	sb_norm.content_margin_left = 14
+	sb_norm.content_margin_right = 14
+	sb_norm.content_margin_top = 6
+	sb_norm.content_margin_bottom = 6
+	if active:
+		sb_norm.shadow_color = Color(accent.r, accent.g, accent.b, 0.26)
+		sb_norm.shadow_size = 10
+		sb_norm.shadow_offset = Vector2(0, 2)
+	var sb_hover: StyleBoxFlat = sb_norm.duplicate()
+	sb_hover.bg_color = Color(0.28, 0.21, 0.42, 0.98)
+	sb_hover.border_color = accent.lerp(Color.WHITE, 0.24)
+	var sb_dis: StyleBoxFlat = sb_norm.duplicate()
+	sb_dis.bg_color = Color(0.10, 0.095, 0.14, 0.55)
+	sb_dis.border_color = Color(0.38, 0.38, 0.46, 0.28)
+	sb_dis.shadow_size = 0
+	btn.add_theme_stylebox_override("normal", sb_norm)
+	btn.add_theme_stylebox_override("hover", sb_hover)
+	btn.add_theme_stylebox_override("pressed", sb_hover)
+	btn.add_theme_stylebox_override("disabled", sb_dis)
+	btn.add_theme_color_override("font_color", Color(1.0, 0.94, 0.68, 1.0) if active else Color(0.92, 0.88, 0.76, 1.0))
+
+
+func _animate_modal_entrance(backdrop: ColorRect, panel: Control, cards: Array = []) -> void:
+	if backdrop:
+		backdrop.modulate.a = 0.0
+		var b_tw: Tween = create_tween()
+		b_tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		b_tw.tween_property(backdrop, "modulate:a", 1.0, 0.16)
+	if panel:
+		panel.modulate.a = 0.0
+		var p_tw: Tween = create_tween()
+		p_tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		p_tw.tween_property(panel, "modulate:a", 1.0, 0.18)
+	for i in range(cards.size()):
+		var card: Control = cards[i] as Control
+		if card == null or not is_instance_valid(card):
+			continue
+		card.modulate.a = 0.0
+		card.scale = Vector2(0.88, 0.88)
+		var delay_s: float = float(i) * 0.045
+		var tw: Tween = create_tween()
+		tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		tw.set_parallel(true)
+		tw.tween_property(card, "modulate:a", 1.0, 0.16).set_delay(delay_s)
+		tw.tween_property(card, "scale", Vector2.ONE, 0.22).set_delay(delay_s).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _setup_inventory_flair_ui() -> void:
+	if inventory_overlay == null:
+		return
+	_inventory_panel = inventory_overlay.get_node_or_null("InventoryPanel") as PanelContainer
+	var inv_margin: MarginContainer = inventory_overlay.get_node_or_null("InventoryPanel/InvMargin") as MarginContainer
+	if _inventory_panel == null or inventory_vbox == null:
+		return
+
+	_inventory_backdrop = ColorRect.new()
+	_inventory_backdrop.name = "InventoryBackdrop"
+	_inventory_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_inventory_backdrop.color = Color(0.03, 0.025, 0.07, 0.78)
+	_inventory_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	_inventory_backdrop.visible = false
+	add_child(_inventory_backdrop)
+	move_child(_inventory_backdrop, inventory_overlay.get_index())
+
+	_inventory_panel.add_theme_stylebox_override("panel", _make_ornate_frame_style())
+	_inventory_panel.custom_minimum_size = Vector2(740, 560)
+	if inv_margin:
+		inv_margin.add_theme_constant_override("margin_left", 0)
+		inv_margin.add_theme_constant_override("margin_top", 0)
+		inv_margin.add_theme_constant_override("margin_right", 0)
+		inv_margin.add_theme_constant_override("margin_bottom", 0)
+	inventory_vbox.add_theme_constant_override("separation", 10)
+
+	var inv_title: Label = inventory_vbox.get_node_or_null("InvTitleLabel") as Label
+	if inv_title:
+		inv_title.text = "INVENTORY  &  ARMORY"
+		inv_title.add_theme_font_size_override("font_size", 24)
+		inv_title.add_theme_color_override("font_color", Color(1.0, 0.90, 0.56, 1.0))
+		inv_title.add_theme_color_override("font_shadow_color", Color(0.45, 0.24, 0.02, 0.85))
+		inv_title.add_theme_constant_override("shadow_offset_y", 2)
+
+	var sub_lbl: Label = Label.new()
+	sub_lbl.text = "EQUIP WEAPONS, ARMOR & RELICS TO FORGE YOUR BUILD"
+	sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub_lbl.add_theme_font_size_override("font_size", 11)
+	sub_lbl.add_theme_color_override("font_color", Color(0.76, 0.78, 0.90, 0.90))
+	inventory_vbox.add_child(sub_lbl)
+	inventory_vbox.move_child(sub_lbl, 1)
+
+	var div: ColorRect = _make_gold_divider()
+	inventory_vbox.add_child(div)
+	inventory_vbox.move_child(div, 2)
+
+	# Wrap InvStatsLabel inside a matching dark stats pill
+	if inv_stats_label and inv_stats_label.get_parent() == inventory_vbox:
+		var stats_idx: int = inv_stats_label.get_index()
+		var stats_pill: PanelContainer = PanelContainer.new()
+		stats_pill.add_theme_stylebox_override("panel", _make_stats_pill_style())
+		inventory_vbox.add_child(stats_pill)
+		inventory_vbox.move_child(stats_pill, stats_idx)
+		inventory_vbox.remove_child(inv_stats_label)
+		stats_pill.add_child(inv_stats_label)
+		inv_stats_label.add_theme_font_size_override("font_size", 12)
+		inv_stats_label.add_theme_color_override("font_color", Color(0.88, 0.90, 0.96, 1.0))
+
+	# Fullscreenish 2-column body: Left = Hero Showcase + Equipped Gear, Right = Spacious Backpack
+	var eq_row: HBoxContainer = inventory_vbox.get_node_or_null("EquipmentRow") as HBoxContainer
+	var bag_center: CenterContainer = inventory_vbox.get_node_or_null("BagCenter") as CenterContainer
+	if eq_row and bag_center:
+		var insert_idx: int = eq_row.get_index()
+		var body_hbox: HBoxContainer = HBoxContainer.new()
+		body_hbox.name = "InventoryBodyColumns"
+		body_hbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		body_hbox.add_theme_constant_override("separation", 18)
+		inventory_vbox.add_child(body_hbox)
+		inventory_vbox.move_child(body_hbox, insert_idx)
+
+		# Left column: Hero Paperdoll + Equipped 6-Slot Armory
+		var left_col: VBoxContainer = VBoxContainer.new()
+		left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		left_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		left_col.size_flags_stretch_ratio = 0.92
+		left_col.add_theme_constant_override("separation", 14)
+		body_hbox.add_child(left_col)
+
+		var preview_vbox: VBoxContainer = eq_row.get_node_or_null("PreviewVBox") as VBoxContainer
+		if preview_vbox:
+			var preview_card: PanelContainer = PanelContainer.new()
+			preview_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var p_sb: StyleBoxFlat = _make_ornate_card_style(Color(0.95, 0.76, 0.34, 0.68), Color(0.10, 0.095, 0.17, 0.96), 4, 14, 0.16, 12)
+			p_sb.content_margin_left = 16
+			p_sb.content_margin_right = 16
+			p_sb.content_margin_top = 12
+			p_sb.content_margin_bottom = 10
+			preview_card.add_theme_stylebox_override("panel", p_sb)
+			left_col.add_child(preview_card)
+			eq_row.remove_child(preview_vbox)
+			preview_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
+			preview_card.add_child(preview_vbox)
+			hero_preview_rect.custom_minimum_size = Vector2(168, 168)
+			preview_caption_label.add_theme_font_size_override("font_size", 13)
+
+		var eq_vbox: VBoxContainer = eq_row.get_node_or_null("EquippedVBox") as VBoxContainer
+		if eq_vbox:
+			var eq_card: PanelContainer = PanelContainer.new()
+			eq_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			eq_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			var e_sb: StyleBoxFlat = _make_ornate_card_style(Color(0.62, 0.66, 0.84, 0.45), Color(0.095, 0.09, 0.16, 0.94), 3, 14, 0.08, 8)
+			e_sb.content_margin_left = 16
+			e_sb.content_margin_right = 16
+			e_sb.content_margin_top = 12
+			e_sb.content_margin_bottom = 12
+			eq_card.add_theme_stylebox_override("panel", e_sb)
+			left_col.add_child(eq_card)
+			eq_row.remove_child(eq_vbox)
+			eq_card.add_child(eq_vbox)
+			if equipped_grid:
+				equipped_grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+				equipped_grid.add_theme_constant_override("h_separation", 12)
+				equipped_grid.add_theme_constant_override("v_separation", 12)
+
+		eq_row.visible = false
+
+		# Right column: Full-height Ornate Backpack Panel
+		var bag_card: PanelContainer = PanelContainer.new()
+		bag_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bag_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		bag_card.size_flags_stretch_ratio = 1.25
+		var b_sb: StyleBoxFlat = _make_ornate_card_style(Color(0.62, 0.66, 0.84, 0.45), Color(0.09, 0.085, 0.15, 0.94), 3, 14, 0.08, 8)
+		b_sb.content_margin_left = 18
+		b_sb.content_margin_right = 18
+		b_sb.content_margin_top = 14
+		b_sb.content_margin_bottom = 14
+		bag_card.add_theme_stylebox_override("panel", b_sb)
+		body_hbox.add_child(bag_card)
+
+		var bag_col_vbox: VBoxContainer = VBoxContainer.new()
+		bag_col_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bag_col_vbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		bag_col_vbox.add_theme_constant_override("separation", 12)
+		bag_card.add_child(bag_col_vbox)
+
+		if bag_header_label and bag_header_label.get_parent() == inventory_vbox:
+			inventory_vbox.remove_child(bag_header_label)
+			bag_col_vbox.add_child(bag_header_label)
+		if bag_center.get_parent() == inventory_vbox:
+			inventory_vbox.remove_child(bag_center)
+			bag_col_vbox.add_child(bag_center)
+		if bag_grid:
+			bag_grid.add_theme_constant_override("h_separation", 10)
+			bag_grid.add_theme_constant_override("v_separation", 10)
+
+	if equipped_header:
+		equipped_header.add_theme_font_size_override("font_size", 12)
+		equipped_header.add_theme_color_override("font_color", Color(1.0, 0.88, 0.56, 0.95))
+	if bag_header_label:
+		bag_header_label.add_theme_font_size_override("font_size", 13)
+		bag_header_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.56, 0.95))
+
+	_style_ornate_button(close_inv_button, Color(0.95, 0.76, 0.34, 1.0), false)
+	close_inv_button.custom_minimum_size = Vector2(280, 40)
+	close_inv_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	if _touch_inv_bar:
+		_touch_inv_bar.add_theme_stylebox_override("panel", _make_stats_pill_style())
+	_style_ornate_button(_touch_inv_primary_btn, Color(0.45, 0.92, 0.68, 1.0), true)
+	_style_ornate_button(_touch_inv_remove_btn, Color(1.0, 0.48, 0.42, 1.0), false)
+	_resize_fullscreenish_modals()
+
+
+func _setup_merchant_flair_ui() -> void:
+	if merchant_overlay == null:
+		return
+	_merchant_panel = merchant_overlay.get_node_or_null("MerchantPanel") as PanelContainer
+	var merch_margin: MarginContainer = merchant_overlay.get_node_or_null("MerchantPanel/MerchMargin") as MarginContainer
+	var merch_vbox: VBoxContainer = merchant_overlay.get_node_or_null("MerchantPanel/MerchMargin/MerchantVBox") as VBoxContainer
+	if _merchant_panel == null or merch_vbox == null:
+		return
+
+	_merchant_backdrop = ColorRect.new()
+	_merchant_backdrop.name = "MerchantBackdrop"
+	_merchant_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_merchant_backdrop.color = Color(0.03, 0.025, 0.07, 0.78)
+	_merchant_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	_merchant_backdrop.visible = false
+	add_child(_merchant_backdrop)
+	move_child(_merchant_backdrop, merchant_overlay.get_index())
+
+	_merchant_panel.add_theme_stylebox_override("panel", _make_ornate_frame_style())
+	_merchant_panel.custom_minimum_size = Vector2(820, 560)
+	if merch_margin:
+		merch_margin.add_theme_constant_override("margin_left", 0)
+		merch_margin.add_theme_constant_override("margin_top", 0)
+		merch_margin.add_theme_constant_override("margin_right", 0)
+		merch_margin.add_theme_constant_override("margin_bottom", 0)
+	merch_vbox.add_theme_constant_override("separation", 10)
+
+	if merchant_title_label:
+		merchant_title_label.add_theme_font_size_override("font_size", 24)
+		merchant_title_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.56, 1.0))
+		merchant_title_label.add_theme_color_override("font_shadow_color", Color(0.45, 0.24, 0.02, 0.85))
+		merchant_title_label.add_theme_constant_override("shadow_offset_y", 2)
+
+	var div: ColorRect = _make_gold_divider()
+	merch_vbox.add_child(div)
+	merch_vbox.move_child(div, 1)
+
+	# Wrap MerchantStatsLabel in a dark stats pill
+	if merchant_stats_label and merchant_stats_label.get_parent() == merch_vbox:
+		var s_idx: int = merchant_stats_label.get_index()
+		var stats_pill: PanelContainer = PanelContainer.new()
+		stats_pill.add_theme_stylebox_override("panel", _make_stats_pill_style())
+		merch_vbox.add_child(stats_pill)
+		merch_vbox.move_child(stats_pill, s_idx)
+		merch_vbox.remove_child(merchant_stats_label)
+		stats_pill.add_child(merchant_stats_label)
+		merchant_stats_label.add_theme_font_size_override("font_size", 12)
+		merchant_stats_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.58, 1.0))
+
+	if merchant_hint_label:
+		merchant_hint_label.add_theme_font_size_override("font_size", 12)
+		merchant_hint_label.add_theme_color_override("font_color", Color(0.76, 0.78, 0.90, 0.92))
+
+	if merchant_buy_scroll:
+		merchant_buy_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+
+	# Wrap sell-tab bag grid in a vertical ScrollContainer so sell cards match the buy screen seamlessly
+	if merchant_bag_center and merchant_bag_grid and merchant_bag_grid.get_parent() == merchant_bag_center:
+		merchant_bag_center.remove_child(merchant_bag_grid)
+		var sell_scroll: ScrollContainer = ScrollContainer.new()
+		sell_scroll.name = "MerchantSellScroll"
+		sell_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sell_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		sell_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		var sell_center: CenterContainer = CenterContainer.new()
+		sell_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sell_center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		sell_scroll.add_child(sell_center)
+		sell_center.add_child(merchant_bag_grid)
+		var merch_idx: int = merchant_bag_center.get_index()
+		merch_vbox.add_child(sell_scroll)
+		merch_vbox.move_child(sell_scroll, merch_idx)
+		merchant_bag_center.visible = false
+		merchant_bag_center = sell_center
+		# Keep merchant_bag_center pointing to the scroll wrapper's visibility via helper
+		sell_scroll.set_meta("is_sell_scroll", true)
+
+	if merchant_feedback_label:
+		merchant_feedback_label.add_theme_font_size_override("font_size", 12)
+
+	_style_ornate_button(sell_all_gear_button, Color(1.0, 0.86, 0.36, 1.0), false)
+	_style_ornate_button(close_merchant_button, Color(0.95, 0.76, 0.34, 1.0), false)
 
 
 func _make_slot_style(border_col: Color, fill_col: Color, border_w: int = 2) -> StyleBoxFlat:
@@ -1079,26 +1954,41 @@ func _create_item_slot_box(entry: Dictionary, empty_label: String, is_equipped: 
 	var btn: Button = Button.new()
 	var touch_on: bool = GameState.is_touch_controls_active()
 	var max_slots: int = int(_last_inv_snapshot.get("max_slots", GameState.get_max_inventory_slots()))
-	var slot_px: float = 54.0 if (touch_on and max_slots > 12) else 64.0
+	var panel_sz: Vector2 = _get_fullscreenish_panel_size()
+	var compact: bool = panel_sz.y < 560.0 or panel_sz.x < 920.0
+	var slot_px: float = 58.0 if (touch_on and max_slots > 12) else (66.0 if compact else 78.0)
 	btn.custom_minimum_size = Vector2(slot_px, slot_px)
+	btn.pivot_offset = Vector2(slot_px * 0.5, slot_px * 0.5)
 	btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	btn.expand_icon = false
 	btn.focus_mode = Control.FOCUS_NONE
 
 	if entry.is_empty():
-		var empty_sb: StyleBoxFlat = _make_slot_style(Color(0.28, 0.30, 0.36, 1.0), Color(0.11, 0.12, 0.16, 0.95), 2)
+		var empty_sb: StyleBoxFlat = _make_ornate_card_style(Color(0.30, 0.31, 0.42, 0.75), Color(0.085, 0.085, 0.14, 0.92), 2, 10, 0.0, 0)
+		var empty_hover: StyleBoxFlat = _make_ornate_card_style(Color(0.48, 0.50, 0.64, 0.90), Color(0.12, 0.12, 0.19, 0.95), 2, 10, 0.0, 0)
 		btn.add_theme_stylebox_override("normal", empty_sb)
-		btn.add_theme_stylebox_override("hover", _make_slot_style(Color(0.42, 0.45, 0.54, 1.0), Color(0.15, 0.16, 0.22, 0.95), 2))
+		btn.add_theme_stylebox_override("hover", empty_hover)
 		btn.add_theme_stylebox_override("pressed", empty_sb)
 		btn.text = empty_label
-		btn.add_theme_color_override("font_color", Color(0.45, 0.48, 0.56, 0.9))
+		btn.add_theme_color_override("font_color", Color(0.50, 0.54, 0.66, 0.90))
 		btn.add_theme_font_size_override("font_size", 11)
 		return btn
 
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	var rarity: String = str(entry.get("rarity", "common"))
 	var r_col: Color = InventoryComponent.get_rarity_color(rarity)
-	var fill_col: Color = Color(r_col.r * 0.18 + 0.08, r_col.g * 0.18 + 0.08, r_col.b * 0.18 + 0.10, 0.96)
-	var hover_fill: Color = Color(r_col.r * 0.30 + 0.12, r_col.g * 0.30 + 0.12, r_col.b * 0.30 + 0.14, 0.98)
+	var fill_col: Color = Color(
+		lerpf(0.10, r_col.r, 0.14),
+		lerpf(0.095, r_col.g, 0.14),
+		lerpf(0.17, r_col.b, 0.14),
+		0.96
+	)
+	var hover_fill: Color = Color(
+		lerpf(0.14, r_col.r, 0.24),
+		lerpf(0.135, r_col.g, 0.24),
+		lerpf(0.24, r_col.b, 0.24),
+		0.99
+	)
 
 	var is_selected: bool = (
 		touch_on
@@ -1107,17 +1997,17 @@ func _create_item_slot_box(entry: Dictionary, empty_label: String, is_equipped: 
 			or (not is_equipped and _selected_inv_kind == "bag" and _selected_inv_bag_idx == bag_idx)
 		)
 	)
-	var normal_border: Color = Color(1.0, 0.92, 0.42, 1.0) if is_selected else r_col
-	var normal_bw: int = 3 if is_selected else 2
+	var normal_border: Color = Color(1.0, 0.92, 0.42, 1.0) if is_selected else Color(r_col.r, r_col.g, r_col.b, 0.78)
+	var normal_top: int = 5 if is_selected else 4
 	var normal_fill: Color = hover_fill if is_selected else fill_col
 
-	btn.add_theme_stylebox_override("normal", _make_slot_style(normal_border, normal_fill, normal_bw))
-	btn.add_theme_stylebox_override("hover", _make_slot_style(r_col.lightened(0.25), hover_fill, 3))
-	btn.add_theme_stylebox_override("pressed", _make_slot_style(Color.WHITE, hover_fill, 3))
+	btn.add_theme_stylebox_override("normal", _make_ornate_card_style(normal_border, normal_fill, normal_top, 10, 0.16, 8))
+	btn.add_theme_stylebox_override("hover", _make_ornate_card_style(r_col.lerp(Color.WHITE, 0.28), hover_fill, 4, 10, 0.36, 14))
+	btn.add_theme_stylebox_override("pressed", _make_ornate_card_style(Color.WHITE, hover_fill.lightened(0.08), 4, 10, 0.36, 14))
 	btn.icon = InventoryArt.get_item_icon(str(entry["id"]))
 	btn.text = ""
 
-	# Stack count badge in bottom-right corner (Minecraft-style!)
+	# Stack count badge in bottom-right corner
 	var qty: int = int(entry.get("qty", 1))
 	if qty > 1:
 		var qty_lbl: Label = Label.new()
@@ -1128,20 +2018,32 @@ func _create_item_slot_box(entry: Dictionary, empty_label: String, is_equipped: 
 		qty_lbl.anchor_bottom = 1.0
 		qty_lbl.offset_left = -26.0
 		qty_lbl.offset_top = -20.0
-		qty_lbl.offset_right = -4.0
+		qty_lbl.offset_right = -5.0
 		qty_lbl.offset_bottom = -2.0
 		qty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		qty_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		qty_lbl.add_theme_font_size_override("font_size", 13)
-		qty_lbl.add_theme_color_override("font_color", Color.WHITE)
+		qty_lbl.add_theme_font_size_override("font_size", 12)
+		qty_lbl.add_theme_color_override("font_color", Color(1.0, 0.96, 0.84, 1.0))
+		qty_lbl.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.9))
+		qty_lbl.add_theme_constant_override("shadow_offset_y", 1)
 		btn.add_child(qty_lbl)
 
 	var item_copy: Dictionary = entry.duplicate(true)
 	btn.mouse_entered.connect(func() -> void:
 		if not GameState.is_touch_controls_active():
 			_show_item_tooltip(item_copy, is_equipped)
+		btn.pivot_offset = btn.size * 0.5
+		var tw: Tween = create_tween()
+		tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		tw.tween_property(btn, "scale", Vector2(1.06, 1.06), 0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	)
-	btn.mouse_exited.connect(_hide_item_tooltip)
+	btn.mouse_exited.connect(func() -> void:
+		_hide_item_tooltip()
+		btn.pivot_offset = btn.size * 0.5
+		var tw: Tween = create_tween()
+		tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		tw.tween_property(btn, "scale", Vector2.ONE, 0.10).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	)
 
 	if touch_on:
 		btn.pressed.connect(func() -> void:
@@ -1169,7 +2071,7 @@ func _show_item_tooltip(entry: Dictionary, is_equipped: bool, is_merchant_mode: 
 	var r_col: Color = InventoryComponent.get_rarity_color(rarity)
 	var sell_val: int = InventoryComponent.get_sell_value(str(entry.get("id", "")))
 
-	var tip_sb: StyleBoxFlat = _make_slot_style(r_col, Color(0.07, 0.07, 0.11, 0.96), 2)
+	var tip_sb: StyleBoxFlat = _make_ornate_card_style(r_col, Color(0.07, 0.065, 0.125, 0.98), 4, 12, 0.28, 14)
 	tooltip_panel.add_theme_stylebox_override("panel", tip_sb)
 
 	var qty: int = int(entry.get("qty", 1))
@@ -1210,95 +2112,221 @@ func _hide_item_tooltip() -> void:
 	tooltip_panel.visible = false
 
 
-func _create_merchant_slot_box(entry: Dictionary, bag_idx: int) -> Button:
-	var btn: Button = Button.new()
-	btn.custom_minimum_size = Vector2(68, 72)
-	btn.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	btn.expand_icon = false
-	btn.focus_mode = Control.FOCUS_NONE
-
-	if entry.is_empty():
-		var empty_sb: StyleBoxFlat = _make_slot_style(Color(0.24, 0.26, 0.32, 0.9), Color(0.10, 0.11, 0.15, 0.92), 2)
-		btn.add_theme_stylebox_override("normal", empty_sb)
-		btn.add_theme_stylebox_override("hover", empty_sb)
-		btn.add_theme_stylebox_override("pressed", empty_sb)
-		btn.disabled = true
-		return btn
-
-	var rarity: String = str(entry.get("rarity", "common"))
+func _create_merchant_slot_box(entry: Dictionary, bag_idx: int, compact: bool = false) -> Button:
+	var item_id: String = str(entry.get("id", ""))
+	var def: Dictionary = InventoryComponent.get_item_def(item_id)
+	var rarity: String = str(entry.get("rarity", def.get("rarity", "common")))
 	var r_col: Color = InventoryComponent.get_rarity_color(rarity)
-	var sell_val: int = InventoryComponent.get_sell_value(str(entry.get("id", "")))
-	var fill_col: Color = Color(r_col.r * 0.18 + 0.08, r_col.g * 0.18 + 0.08, r_col.b * 0.18 + 0.10, 0.96)
-	var hover_fill: Color = Color(0.36, 0.30, 0.10, 0.98)
-
-	btn.add_theme_stylebox_override("normal", _make_slot_style(r_col, fill_col, 2))
-	btn.add_theme_stylebox_override("hover", _make_slot_style(Color(1.0, 0.88, 0.32, 1.0), hover_fill, 3))
-	btn.add_theme_stylebox_override("pressed", _make_slot_style(Color.WHITE, hover_fill, 3))
-	btn.icon = InventoryArt.get_item_icon(str(entry["id"]))
-	btn.text = ""
-
-	# Stack quantity badge in top-right corner
+	var sell_val: int = InventoryComponent.get_sell_value(item_id)
 	var qty: int = int(entry.get("qty", 1))
-	if qty > 1:
-		var qty_lbl: Label = Label.new()
-		qty_lbl.text = "x%d" % qty
-		qty_lbl.anchor_left = 1.0
-		qty_lbl.anchor_top = 0.0
-		qty_lbl.anchor_right = 1.0
-		qty_lbl.anchor_bottom = 0.0
-		qty_lbl.offset_left = -28.0
-		qty_lbl.offset_top = 2.0
-		qty_lbl.offset_right = -4.0
-		qty_lbl.offset_bottom = 18.0
-		qty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		qty_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		qty_lbl.add_theme_font_size_override("font_size", 11)
-		qty_lbl.add_theme_color_override("font_color", Color.WHITE)
-		btn.add_child(qty_lbl)
 
-	# Gold sell price badge along bottom edge
-	var price_lbl: Label = Label.new()
-	price_lbl.text = "+%dg" % sell_val
-	price_lbl.anchor_left = 0.0
-	price_lbl.anchor_top = 1.0
-	price_lbl.anchor_right = 1.0
-	price_lbl.anchor_bottom = 1.0
-	price_lbl.offset_left = 2.0
-	price_lbl.offset_top = -18.0
-	price_lbl.offset_right = -2.0
-	price_lbl.offset_bottom = -1.0
-	price_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	price_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	price_lbl.add_theme_font_size_override("font_size", 11)
-	price_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.36, 1.0))
-	btn.add_child(price_lbl)
+	var card_size: Vector2 = Vector2(170, 158) if compact else Vector2(198, 174)
+	var card: Button = Button.new()
+	card.text = ""
+	card.custom_minimum_size = card_size
+	card.pivot_offset = card_size * 0.5
+	card.focus_mode = Control.FOCUS_NONE
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+	var bg_norm: Color = Color(0.10, 0.095, 0.17, 0.96)
+	var sb_normal: StyleBoxFlat = _make_ornate_card_style(Color(r_col.r, r_col.g, r_col.b, 0.72), bg_norm, 4, 12, 0.14, 10)
+	var hover_bg: Color = Color(0.24, 0.19, 0.12, 0.99)
+	var sb_hover: StyleBoxFlat = _make_ornate_card_style(Color(1.0, 0.88, 0.36, 1.0), hover_bg, 4, 12, 0.38, 16)
+	var sb_pressed: StyleBoxFlat = sb_hover.duplicate()
+	sb_pressed.bg_color = sb_hover.bg_color.lightened(0.08)
+
+	card.add_theme_stylebox_override("normal", sb_normal)
+	card.add_theme_stylebox_override("hover", sb_hover)
+	card.add_theme_stylebox_override("pressed", sb_pressed)
+
+	var margin: MarginContainer = MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pad: int = 8 if compact else 9
+	margin.add_theme_constant_override("margin_left", pad)
+	margin.add_theme_constant_override("margin_right", pad)
+	margin.add_theme_constant_override("margin_top", pad)
+	margin.add_theme_constant_override("margin_bottom", pad)
+	card.add_child(margin)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_theme_constant_override("separation", 4 if compact else 5)
+	margin.add_child(vbox)
+
+	# Top row: Rarity/Slot pill + Qty/Price badge
+	var top_row: HBoxContainer = HBoxContainer.new()
+	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(top_row)
+
+	var item_type: String = str(entry.get("type", def.get("type", "item")))
+	var slot_tag: String = str(def.get("weapon_class", "weapon")).to_upper() if item_type == "weapon" else item_type.to_upper()
+	var cat_pill: PanelContainer = PanelContainer.new()
+	cat_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cat_sb: StyleBoxFlat = StyleBoxFlat.new()
+	cat_sb.bg_color = Color(r_col.r, r_col.g, r_col.b, 0.18)
+	cat_sb.border_width_left = 1
+	cat_sb.border_width_top = 1
+	cat_sb.border_width_right = 1
+	cat_sb.border_width_bottom = 1
+	cat_sb.border_color = Color(r_col.r, r_col.g, r_col.b, 0.55)
+	cat_sb.corner_radius_top_left = 5
+	cat_sb.corner_radius_top_right = 5
+	cat_sb.corner_radius_bottom_left = 5
+	cat_sb.corner_radius_bottom_right = 5
+	cat_sb.content_margin_left = 5
+	cat_sb.content_margin_right = 5
+	cat_sb.content_margin_top = 1
+	cat_sb.content_margin_bottom = 1
+	cat_pill.add_theme_stylebox_override("panel", cat_sb)
+	top_row.add_child(cat_pill)
+
+	var cat_lbl: Label = Label.new()
+	cat_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cat_lbl.text = "%s %s" % [rarity.to_upper(), slot_tag]
+	cat_lbl.add_theme_font_size_override("font_size", 8 if compact else 9)
+	cat_lbl.add_theme_color_override("font_color", r_col.lerp(Color.WHITE, 0.35))
+	cat_pill.add_child(cat_lbl)
+
+	var spacer: Control = Control.new()
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_row.add_child(spacer)
+
+	var qty_lbl: Label = Label.new()
+	qty_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	qty_lbl.text = ("x%d" % qty) if qty > 1 else ("+%dg" % sell_val)
+	qty_lbl.add_theme_font_size_override("font_size", 10)
+	qty_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.42, 1.0))
+	top_row.add_child(qty_lbl)
+
+	# Compact framed item icon medallion
+	var icon_center: CenterContainer = CenterContainer.new()
+	icon_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(icon_center)
+
+	var icon_frame: PanelContainer = PanelContainer.new()
+	icon_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var if_sb: StyleBoxFlat = StyleBoxFlat.new()
+	if_sb.bg_color = Color(0.07, 0.065, 0.12, 0.96)
+	if_sb.border_width_left = 2
+	if_sb.border_width_top = 2
+	if_sb.border_width_right = 2
+	if_sb.border_width_bottom = 2
+	if_sb.border_color = r_col.lerp(Color.WHITE, 0.15)
+	if_sb.corner_radius_top_left = 8
+	if_sb.corner_radius_top_right = 8
+	if_sb.corner_radius_bottom_left = 8
+	if_sb.corner_radius_bottom_right = 8
+	if_sb.content_margin_left = 3
+	if_sb.content_margin_right = 3
+	if_sb.content_margin_top = 3
+	if_sb.content_margin_bottom = 3
+	icon_frame.add_theme_stylebox_override("panel", if_sb)
+	icon_center.add_child(icon_frame)
+
+	var icon_rect: TextureRect = TextureRect.new()
+	icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_rect.texture = InventoryArt.get_item_icon(item_id)
+	icon_rect.custom_minimum_size = Vector2(28, 28) if compact else Vector2(34, 34)
+	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon_frame.add_child(icon_rect)
+
+	# Item name
+	var title_lbl: Label = Label.new()
+	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_lbl.text = str(entry.get("name", def.get("name", item_id)))
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_lbl.clip_text = true
+	title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title_lbl.add_theme_font_size_override("font_size", 12 if compact else 13)
+	title_lbl.add_theme_color_override("font_color", Color(1.0, 0.96, 0.86, 1.0))
+	vbox.add_child(title_lbl)
+
+	# Compact stat pill
+	var stat_pill: PanelContainer = PanelContainer.new()
+	stat_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stat_pill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var stat_sb: StyleBoxFlat = StyleBoxFlat.new()
+	stat_sb.bg_color = Color(r_col.r, r_col.g, r_col.b, 0.12)
+	stat_sb.border_width_left = 1
+	stat_sb.border_width_top = 1
+	stat_sb.border_width_right = 1
+	stat_sb.border_width_bottom = 1
+	stat_sb.border_color = Color(r_col.r, r_col.g, r_col.b, 0.36)
+	stat_sb.corner_radius_top_left = 6
+	stat_sb.corner_radius_top_right = 6
+	stat_sb.corner_radius_bottom_left = 6
+	stat_sb.corner_radius_bottom_right = 6
+	stat_sb.content_margin_left = 6
+	stat_sb.content_margin_right = 6
+	stat_sb.content_margin_top = 2
+	stat_sb.content_margin_bottom = 2
+	stat_pill.add_theme_stylebox_override("panel", stat_sb)
+	vbox.add_child(stat_pill)
+
+	var desc_lbl: Label = Label.new()
+	desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	desc_lbl.text = str(entry.get("description", def.get("description", "")))
+	desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	desc_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_lbl.add_theme_font_size_override("font_size", 9 if compact else 10)
+	desc_lbl.add_theme_color_override("font_color", r_col.lerp(Color.WHITE, 0.52))
+	stat_pill.add_child(desc_lbl)
+
+	# Footer CTA
+	var foot_lbl: Label = Label.new()
+	foot_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	foot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	foot_lbl.text = ("SELL 1  •  +%dg" % sell_val) if qty > 1 else ("SELL  •  +%dg" % sell_val)
+	foot_lbl.add_theme_font_size_override("font_size", 10)
+	foot_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.42, 0.96))
+	vbox.add_child(foot_lbl)
 
 	var item_copy: Dictionary = entry.duplicate(true)
-	btn.mouse_entered.connect(func() -> void:
+	card.mouse_entered.connect(func() -> void:
 		if not GameState.is_touch_controls_active():
 			_show_item_tooltip(item_copy, false, true)
+		card.pivot_offset = card.size * 0.5
+		var tw: Tween = create_tween()
+		tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		tw.tween_property(card, "scale", Vector2(1.04, 1.04), 0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	)
-	btn.mouse_exited.connect(_hide_item_tooltip)
-	btn.pressed.connect(func() -> void: _on_merchant_item_sell_clicked(bag_idx))
-	return btn
+	card.mouse_exited.connect(func() -> void:
+		_hide_item_tooltip()
+		card.pivot_offset = card.size * 0.5
+		var tw: Tween = create_tween()
+		tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		tw.tween_property(card, "scale", Vector2.ONE, 0.10).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	)
+	card.pressed.connect(func() -> void: _on_merchant_item_sell_clicked(bag_idx))
+	return card
 
 
 func _switch_merchant_tab(tab_id: String) -> void:
 	_selected_merchant_sell_idx = -1
 	_merchant_tab = tab_id
 	_refresh_merchant_panel()
+	if _merchant_tab == "buy":
+		_animate_modal_entrance(null, null, _merchant_card_nodes)
+	else:
+		_animate_modal_entrance(null, null, _merchant_sell_card_nodes)
 
 
 func _refresh_merchant_panel() -> void:
 	tooltip_panel.visible = false
-	merchant_title_label.text = "WANDERING MERCHANT — %s" % _active_merchant_name.to_upper()
-	merchant_buy_tab_btn.text = "[ BUY WARES ]" if _merchant_tab == "buy" else "Buy Wares"
-	merchant_sell_tab_btn.text = "[ SELL GEAR ]" if _merchant_tab == "sell" else "Sell Gear"
+	merchant_title_label.text = "WANDERING TRADER  —  %s" % _active_merchant_name.to_upper()
+	merchant_buy_tab_btn.text = "BUY WARES"
+	merchant_sell_tab_btn.text = "SELL GEAR"
+	_style_ornate_button(merchant_buy_tab_btn, Color(0.98, 0.78, 0.30, 1.0), _merchant_tab == "buy")
+	_style_ornate_button(merchant_sell_tab_btn, Color(0.98, 0.78, 0.30, 1.0), _merchant_tab == "sell")
 
 	var run_gold: int = int(_last_inv_snapshot.get("gold", 0))
 	var bag: Array = _last_inv_snapshot.get("bag", [])
 	var max_slots: int = int(_last_inv_snapshot.get("max_slots", GameState.get_max_inventory_slots()))
-	merchant_stats_label.text = "Run Gold: %dg  |  Treasury: %dg  |  Backpack: %d / %d" % [
+	merchant_stats_label.text = "RUN GOLD: %dg   |   TREASURY: %dg   |   BACKPACK: %d / %d" % [
 		run_gold,
 		GameState.banked_gold,
 		bag.size(),
@@ -1307,20 +2335,54 @@ func _refresh_merchant_panel() -> void:
 
 	var is_buy: bool = (_merchant_tab == "buy")
 	merchant_buy_scroll.visible = is_buy
-	merchant_bag_center.visible = not is_buy
+	var sell_scroll_parent: Node = merchant_bag_center.get_parent() if merchant_bag_center else null
+	if sell_scroll_parent is Control and sell_scroll_parent.get_meta("is_sell_scroll", false):
+		(sell_scroll_parent as Control).visible = not is_buy
+	else:
+		merchant_bag_center.visible = not is_buy
 	sell_all_gear_button.visible = not is_buy
 
 	if is_buy:
-		merchant_hint_label.text = "Spend gold on elemental-resistance gear & supplies (auto-equips if slot is open):"
+		merchant_hint_label.text = "Choose elemental-warding gear & supplies (auto-equips if slot is open):"
 		_refresh_merchant_buy_list()
 	else:
-		merchant_hint_label.text = "Equipped gear is safe. Click any backpack item below to sell it for gold:"
+		merchant_hint_label.text = "Equipped gear is safe. Click any backpack item card below to sell it for gold:"
 		for child in merchant_bag_grid.get_children():
 			child.queue_free()
+		_merchant_sell_card_nodes.clear()
 
-		for i in range(max_slots):
-			var entry: Dictionary = bag[i] if i < bag.size() else {}
-			merchant_bag_grid.add_child(_create_merchant_slot_box(entry, i))
+		var panel_sz: Vector2 = _get_fullscreenish_panel_size()
+		var compact: bool = panel_sz.y < 560.0 or panel_sz.x < 960.0
+		merchant_bag_grid.columns = 4 if compact else 5
+		merchant_bag_grid.add_theme_constant_override("h_separation", 8 if compact else 10)
+		merchant_bag_grid.add_theme_constant_override("v_separation", 8 if compact else 10)
+
+		var any_items: bool = false
+		for i in range(bag.size()):
+			var entry: Dictionary = bag[i]
+			if entry.is_empty():
+				continue
+			any_items = true
+			var sell_card: Button = _create_merchant_slot_box(entry, i, compact)
+			merchant_bag_grid.add_child(sell_card)
+			_merchant_sell_card_nodes.append(sell_card)
+
+		if not any_items:
+			merchant_bag_grid.columns = 1
+			var empty_card: PanelContainer = PanelContainer.new()
+			var e_sb: StyleBoxFlat = _make_ornate_card_style(Color(0.55, 0.58, 0.72, 0.45), Color(0.09, 0.085, 0.15, 0.90), 3, 12, 0.0, 0)
+			e_sb.content_margin_left = 28
+			e_sb.content_margin_right = 28
+			e_sb.content_margin_top = 22
+			e_sb.content_margin_bottom = 22
+			empty_card.add_theme_stylebox_override("panel", e_sb)
+			var empty_lbl: Label = Label.new()
+			empty_lbl.text = "Your backpack is empty — all equipped gear is safe!"
+			empty_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			empty_lbl.add_theme_font_size_override("font_size", 13)
+			empty_lbl.add_theme_color_override("font_color", Color(0.74, 0.78, 0.88, 0.92))
+			empty_card.add_child(empty_lbl)
+			merchant_bag_grid.add_child(empty_card)
 
 		var player: Player = _get_local_player()
 		var summary: Dictionary = player.inventory.get_extra_gear_sell_summary() if (player and player.inventory) else {"count": 0, "gold": 0}
@@ -1329,15 +2391,253 @@ func _refresh_merchant_panel() -> void:
 		sell_all_gear_button.disabled = gear_count <= 0
 		if gear_count > 0:
 			sell_all_gear_button.text = "Sell All Extra Gear (%d items: +%dg)" % [gear_count, gear_gold]
-			sell_all_gear_button.add_theme_color_override("font_color", Color(1.0, 0.90, 0.38, 1.0))
+			_style_ornate_button(sell_all_gear_button, Color(1.0, 0.86, 0.36, 1.0), true)
 		else:
 			sell_all_gear_button.text = "No Extra Gear in Backpack"
-			sell_all_gear_button.add_theme_color_override("font_color", Color(0.62, 0.65, 0.72, 1.0))
+			_style_ornate_button(sell_all_gear_button, Color(0.55, 0.58, 0.68, 1.0), false)
+
+
+func _build_merchant_ware_card(stock_index: int, stock_entry: Dictionary, compact: bool) -> Button:
+	var item_id: String = str(stock_entry.get("item_id", ""))
+	var def: Dictionary = InventoryComponent.get_item_def(item_id)
+	var price: int = int(stock_entry.get("price", InventoryComponent.get_buy_price(item_id)))
+	var is_sold: bool = bool(stock_entry.get("sold", false)) and not bool(stock_entry.get("unlimited", false))
+	var can_afford: bool = GameState.banked_gold >= price
+	var rarity: String = str(def.get("rarity", "common"))
+	var r_col: Color = InventoryComponent.get_rarity_color(rarity)
+	var accent: Color = Color(0.42, 0.44, 0.52, 0.75) if is_sold else r_col
+
+	var card_size: Vector2 = Vector2(170, 158) if compact else Vector2(198, 174)
+	var card: Button = Button.new()
+	card.text = ""
+	card.custom_minimum_size = card_size
+	card.pivot_offset = card_size * 0.5
+	card.focus_mode = Control.FOCUS_NONE
+	card.disabled = is_sold
+	card.mouse_default_cursor_shape = Control.CURSOR_ARROW if is_sold else Control.CURSOR_POINTING_HAND
+
+	var bg_norm: Color = Color(0.08, 0.08, 0.12, 0.72) if is_sold else Color(0.10, 0.095, 0.17, 0.96)
+	var border_norm: Color = Color(accent.r, accent.g, accent.b, 0.35 if is_sold else (0.72 if can_afford else 0.45))
+	var sb_normal: StyleBoxFlat = _make_ornate_card_style(border_norm, bg_norm, 4, 12, 0.0 if is_sold else 0.14, 10)
+
+	var hover_bg: Color = Color(
+		lerpf(0.13, accent.r, 0.15),
+		lerpf(0.125, accent.g, 0.15),
+		lerpf(0.22, accent.b, 0.15),
+		0.99
+	)
+	var sb_hover: StyleBoxFlat = _make_ornate_card_style(accent.lerp(Color.WHITE, 0.25), hover_bg, 4, 12, 0.38, 16)
+	var sb_pressed: StyleBoxFlat = sb_hover.duplicate()
+	sb_pressed.bg_color = sb_hover.bg_color.lightened(0.08)
+	var sb_dis: StyleBoxFlat = _make_ornate_card_style(Color(0.32, 0.33, 0.40, 0.40), Color(0.075, 0.075, 0.11, 0.65), 3, 12, 0.0, 0)
+
+	card.add_theme_stylebox_override("normal", sb_normal)
+	card.add_theme_stylebox_override("hover", sb_hover)
+	card.add_theme_stylebox_override("pressed", sb_pressed)
+	card.add_theme_stylebox_override("disabled", sb_dis)
+
+	var margin: MarginContainer = MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pad: int = 8 if compact else 9
+	margin.add_theme_constant_override("margin_left", pad)
+	margin.add_theme_constant_override("margin_right", pad)
+	margin.add_theme_constant_override("margin_top", pad)
+	margin.add_theme_constant_override("margin_bottom", pad)
+	card.add_child(margin)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_theme_constant_override("separation", 4 if compact else 5)
+	margin.add_child(vbox)
+
+	# Top row: Rarity/Slot pill + Price badge
+	var top_row: HBoxContainer = HBoxContainer.new()
+	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(top_row)
+
+	var slot_tag: String = str(def.get("weapon_class", "weapon")).to_upper() if str(def.get("type", "")) == "weapon" else str(def.get("type", "item")).to_upper()
+	var cat_pill: PanelContainer = PanelContainer.new()
+	cat_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cat_sb: StyleBoxFlat = StyleBoxFlat.new()
+	cat_sb.bg_color = Color(accent.r, accent.g, accent.b, 0.18)
+	cat_sb.border_width_left = 1
+	cat_sb.border_width_top = 1
+	cat_sb.border_width_right = 1
+	cat_sb.border_width_bottom = 1
+	cat_sb.border_color = Color(accent.r, accent.g, accent.b, 0.55)
+	cat_sb.corner_radius_top_left = 5
+	cat_sb.corner_radius_top_right = 5
+	cat_sb.corner_radius_bottom_left = 5
+	cat_sb.corner_radius_bottom_right = 5
+	cat_sb.content_margin_left = 5
+	cat_sb.content_margin_right = 5
+	cat_sb.content_margin_top = 1
+	cat_sb.content_margin_bottom = 1
+	cat_pill.add_theme_stylebox_override("panel", cat_sb)
+	top_row.add_child(cat_pill)
+
+	var cat_lbl: Label = Label.new()
+	cat_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cat_lbl.text = "%s %s" % [rarity.to_upper(), slot_tag]
+	cat_lbl.add_theme_font_size_override("font_size", 8 if compact else 9)
+	cat_lbl.add_theme_color_override("font_color", accent.lerp(Color.WHITE, 0.35))
+	cat_pill.add_child(cat_lbl)
+
+	var spacer: Control = Control.new()
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_row.add_child(spacer)
+
+	var price_lbl: Label = Label.new()
+	price_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	price_lbl.text = "SOLD" if is_sold else ("%dg" % price)
+	price_lbl.add_theme_font_size_override("font_size", 10)
+	if is_sold:
+		price_lbl.add_theme_color_override("font_color", Color(0.55, 0.58, 0.66, 0.85))
+	elif can_afford:
+		price_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.42, 1.0))
+	else:
+		price_lbl.add_theme_color_override("font_color", Color(1.0, 0.48, 0.44, 0.95))
+	top_row.add_child(price_lbl)
+
+	# Compact framed item icon medallion
+	var icon_center: CenterContainer = CenterContainer.new()
+	icon_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vbox.add_child(icon_center)
+
+	var icon_frame: PanelContainer = PanelContainer.new()
+	icon_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var if_sb: StyleBoxFlat = StyleBoxFlat.new()
+	if_sb.bg_color = Color(0.07, 0.065, 0.12, 0.96)
+	if_sb.border_width_left = 2
+	if_sb.border_width_top = 2
+	if_sb.border_width_right = 2
+	if_sb.border_width_bottom = 2
+	if_sb.border_color = accent.lerp(Color.WHITE, 0.15)
+	if_sb.corner_radius_top_left = 8
+	if_sb.corner_radius_top_right = 8
+	if_sb.corner_radius_bottom_left = 8
+	if_sb.corner_radius_bottom_right = 8
+	if_sb.content_margin_left = 3
+	if_sb.content_margin_right = 3
+	if_sb.content_margin_top = 3
+	if_sb.content_margin_bottom = 3
+	icon_frame.add_theme_stylebox_override("panel", if_sb)
+	icon_center.add_child(icon_frame)
+
+	var icon_rect: TextureRect = TextureRect.new()
+	icon_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_rect.texture = InventoryArt.get_item_icon(item_id)
+	icon_rect.custom_minimum_size = Vector2(28, 28) if compact else Vector2(34, 34)
+	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	if is_sold:
+		icon_rect.modulate = Color(0.55, 0.55, 0.62, 0.70)
+	icon_frame.add_child(icon_rect)
+
+	# Item name
+	var title_lbl: Label = Label.new()
+	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_lbl.text = str(def.get("name", item_id))
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_lbl.clip_text = true
+	title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title_lbl.add_theme_font_size_override("font_size", 12 if compact else 13)
+	title_lbl.add_theme_color_override("font_color", Color(0.58, 0.60, 0.68, 0.85) if is_sold else Color(1.0, 0.96, 0.86, 1.0))
+	vbox.add_child(title_lbl)
+
+	# Compact stat / effect badge pill
+	var stat_pill: PanelContainer = PanelContainer.new()
+	stat_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stat_pill.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var stat_sb: StyleBoxFlat = StyleBoxFlat.new()
+	stat_sb.bg_color = Color(accent.r, accent.g, accent.b, 0.13)
+	stat_sb.border_width_left = 1
+	stat_sb.border_width_top = 1
+	stat_sb.border_width_right = 1
+	stat_sb.border_width_bottom = 1
+	stat_sb.border_color = Color(accent.r, accent.g, accent.b, 0.40)
+	stat_sb.corner_radius_top_left = 6
+	stat_sb.corner_radius_top_right = 6
+	stat_sb.corner_radius_bottom_left = 6
+	stat_sb.corner_radius_bottom_right = 6
+	stat_sb.content_margin_left = 6
+	stat_sb.content_margin_right = 6
+	stat_sb.content_margin_top = 2
+	stat_sb.content_margin_bottom = 2
+	stat_pill.add_theme_stylebox_override("panel", stat_sb)
+	vbox.add_child(stat_pill)
+
+	var desc_lbl: Label = Label.new()
+	desc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	desc_lbl.text = str(def.get("description", ""))
+	desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	desc_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_lbl.add_theme_font_size_override("font_size", 9 if compact else 10)
+	desc_lbl.add_theme_color_override("font_color", Color(0.62, 0.64, 0.72, 0.8) if is_sold else accent.lerp(Color.WHITE, 0.52))
+	stat_pill.add_child(desc_lbl)
+
+	# Footer action prompt
+	var foot_lbl: Label = Label.new()
+	foot_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	foot_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	foot_lbl.add_theme_font_size_override("font_size", 10)
+	if is_sold:
+		foot_lbl.text = "SOLD OUT"
+		foot_lbl.add_theme_color_override("font_color", Color(0.55, 0.58, 0.66, 0.8))
+	elif can_afford:
+		foot_lbl.text = "PURCHASE  •  %dg" % price
+		foot_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.44, 0.96))
+	else:
+		foot_lbl.text = "NEED %dg MORE" % (price - GameState.banked_gold)
+		foot_lbl.add_theme_color_override("font_color", Color(1.0, 0.50, 0.46, 0.92))
+	vbox.add_child(foot_lbl)
+
+	var tip_entry: Dictionary = def.duplicate(true)
+	tip_entry["qty"] = 1
+	var p_copy: int = price
+	card.mouse_entered.connect(func() -> void:
+		if not GameState.is_touch_controls_active():
+			_show_item_tooltip(tip_entry, false, false, p_copy)
+		if not is_sold:
+			card.pivot_offset = card.size * 0.5
+			var tw: Tween = create_tween()
+			tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+			tw.tween_property(card, "scale", Vector2(1.04, 1.04), 0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	)
+	card.mouse_exited.connect(func() -> void:
+		_hide_item_tooltip()
+		if not is_sold:
+			card.pivot_offset = card.size * 0.5
+			var tw: Tween = create_tween()
+			tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+			tw.tween_property(card, "scale", Vector2.ONE, 0.10).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	)
+	if not is_sold:
+		var idx_copy: int = stock_index
+		card.pressed.connect(func() -> void: _on_merchant_item_buy_clicked(idx_copy))
+	return card
 
 
 func _refresh_merchant_buy_list() -> void:
 	for child in merchant_buy_list.get_children():
 		child.queue_free()
+	_merchant_card_nodes.clear()
+
+	var panel_sz: Vector2 = _get_fullscreenish_panel_size()
+	var compact: bool = panel_sz.y < 560.0 or panel_sz.x < 960.0
+
+	var center_wrap: CenterContainer = CenterContainer.new()
+	center_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	merchant_buy_list.add_child(center_wrap)
+
+	_merchant_buy_grid = GridContainer.new()
+	_merchant_buy_grid.columns = 4 if compact else 5
+	_merchant_buy_grid.add_theme_constant_override("h_separation", 8 if compact else 10)
+	_merchant_buy_grid.add_theme_constant_override("v_separation", 8 if compact else 10)
+	center_wrap.add_child(_merchant_buy_grid)
 
 	var stock: Array = GameState.active_merchant_stock
 	for i in range(stock.size()):
@@ -1346,41 +2646,9 @@ func _refresh_merchant_buy_list() -> void:
 		var def: Dictionary = InventoryComponent.get_item_def(item_id)
 		if def.is_empty():
 			continue
-		var price: int = int(stock_entry.get("price", InventoryComponent.get_buy_price(item_id)))
-		var is_sold: bool = bool(stock_entry.get("sold", false)) and not bool(stock_entry.get("unlimited", false))
-		var rarity: String = str(def.get("rarity", "common"))
-		var r_col: Color = InventoryComponent.get_rarity_color(rarity)
-
-		var btn: Button = Button.new()
-		btn.custom_minimum_size = Vector2(0, 52)
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.focus_mode = Control.FOCUS_NONE
-		btn.icon = InventoryArt.get_item_icon(item_id)
-
-		if is_sold:
-			btn.disabled = true
-			btn.text = "[SOLD OUT] %s — %s" % [str(def["name"]), str(def["description"])]
-			btn.add_theme_color_override("font_color", Color(0.50, 0.52, 0.58, 0.85))
-		else:
-			var can_afford: bool = GameState.banked_gold >= price
-			var slot_tag: String = str(def.get("weapon_class", "weapon")).capitalize() if str(def["type"]) == "weapon" else str(def["type"]).capitalize()
-			btn.text = "[BUY %dg] %s (%s) — %s" % [price, str(def["name"]), slot_tag, str(def["description"])]
-			btn.add_theme_color_override("font_color", r_col.lerp(Color.WHITE, 0.15) if can_afford else Color(0.62, 0.60, 0.62, 1.0))
-			var fill_col: Color = Color(r_col.r * 0.16 + 0.08, r_col.g * 0.16 + 0.08, r_col.b * 0.16 + 0.10, 0.95)
-			btn.add_theme_stylebox_override("normal", _make_slot_style(r_col.darkened(0.18), fill_col, 2))
-			btn.add_theme_stylebox_override("hover", _make_slot_style(Color(1.0, 0.88, 0.34, 1.0), fill_col.lightened(0.14), 2))
-			var idx_copy: int = i
-			btn.pressed.connect(func() -> void: _on_merchant_item_buy_clicked(idx_copy))
-
-		var tip_entry: Dictionary = def.duplicate(true)
-		tip_entry["qty"] = 1
-		var p_copy: int = price
-		btn.mouse_entered.connect(func() -> void:
-			if not GameState.is_touch_controls_active():
-				_show_item_tooltip(tip_entry, false, false, p_copy)
-		)
-		btn.mouse_exited.connect(_hide_item_tooltip)
-		merchant_buy_list.add_child(btn)
+		var card: Button = _build_merchant_ware_card(i, stock_entry, compact)
+		_merchant_buy_grid.add_child(card)
+		_merchant_card_nodes.append(card)
 
 
 func _on_merchant_item_buy_clicked(stock_index: int) -> void:
@@ -1549,7 +2817,8 @@ func _refresh_inventory_panel() -> void:
 		var atk_spd_pct: int = int(round((player.get_effective_attack_speed_mult() - 1.0) * 100.0))
 		var cm: Dictionary = player.get_combat_mode_summary()
 		var bow_ring_tag: String = str(cm.get("bow_ring_tag", ""))
-		var focus_stat: String = ("Bow: %s" % bow_ring_tag) if (str(cm["weapon_class"]) == "bow" and not bow_ring_tag.is_empty()) else ("Spells: Active" if bool(cm["can_cast"]) else "Spells: Need Staff/Wand/Ring")
+		var melee_ring_tag: String = str(cm.get("melee_ring_tag", ""))
+		var focus_stat: String = ("Bow: %s" % bow_ring_tag) if (str(cm["weapon_class"]) == "bow" and not bow_ring_tag.is_empty()) else (("Melee: %s" % melee_ring_tag) if (not (str(cm["weapon_class"]) in ["bow", "staff", "wand"]) and not melee_ring_tag.is_empty()) else ("Spells: Active" if bool(cm["can_cast"]) else "Spells: Need Staff/Wand"))
 		inv_stats_label.text = "Run: %dg (Treasury: %dg)  |  ATK: %d  |  Spell: %d  |  MP: %d (+%.0f/s)  |  Def: %d  |  Atk Spd: +%d%%  |  %s\nResistances — Fire: %d%%  |  Frost: %d%%  |  Lightning: %d%%  |  Poison: %d%%" % [
 			run_gold,
 			GameState.banked_gold,
@@ -1661,6 +2930,8 @@ func _on_player_health_changed(peer_id: int, current: int, max_hp: int) -> void:
 	_last_max_hp = max_hp
 	hp_bar.max_value = max_hp
 	hp_bar.value = current
+	if _hp_flair_bar:
+		_hp_flair_bar.set_ratio(float(current) / float(maxi(1, max_hp)))
 	_refresh_hp_label()
 
 
@@ -1708,8 +2979,8 @@ func _on_player_leveled_up(peer_id: int, _new_level: int) -> void:
 	if peer_id != _local_peer_id:
 		return
 	tooltip_panel.visible = false
-	inventory_overlay.visible = false
-	merchant_overlay.visible = false
+	_set_inventory_visible(false)
+	_set_merchant_visible(false)
 	pause_overlay.visible = false
 	_open_level_up_menu()
 
@@ -1719,8 +2990,8 @@ func _on_player_died(peer_id: int) -> void:
 		return
 	tooltip_panel.visible = false
 	_set_level_up_visible(false)
-	inventory_overlay.visible = false
-	merchant_overlay.visible = false
+	_set_inventory_visible(false)
+	_set_merchant_visible(false)
 	pause_overlay.visible = false
 	difficulty_overlay.visible = false
 	game_over_overlay.visible = true
@@ -2283,6 +3554,9 @@ func _on_restart_pressed() -> void:
 
 
 func _on_main_menu_pressed() -> void:
+	var p: Player = _get_local_player()
+	if p and p.inventory:
+		GameState.extract_inventory_to_stash(p.inventory)
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if GameState.runs_won_this_session > 0:
@@ -2298,3 +3572,8 @@ func _on_quit_pressed() -> void:
 
 func _on_combat_event(message: String) -> void:
 	event_label.text = message
+
+
+func _on_achievement_unlocked(_ach_id: String, title: String, desc: String, color: Color) -> void:
+	_show_banner("ACHIEVEMENT UNLOCKED: %s — %s" % [title.to_upper(), desc], color.lerp(Color.WHITE, 0.25), 3.6)
+	SoundManager.play_sfx("level_up", 0.72, 1.15, 0.03)

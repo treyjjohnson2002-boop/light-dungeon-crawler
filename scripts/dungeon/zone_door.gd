@@ -20,6 +20,7 @@ var _threshold_mesh: MeshInstance3D
 var _threshold_mat: StandardMaterial3D
 var _frame_mat: ShaderMaterial
 var _gate_mat: ShaderMaterial
+var _seal_mat: ShaderMaterial
 var _beacon_light: OmniLight3D
 var _status_label: Label3D
 var _trigger_area: Area3D
@@ -40,7 +41,16 @@ func set_theme(theme_id: String, stone_color: Color) -> void:
 	if _frame_mat:
 		DungeonTextures.apply_cutout_wall_theme(_frame_mat, stone_color.lightened(0.16), theme_id, 0.55, 0.08 if theme_id == "citadel" else 0.0)
 	if _gate_mat:
-		DungeonTextures.apply_cutout_wall_theme(_gate_mat, stone_color.darkened(0.12), theme_id, 0.62, 0.12 if theme_id == "cave" else 0.42)
+		var door_tint: Color = Color(0.56, 0.42, 0.30, 1.0).lerp(stone_color.lightened(0.18), 0.32)
+		if theme_id == "citadel":
+			door_tint = Color(0.46, 0.38, 0.58, 1.0)
+		elif theme_id == "glacier":
+			door_tint = Color(0.48, 0.68, 0.84, 1.0)
+		elif theme_id == "volcano":
+			door_tint = Color(0.44, 0.28, 0.24, 1.0)
+		elif theme_id == "sanctum":
+			door_tint = Color(0.38, 0.52, 0.36, 1.0)
+		DungeonTextures.apply_cutout_door_theme(_gate_mat, door_tint, theme_id, 0.44, 0.22 if theme_id == "cave" else 0.32)
 
 
 func set_light_active(active: bool) -> void:
@@ -75,21 +85,51 @@ func _build_doorway() -> void:
 	lintel.position = Vector3(0.0, door_height + 0.35, 0.0)
 	add_child(lintel)
 
-	# Sliding solid gate slab (blocks exit while locked)
+	# Sliding ornate ironwood & forged-iron gate slab (blocks exit while locked)
 	_gate_body = StaticBody3D.new()
 	_gate_body.collision_layer = 1
 	_gate_body.collision_mask = 0
 	_gate_body.position = Vector3(0.0, door_height * 0.5, 0.0)
 	add_child(_gate_body)
 
-	var gate_mesh_res: BoxMesh = BoxMesh.new()
-	gate_mesh_res.size = Vector3(door_width, door_height, 0.75)
-	_gate_mat = DungeonTextures.create_cutout_wall_material(Color(0.28, 0.25, 0.32, 1.0), 0.62, 0.35)
-	gate_mesh_res.material = _gate_mat
+	_gate_mat = DungeonTextures.create_cutout_door_material(Color(0.52, 0.38, 0.28, 1.0), 0.44, 0.28)
+	var iron_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(Color(0.22, 0.23, 0.28, 1.0), 0.78, 0.34)
+	var gold_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(Color(0.94, 0.76, 0.30, 1.0), 0.80, 0.26)
+	_seal_mat = DungeonTextures.create_cutout_prop_material(
+		Color(1.0, 0.34, 0.22, 1.0), 0.25, 0.22, Color(1.0, 0.26, 0.16, 1.0), 2.4
+	)
 
-	var gate_visual: MeshInstance3D = MeshInstance3D.new()
-	gate_visual.mesh = gate_mesh_res
-	_gate_body.add_child(gate_visual)
+	LowPolyMeshes.add_detail(
+		_gate_body, "GateSlab",
+		LowPolyMeshes.beveled_block("zdoor_slab_%.1f_%.1f" % [door_width, door_height], Vector3(door_width, door_height, 0.62), 0.06),
+		_gate_mat
+	)
+	# Forged iron crossbars & center double-door astragal
+	for band_y in [-door_height * 0.32, 0.0, door_height * 0.32]:
+		LowPolyMeshes.add_detail(
+			_gate_body, "IronBand_%s" % str(band_y).replace(".", "_").replace("-", "n"),
+			LowPolyMeshes.beveled_block("zdoor_band_%.1f" % door_width, Vector3(door_width + 0.04, 0.18, 0.70), 0.025),
+			iron_mat, Vector3(0.0, band_y, 0.0)
+		)
+	LowPolyMeshes.add_detail(
+		_gate_body, "CenterAstragal",
+		LowPolyMeshes.beveled_block("zdoor_astrag_%.1f" % door_height, Vector3(0.18, door_height - 0.08, 0.72), 0.025),
+		iron_mat
+	)
+	# Ornate gilded ring handles & glowing arcane lock seal on both faces
+	for face_z in [-0.38, 0.38]:
+		var ftag: String = "F" if face_z < 0.0 else "B"
+		for hx in [-0.52, 0.52]:
+			LowPolyMeshes.add_detail(
+				_gate_body, "Ring_%s_%s" % [ftag, "L" if hx < 0.0 else "R"],
+				LowPolyMeshes.crystal("zdoor_ring", 0.11, 0.24, 6),
+				gold_mat, Vector3(hx, -0.08, face_z), Vector3.ZERO, Vector3(1.0, 1.0, 0.55)
+			)
+		LowPolyMeshes.add_detail(
+			_gate_body, "RuneSeal_%s" % ftag,
+			LowPolyMeshes.crystal("zdoor_seal", 0.24, 0.52, 6),
+			_seal_mat, Vector3(0.0, 0.26, face_z), Vector3.ZERO, Vector3(1.0, 1.0, 0.45)
+		)
 
 	var gate_shape: BoxShape3D = BoxShape3D.new()
 	gate_shape.size = Vector3(door_width, door_height, 0.9)
@@ -198,6 +238,9 @@ func lock_door(reason_text: String = "SEALED — Defeat all enemies") -> void:
 	_threshold_mesh.visible = false
 	_beacon_light.light_color = Color(0.85, 0.22, 0.2, 1.0)
 	_beacon_light.light_energy = 1.4
+	if _seal_mat:
+		DungeonTextures.set_material_tint(_seal_mat, Color(1.0, 0.34, 0.22, 1.0))
+		DungeonTextures.set_material_emission(_seal_mat, Color(1.0, 0.26, 0.16, 1.0), 2.4)
 	_status_label.text = reason_text
 	_status_label.modulate = Color(1.0, 0.65, 0.55, 1.0)
 
@@ -231,6 +274,9 @@ func unlock_door(next_zone_label: String, is_boss_next: bool = false, is_victory
 	_threshold_mat.emission = col
 	_beacon_light.light_color = col
 	_beacon_light.light_energy = 3.2
+	if _seal_mat:
+		DungeonTextures.set_material_tint(_seal_mat, col.lightened(0.18))
+		DungeonTextures.set_material_emission(_seal_mat, col, 2.8)
 	_status_label.text = ("VICTORY EXIT: %s" if is_victory_portal else "OPEN -> %s") % next_zone_label
 	_status_label.modulate = col.lerp(Color.WHITE, 0.3)
 	GameState.request_camera_shake(0.22, 0.35)

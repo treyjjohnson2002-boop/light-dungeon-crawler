@@ -21,7 +21,7 @@ const HAZARD_ORB_SCENE: PackedScene = preload("res://scenes/enemies/hazard_orb.t
 
 # Boss-milestone difficulty scaling: steps up at every boss fight (5 boss rooms total),
 # reaching +100% HP (2.0x), +35% damage, and +12% speed by the final boss (+20% HP / +7% DMG / +2.4% SPD per boss).
-const BOSS_PROGRESS_HP_BONUS: float = 1.0
+const BOSS_PROGRESS_HP_BONUS: float = 1.15
 const BOSS_PROGRESS_DMG_BONUS: float = 0.35
 const BOSS_PROGRESS_SPD_BONUS: float = 0.12
 
@@ -107,6 +107,12 @@ func _clear_legacy_arena_nodes() -> void:
 
 
 func _build_zone_definitions() -> void:
+	if GameState.selected_dungeon_id != "whispering_depths":
+		var custom_zones: Array = DungeonCatalogZones.build_zones(GameState.selected_dungeon_id)
+		if not custom_zones.is_empty():
+			_zones = custom_zones
+			return
+
 	# 13-room 5-Act progressive journey:
 	# Act I (Caves) -> Broodmother Arachna
 	# Act II (Sunken Ruins) -> Ophidius the Abyssal Serpent
@@ -654,9 +660,11 @@ func _sweep_remaining_gold_in_chunk(chunk: Node) -> void:
 	for child in chunk.get_children():
 		if child is LootDrop:
 			var drop: LootDrop = child as LootDrop
-			if drop.loot_kind == "gold" and drop.amount > 0:
-				swept_gold += drop.amount
-				drop.queue_free()
+			if str(drop.loot_data.get("kind", "")) == "gold":
+				var gold_amt: int = int(drop.loot_data.get("amount", 0))
+				if gold_amt > 0:
+					swept_gold += gold_amt
+					drop.queue_free()
 	if swept_gold > 0:
 		collector.inventory.add_gold(swept_gold)
 		GameState.log_event("Auto-collected +%dg leftover gold from cleared room! (Treasury: %dg)" % [swept_gold, GameState.banked_gold])
@@ -745,9 +753,9 @@ func _get_zone_difficulty_multipliers() -> Dictionary:
 	var tier_dmg: float = 1.0 + boss_progress * BOSS_PROGRESS_DMG_BONUS
 	var tier_spd: float = 1.0 + boss_progress * BOSS_PROGRESS_SPD_BONUS
 
-	# Baseline 1.28x HP pacing stretches full 13-room Adventurer runs closer to ~20 minutes
+	# Tuned 1.60x baseline enemy & boss HP for tougher, more deliberate dungeon fights
 	return {
-		"hp_mult": float(diff["hp_mult"]) * loop_hp * tier_hp * 1.28,
+		"hp_mult": float(diff["hp_mult"]) * loop_hp * tier_hp * 1.60,
 		"dmg_mult": float(diff["damage_mult"]) * loop_dmg * tier_dmg,
 		"spd_mult": float(diff["speed_mult"]) * loop_spd * tier_spd,
 	}
@@ -791,10 +799,9 @@ func _spawn_enemy_specs(specs: Array) -> void:
 	for e_spec in specs:
 		var e_type: String = str(e_spec["type"])
 		var e_variant: String = str(e_spec.get("variant", "normal" if e_type == "spider_nest" else "base"))
-		var scene: PackedScene = _scene_for_enemy_type(e_type)
-		if scene == null:
+		var enemy = _instantiate_enemy_by_type(e_type)
+		if enemy == null:
 			continue
-		var enemy = scene.instantiate()
 		if enemy is SpiderNest:
 			enemy.nest_variant = e_variant
 		elif enemy is EnemyBase:
@@ -862,6 +869,19 @@ func _on_chamber_door_opened(room_id: String, _door: ChamberDoor) -> void:
 	if not _room_cleared and _get_remaining_threats() <= 0 and _sealed_rooms.is_empty():
 		_room_cleared = true
 		call_deferred("_on_room_cleared")
+
+
+func _instantiate_enemy_by_type(enemy_type: String) -> Node:
+	match enemy_type:
+		"boss_frost_monarch":
+			return BossFrostMonarch.new()
+		"boss_forge_titan":
+			return BossForgeTitan.new()
+		"boss_briar_archon":
+			return BossBriarArchon.new()
+		_:
+			var scene: PackedScene = _scene_for_enemy_type(enemy_type)
+			return scene.instantiate() if scene != null else null
 
 
 func _scene_for_enemy_type(enemy_type: String) -> PackedScene:
@@ -987,8 +1007,8 @@ func _spawn_enemy_loot(enemy: EnemyBase) -> void:
 	var is_deep: bool = _current_zone_index >= 9
 	var gold_min: int = 6
 	var gold_max: int = 11
-	var potion_chance: float = 0.28
-	var gear_chance: float = minf(0.55, 0.30 + gear_bonus * 0.65)
+	var potion_chance: float = 0.14
+	var gear_chance: float = minf(0.22, 0.10 + gear_bonus * 0.30)
 	var gear_pool: Array = []
 
 	if is_deep:
@@ -1007,7 +1027,7 @@ func _spawn_enemy_loot(enemy: EnemyBase) -> void:
 	else:
 		gear_pool = [
 			"tempered_blade", "cleaver_hatchet", "shadow_dirk", "hunters_shortbow",
-			"oak_spellstaff", "sparkwood_wand", "leather_tunic", "chainmail_vest", "crypt_brigandine",
+			"oak_spellstaff", "sparkwood_wand", "crypt_brigandine",
 			"apprentice_ring", "ember_signet", "fang_pendant", "iron_bracers",
 			"venom_bangle", "grounded_talisman",
 		]
@@ -1015,8 +1035,8 @@ func _spawn_enemy_loot(enemy: EnemyBase) -> void:
 	if enemy is BruteEnemy:
 		gold_min = 16
 		gold_max = 24
-		potion_chance = 0.52
-		gear_chance = minf(0.84, 0.62 + gear_bonus * 0.70)
+		potion_chance = 0.26
+		gear_chance = minf(0.40, 0.24 + gear_bonus * 0.40)
 		gear_pool.append_array([
 			"frostbone_battleaxe", "crimson_fang", "knight_plate", "ember_cuirass",
 			"berserker_armband", "guardian_charm", "elemental_ward_ring",
@@ -1026,8 +1046,8 @@ func _spawn_enemy_loot(enemy: EnemyBase) -> void:
 	elif enemy is CultistEnemy:
 		gold_min = 9
 		gold_max = 15
-		potion_chance = 0.34
-		gear_chance = minf(0.68, 0.36 + gear_bonus * 0.65)
+		potion_chance = 0.16
+		gear_chance = minf(0.26, 0.13 + gear_bonus * 0.32)
 		gear_pool.append_array([
 			"oak_spellstaff", "sparkwood_wand", "pyre_conduit_staff", "glacier_wand",
 			"apprentice_ring", "ember_signet", "stormcoil_ring", "serpent_torc",
@@ -1038,8 +1058,8 @@ func _spawn_enemy_loot(enemy: EnemyBase) -> void:
 	elif enemy is SpiderEnemy:
 		gold_min = 5
 		gold_max = 9
-		potion_chance = 0.22
-		gear_chance = minf(0.52, 0.24 + gear_bonus * 0.60)
+		potion_chance = 0.11
+		gear_chance = minf(0.18, 0.08 + gear_bonus * 0.25)
 		gear_pool.append_array(["shadow_dirk", "venomfang_daggers", "hunters_shortbow", "fang_pendant", "venom_bangle", "venomloop_ring"])
 
 	match enemy.element_type:
@@ -1096,13 +1116,13 @@ func _spawn_nest_loot(nest: SpiderNest) -> void:
 	gold_drop.global_position = pos
 	gold_drop.configure_gold(gold_amt)
 
-	if randf() <= 0.55:
+	if randf() <= 0.28:
 		var pot_drop: LootDrop = LootDrop.new()
 		parent_node.add_child(pot_drop)
 		pot_drop.global_position = pos
 		pot_drop.configure_item("health_potion", 1)
 
-	var gear_chance: float = minf(0.82, 0.56 + gear_bonus * 0.70)
+	var gear_chance: float = minf(0.38, 0.22 + gear_bonus * 0.35)
 	if randf() <= gear_chance:
 		var pool: Array = (
 			[
@@ -1147,13 +1167,13 @@ func _spawn_spawner_loot(spawner: CultistSpawner) -> void:
 	gold_drop.configure_gold(gold_amt)
 
 	# Shield obelisks always drop a health potion to help sustain during Azaroth's fight!
-	if spawner.is_boss_shield_pylon or randf() <= 0.65:
+	if spawner.is_boss_shield_pylon or randf() <= 0.32:
 		var pot_drop: LootDrop = LootDrop.new()
 		parent_node.add_child(pot_drop)
 		pot_drop.global_position = pos
 		pot_drop.configure_item("health_potion", 1)
 
-	if randf() <= minf(0.84, 0.58 + gear_bonus * 0.70):
+	if randf() <= minf(0.42, 0.25 + gear_bonus * 0.35):
 		var pool: Array = [
 			"pyre_conduit_staff", "glacier_wand", "voidlord_archstaff", "elder_rift_wand",
 			"stormcoil_ring", "elemental_ward_ring", "azaroth_void_band",
@@ -1305,15 +1325,22 @@ func _on_victory_menu_requested() -> void:
 	var diff_info: Dictionary = GameState.get_difficulty_info()
 	var armor_id: String = ""
 	var weapon_id: String = ""
+	var extracted_count: int = 0
 	var players: Array = GameState.get_all_players()
 	if not players.is_empty() and players[0] is Player:
 		var p: Player = players[0] as Player
-		GameState.carried_run_state = p.export_run_state(_floor_loop + 1)
 		if p.inventory:
 			armor_id = str(p.inventory.equipped_armor.get("id", ""))
 			weapon_id = str(p.inventory.equipped_weapon.get("id", ""))
+			extracted_count = GameState.extract_inventory_to_stash(p.inventory)
+	GameState.carried_run_state = {}
 
+	var d_def: Dictionary = GameState.get_selected_dungeon_def()
 	GameState.last_victory_summary = {
+		"dungeon_id": str(d_def.get("id", "whispering_depths")),
+		"dungeon_name": str(d_def.get("name", "Whispering Depths")),
+		"final_boss_name": str(_zones[_zones.size() - 1].get("boss_name", "Azaroth")) if not _zones.is_empty() else "Azaroth",
+		"total_rooms": _zones.size(),
 		"cleared_tier": int(diff_info["tier"]),
 		"cleared_tier_name": str(diff_info["name"]),
 		"newly_unlocked_tier": _last_newly_unlocked_tier,
@@ -1322,29 +1349,19 @@ func _on_victory_menu_requested() -> void:
 		"runs_in_streak": maxi(1, GameState.runs_won_this_session),
 		"armor_id": armor_id,
 		"weapon_id": weapon_id,
+		"extracted_count": extracted_count,
 	}
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	get_tree().change_scene_to_file("res://scenes/victory_screen.tscn")
 
 
-func _on_next_difficulty_chosen(_tier: int, keep_gear: bool) -> void:
-	if not keep_gear:
-		GameState.carried_run_state = {}
-		GameState.current_run_loop = 1
-		GameState.runs_won_this_session = 0
-		get_tree().paused = false
-		get_tree().reload_current_scene()
-		return
-	_floor_loop += 1
-	GameState.current_run_loop = _floor_loop
-	_last_newly_unlocked_tier = 0
-	GameState.heal_all_players(999)
-	var hp_pct: int = (_floor_loop - 1) * 35
-	var dmg_pct: int = (_floor_loop - 1) * 25
-	var spd_pct: int = mini(35, (_floor_loop - 1) * 6)
-	GameState.log_event("ENDLESS RUN %d BEGINS! Enemies escalated (+%d%% HP, +%d%% DMG, +%d%% SPD)!" % [_floor_loop, hp_pct, dmg_pct, spd_pct])
-	_start_fresh_run(0)
+func _on_next_difficulty_chosen(_tier: int, _keep_gear: bool) -> void:
+	GameState.carried_run_state = {}
+	GameState.current_run_loop = 1
+	GameState.runs_won_this_session = 0
+	get_tree().paused = false
+	get_tree().reload_current_scene()
 
 
 func _clear_all_chunks() -> void:

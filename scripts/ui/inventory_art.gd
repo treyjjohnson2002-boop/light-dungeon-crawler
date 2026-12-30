@@ -8,10 +8,13 @@ static var _preview_cache: Dictionary = {}
 
 
 static func get_item_icon(item_id: String) -> ImageTexture:
-	if _icon_cache.has(item_id):
-		return _icon_cache[item_id]
-
 	var def: Dictionary = InventoryComponent.get_item_def(item_id)
+	var cache_key: String = item_id
+	if item_id.begins_with("armory_custom_"):
+		cache_key = "%s_%s" % [item_id, (def.get("color", Color.WHITE) as Color).to_html(false)]
+	if _icon_cache.has(cache_key):
+		return _icon_cache[cache_key]
+
 	var rarity: String = str(def.get("rarity", "common"))
 	var item_type: String = str(def.get("type", "consumable"))
 	var primary: Color = def.get("color", Color(0.75, 0.78, 0.85, 1.0))
@@ -226,7 +229,7 @@ static func get_item_icon(item_id: String) -> ImageTexture:
 		_fill_rect(img, 15, 19, 4, 8, Color(1.0, 1.0, 1.0, 0.55))
 
 	var tex: ImageTexture = ImageTexture.create_from_image(img)
-	_icon_cache[item_id] = tex
+	_icon_cache[cache_key] = tex
 	return tex
 
 

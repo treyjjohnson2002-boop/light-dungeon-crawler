@@ -22,7 +22,12 @@ signal difficulty_changed(tier: int, info: Dictionary)
 signal difficulty_select_requested(newly_unlocked_tier: int, can_continue_gear: bool)
 signal run_next_difficulty_chosen(tier: int, keep_gear: bool)
 signal meta_progress_changed
+signal cabin_progress_changed
+signal armory_weapons_changed
+signal stash_changed
+signal selected_dungeon_changed(dungeon_id: String)
 signal trophy_kill_recorded(category_id: String, new_count: int)
+signal achievement_unlocked(ach_id: String, title: String, desc: String, color: Color)
 signal camera_mode_changed(is_first_person: bool)
 signal merchant_open_requested(merchant_name: String)
 signal victory_menu_requested
@@ -325,6 +330,33 @@ const TROPHY_CATALOG: Array = [
 		"description": "Eldritch deity shielded by Void Ritual Obelisks & acolytes.",
 	},
 	{
+		"id": "boss_frost_monarch",
+		"name": "Glacius, the Frost Sovereign",
+		"trophy_name": "Glacial Crown of Rime",
+		"act": "Frostpeak Gauntlet",
+		"is_boss": true,
+		"color": Color(0.44, 0.92, 1.0, 1.0),
+		"description": "Crystalline ice monarch commanding frost lances and freezing shockwaves.",
+	},
+	{
+		"id": "boss_forge_titan",
+		"name": "Ignis, the Forge Titan",
+		"trophy_name": "Molten Crucible Helm",
+		"act": "Obsidian Crucible",
+		"is_boss": true,
+		"color": Color(1.0, 0.42, 0.14, 1.0),
+		"description": "Volcanic basalt colossus wielding a blazing twin-headed forge hammer.",
+	},
+	{
+		"id": "boss_briar_archon",
+		"name": "Sylvaris, the Briar Archon",
+		"trophy_name": "Emerald Briar Antlers",
+		"act": "Overgrown Labyrinth",
+		"is_boss": true,
+		"color": Color(0.34, 0.96, 0.48, 1.0),
+		"description": "Ancient jade-armored treant archon commanding toxic thorns and spore pods.",
+	},
+	{
 		"id": "rusher",
 		"name": "Skeletons & Stalkers",
 		"trophy_name": "Shattered Skulls",
@@ -371,6 +403,337 @@ const TROPHY_CATALOG: Array = [
 	},
 ]
 
+const ACHIEVEMENT_CATALOG: Array = [
+	{
+		"id": "first_blood",
+		"title": "First Blood",
+		"description": "Slay your first dungeon foe",
+		"color": Color(0.96, 0.34, 0.32, 1.0),
+	},
+	{
+		"id": "boss_hunter",
+		"title": "Boss Slayer",
+		"description": "Defeat any Dungeon Boss",
+		"color": Color(0.36, 0.96, 0.56, 1.0),
+	},
+	{
+		"id": "slayer_50",
+		"title": "Dungeon Reaper",
+		"description": "Slay 50 total enemies",
+		"color": Color(1.0, 0.48, 0.22, 1.0),
+	},
+	{
+		"id": "gold_hoarder",
+		"title": "Gilded Hoard",
+		"description": "Amass 250+ Treasury Gold",
+		"color": Color(1.0, 0.86, 0.30, 1.0),
+	},
+	{
+		"id": "shop_patron",
+		"title": "Well Equipped",
+		"description": "Unlock any Starter item or Cosmetic",
+		"color": Color(0.45, 0.88, 1.0, 1.0),
+	},
+	{
+		"id": "dungeon_victor",
+		"title": "Conqueror",
+		"description": "Complete a full 13-room run",
+		"color": Color(1.0, 0.80, 0.24, 1.0),
+	},
+	{
+		"id": "pantheon_bane",
+		"title": "Bane of the Five",
+		"description": "Claim 5+ unique Boss Trophies",
+		"color": Color(0.84, 0.40, 1.0, 1.0),
+	},
+	{
+		"id": "high_tier_champ",
+		"title": "Ascendant",
+		"description": "Unlock Tier 3 (Nightmare) or higher",
+		"color": Color(1.0, 0.58, 0.20, 1.0),
+	},
+]
+
+const CABIN_FURNITURE: Array = [
+	{
+		"id": "furn_hearth_rug",
+		"name": "Hearthside Woven Rug",
+		"cost": 60,
+		"category": "decor",
+		"description": "Plush crimson-and-gold woven rug laid in front of the fireplace.",
+	},
+	{
+		"id": "furn_porch_bench",
+		"name": "Porch Rocking Bench & Barrel",
+		"cost": 75,
+		"category": "porch",
+		"description": "Hand-carved cedar bench & cider barrel on the covered front porch.",
+	},
+	{
+		"id": "furn_armchair",
+		"name": "Fireside Leather Armchair",
+		"cost": 85,
+		"category": "seating",
+		"description": "Tufted warm leather armchair & side stool angled toward the hearth.",
+	},
+	{
+		"id": "furn_bookshelf",
+		"name": "Scholar's Bookshelf",
+		"cost": 95,
+		"category": "study",
+		"description": "Tall timber bookcase packed with dungeon lore tomes & lantern orb.",
+	},
+	{
+		"id": "furn_oak_table",
+		"name": "Oak Feast Table & Chairs",
+		"cost": 110,
+		"category": "seating",
+		"description": "Sturdy oak table with two chairs, ale mug, candle & bread platter.",
+	},
+	{
+		"id": "furn_bard_lute",
+		"name": "Bard's Lute & Music Stand",
+		"cost": 120,
+		"category": "decor",
+		"description": "Carved wooden lute resting on an oak stand beside the hearth.",
+	},
+	{
+		"id": "furn_weapon_rack",
+		"name": "Hero's Weapon Rack",
+		"cost": 130,
+		"category": "armory",
+		"description": "Timber-and-iron stand displaying a broadsword, battleaxe & spellstaff.",
+	},
+	{
+		"id": "furn_cozy_bed",
+		"name": "Adventurer's Bunk & Quilt",
+		"cost": 140,
+		"category": "living",
+		"description": "Timber-frame bed with red-gold quilt, pillow & bedside candle.",
+	},
+	{
+		"id": "furn_treasure_chest",
+		"name": "Treasury Display Chest",
+		"cost": 150,
+		"category": "decor",
+		"description": "Iron-bound chest brimming with gold coins that grow with your hoard.",
+	},
+	{
+		"id": "furn_alchemy_table",
+		"name": "Alchemist's Brewing Bench",
+		"cost": 165,
+		"category": "study",
+		"description": "Workbench fitted with glowing potion flasks, mortar & recipe scroll.",
+	},
+]
+
+const CABIN_UPGRADES: Array = [
+	{
+		"id": "cabin_porch_lanterns",
+		"name": "Lantern Walk & Garden Path",
+		"cost": 150,
+		"description": "Adds swinging path lanterns to the shop, porch flower boxes & fireflies.",
+	},
+	{
+		"id": "cabin_chandelier",
+		"name": "Wrought-Iron Crystal Chandelier",
+		"cost": 180,
+		"description": "Suspends a glowing iron-and-crystal chandelier from the cabin rafters.",
+	},
+	{
+		"id": "cabin_stone_hearth",
+		"name": "Grand Runic Hearth & Mantle",
+		"cost": 240,
+		"description": "Upgrades the fireplace into a towering river-stone hearth with crest shield.",
+	},
+	{
+		"id": "cabin_timber_loft",
+		"name": "Gilded Timber & Stained Glass",
+		"cost": 260,
+		"description": "Adds cedar wainscoting, gilded rafter ties & stained-glass gable windows.",
+	},
+	{
+		"id": "cabin_second_wing",
+		"name": "East Weapons Forge Wing",
+		"cost": 220,
+		"description": "Opens an arched east doorway into the Blacksmith's Weapons Forge — break down looted gear into ingots & essence and forge custom weapons!",
+	},
+	{
+		"id": "cabin_vault_tier2",
+		"name": "Expanded Treasure Vault (Tier II)",
+		"cost": 200,
+		"description": "Doubles the West Treasure Vault with gilded pillars, gem pedestals & gold bullion stacks.",
+	},
+	{
+		"id": "cabin_vault_tier3",
+		"name": "Royal Sovereign Treasury (Tier III)",
+		"cost": 450,
+		"description": "Expands the West Vault into a massive gilded Royal Treasury with a raised Hoard Dais & crown stands. (Requires Tier II)",
+	},
+	{
+		"id": "cabin_rest_bonus",
+		"name": "Enchanted Hearth Blessing",
+		"cost": 400,
+		"description": "Places an Arcane Hearthstone on the mantle: +10 Max HP & +10 Max Mana per run!",
+	},
+]
+
+const DUNGEON_CATALOG: Array = [
+	{
+		"id": "whispering_depths",
+		"name": "Whispering Depths",
+		"rooms": 13,
+		"shape": "Winding Caverns & Multi-Room Keeps",
+		"theme_label": "Cave → Ruins → Fortress → Citadel",
+		"bosses": "5 Bosses (Final: Azaroth)",
+		"final_boss_id": "boss_cultist_god",
+		"color": Color(0.84, 0.48, 1.0, 1.0),
+		"description": "The classic 5-Act 13-room descent ending at the Void Altar.",
+	},
+	{
+		"id": "frostpeak_gauntlet",
+		"name": "Frostpeak Gauntlet",
+		"rooms": 6,
+		"shape": "Narrow Glacial Canyons & Ice Spires",
+		"theme_label": "Frozen Glacier",
+		"bosses": "Final: Glacius, the Frost Sovereign",
+		"final_boss_id": "boss_frost_monarch",
+		"color": Color(0.42, 0.90, 1.0, 1.0),
+		"description": "A crisp 6-room glacial chasm push through frozen choke points to Glacius's throne.",
+	},
+	{
+		"id": "obsidian_crucible",
+		"name": "Obsidian Crucible",
+		"rooms": 8,
+		"shape": "Cross-Shaped & Octagonal Forge Arenas",
+		"theme_label": "Volcanic Foundry",
+		"bosses": "Final: Ignis, the Forge Titan",
+		"final_boss_id": "boss_forge_titan",
+		"color": Color(1.0, 0.48, 0.18, 1.0),
+		"description": "An 8-room molten basalt foundry with cross-shaped smelter arenas and magma hazards.",
+	},
+	{
+		"id": "verdant_labyrinth",
+		"name": "Overgrown Labyrinth",
+		"rooms": 10,
+		"shape": "Interlocking Moss-Stone Temple Maze",
+		"theme_label": "Ancient Briar Sanctum",
+		"bosses": "Final: Sylvaris, the Briar Archon",
+		"final_boss_id": "boss_briar_archon",
+		"color": Color(0.36, 0.96, 0.52, 1.0),
+		"description": "A 10-room ancient jungle temple maze full of hidden corridors, spore pods & shrines.",
+	},
+]
+
+const ARMORY_STAT_POINTS: int = 10
+const ARMORY_MAX_PER_STAT: int = 6
+const ARMORY_STAT_KEYS: Array = ["power", "haste", "vitality", "arcana", "agility"]
+const ARMORY_ELEMENTS: Array = ["none", "fire", "frost", "lightning", "poison"]
+
+const ARMORY_WEAPON_TEMPLATES: Array = [
+	{
+		"id": "armory_custom_sword",
+		"name": "Armory Runeblade",
+		"label": "Sword",
+		"weapon_class": "sword",
+		"base_melee": 8,
+		"base_spell": 0,
+		"base_atk_spd": 0.0,
+		"base_speed": 0.0,
+		"base_mana": 0,
+		"base_mana_regen": 0.0,
+		"enables_spells": false,
+		"color": Color(0.36, 0.76, 1.0, 1.0),
+		"trim_color": Color(0.96, 0.80, 0.34, 1.0),
+	},
+	{
+		"id": "armory_custom_axe",
+		"name": "Armory Warcleaver",
+		"label": "Axe",
+		"weapon_class": "axe",
+		"base_melee": 11,
+		"base_spell": 0,
+		"base_atk_spd": 0.0,
+		"base_speed": 0.0,
+		"base_mana": 0,
+		"base_mana_regen": 0.0,
+		"enables_spells": false,
+		"color": Color(0.42, 0.78, 0.98, 1.0),
+		"trim_color": Color(0.94, 0.72, 0.28, 1.0),
+	},
+	{
+		"id": "armory_custom_dagger",
+		"name": "Armory Twinfang",
+		"label": "Dagger",
+		"weapon_class": "dagger",
+		"base_melee": 5,
+		"base_spell": 0,
+		"base_atk_spd": 0.12,
+		"base_speed": 0.35,
+		"base_mana": 0,
+		"base_mana_regen": 0.0,
+		"enables_spells": false,
+		"color": Color(0.38, 0.82, 1.0, 1.0),
+		"trim_color": Color(0.82, 0.88, 0.98, 1.0),
+	},
+	{
+		"id": "armory_custom_bow",
+		"name": "Armory Recurve Bow",
+		"label": "Bow",
+		"weapon_class": "bow",
+		"base_melee": 8,
+		"base_spell": 0,
+		"base_atk_spd": 0.0,
+		"base_speed": 0.0,
+		"base_mana": 0,
+		"base_mana_regen": 0.0,
+		"enables_spells": false,
+		"color": Color(0.34, 0.78, 0.94, 1.0),
+		"trim_color": Color(0.96, 0.82, 0.36, 1.0),
+	},
+	{
+		"id": "armory_custom_staff",
+		"name": "Armory Archstaff",
+		"label": "Staff",
+		"weapon_class": "staff",
+		"base_melee": 0,
+		"base_spell": 8,
+		"base_atk_spd": 0.0,
+		"base_speed": 0.0,
+		"base_mana": 25,
+		"base_mana_regen": 2.0,
+		"enables_spells": true,
+		"color": Color(0.40, 0.76, 1.0, 1.0),
+		"trim_color": Color(0.98, 0.84, 0.38, 1.0),
+	},
+	{
+		"id": "armory_custom_wand",
+		"name": "Armory Spellwand",
+		"label": "Wand",
+		"weapon_class": "wand",
+		"base_melee": 0,
+		"base_spell": 5,
+		"base_atk_spd": 0.14,
+		"base_speed": 0.0,
+		"base_mana": 20,
+		"base_mana_regen": 2.5,
+		"enables_spells": true,
+		"color": Color(0.46, 0.84, 1.0, 1.0),
+		"trim_color": Color(1.0, 0.86, 0.38, 1.0),
+	},
+]
+
+const MAX_STASH_ITEMS: int = 60
+const STASH_SLOTS: Array = ["weapon", "armor", "ring", "necklace", "bracelet", "relic"]
+const FORGE_TIERS: Array = [
+	{"id": "tempered", "label": "Tempered (Rare)", "rarity": "rare", "iron": 8, "essence": 2, "gold": 40, "dmg_mult": 1.0, "stat_bonus": 1},
+	{"id": "masterwork", "label": "Masterwork (Epic)", "rarity": "epic", "iron": 16, "essence": 6, "gold": 110, "dmg_mult": 1.48, "stat_bonus": 2},
+	{"id": "mythic", "label": "Mythic (Legendary)", "rarity": "legendary", "iron": 28, "essence": 14, "gold": 240, "dmg_mult": 1.95, "stat_bonus": 3},
+]
+const FORGE_TEMPERS: Array = ["balanced", "swift", "arcane", "fortified"]
+
+var unlocked_achievements: Array = []
+
 var players: Dictionary = {}
 var current_level_index: int = 1
 var current_zone_name: String = ""
@@ -397,6 +760,19 @@ var owned_capes: Array = ["crimson_royal"]
 var owned_auras: Array = ["none"]
 var equipped_cape: String = "crimson_royal"
 var equipped_aura: String = "none"
+var owned_cabin_furniture: Array = []
+var placed_cabin_furniture: Array = []
+var owned_cabin_upgrades: Array = []
+var selected_dungeon_id: String = "whispering_depths"
+var armory_weapon_configs: Dictionary = {}
+var equipped_armory_weapon: String = ""
+var stash_items: Array = []
+var stash_loadout: Dictionary = {"weapon": "", "armor": "", "ring": "", "necklace": "", "bracelet": "", "relic": ""}
+var stash_initialized: bool = false
+var _next_stash_uid: int = 1
+var forge_iron: int = 0
+var forge_essence: int = 0
+var forged_weapons_db: Dictionary = {}
 var kill_counts: Dictionary = {}
 var touch_controls_mode: String = "auto" # "auto", "on", "off"
 var master_volume: float = 0.85
@@ -405,6 +781,7 @@ var ambient_volume: float = 0.85
 var audio_muted: bool = false
 var camera_mouse_sensitivity: float = 1.0
 var camera_touch_sensitivity: float = 1.0
+var camera_fov: float = 74.0
 var brightness_level: float = 1.0
 
 # Runtime mobile / iPhone touch input state (populated by MobileTouchControls)
@@ -426,6 +803,7 @@ var _save_timer: float = 0.0
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_load_progress()
+	_ensure_starter_stash()
 
 
 func _process(delta: float) -> void:
@@ -587,6 +965,13 @@ func set_camera_touch_sensitivity(value: float, save_now: bool = true) -> void:
 	camera_settings_changed.emit()
 
 
+func set_camera_fov(value: float, save_now: bool = true) -> void:
+	camera_fov = clampf(value, 50.0, 130.0)
+	if save_now:
+		_save_progress()
+	camera_settings_changed.emit()
+
+
 func set_brightness_level(value: float, save_now: bool = true) -> void:
 	brightness_level = clampf(value, 0.6, 1.6)
 	if save_now:
@@ -619,6 +1004,7 @@ func reset_settings_to_defaults() -> void:
 	audio_muted = false
 	camera_mouse_sensitivity = 1.0
 	camera_touch_sensitivity = 1.0
+	camera_fov = 74.0
 	brightness_level = 1.0
 	_save_progress()
 	audio_settings_changed.emit()
@@ -727,6 +1113,7 @@ func record_run_completed() -> int:
 		highest_unlocked_difficulty = next_tier
 		newly_unlocked = next_tier
 	_save_progress()
+	check_achievements(true)
 	meta_progress_changed.emit()
 	return newly_unlocked
 
@@ -736,6 +1123,7 @@ func add_banked_gold(amount: int) -> void:
 		return
 	banked_gold += amount
 	_mark_progress_dirty()
+	check_achievements(true)
 	meta_progress_changed.emit()
 
 
@@ -760,8 +1148,771 @@ func reset_gold_and_shop() -> void:
 	owned_auras = ["none"]
 	equipped_cape = "crimson_royal"
 	equipped_aura = "none"
+	owned_cabin_furniture = []
+	placed_cabin_furniture = []
+	owned_cabin_upgrades = []
+	armory_weapon_configs = {}
+	equipped_armory_weapon = ""
+	forge_iron = 0
+	forge_essence = 0
+	forged_weapons_db = {}
+	stash_items = []
+	stash_loadout = {"weapon": "", "armor": "", "ring": "", "necklace": "", "bracelet": "", "relic": ""}
+	stash_initialized = false
+	_next_stash_uid = 1
+	unlocked_achievements.clear()
+	_ensure_starter_stash()
 	_save_progress()
+	cabin_progress_changed.emit()
+	armory_weapons_changed.emit()
+	stash_changed.emit()
 	meta_progress_changed.emit()
+
+
+func get_dungeon_def(dungeon_id: String = "") -> Dictionary:
+	var target: String = selected_dungeon_id if dungeon_id.is_empty() else dungeon_id
+	for entry in DUNGEON_CATALOG:
+		if str(entry["id"]) == target:
+			return entry
+	return DUNGEON_CATALOG[0]
+
+
+func get_selected_dungeon_def() -> Dictionary:
+	return get_dungeon_def(selected_dungeon_id)
+
+
+func get_active_run_rooms() -> int:
+	return int(get_selected_dungeon_def().get("rooms", TOTAL_RUN_ROOMS))
+
+
+func set_selected_dungeon(dungeon_id: String) -> Dictionary:
+	var found: Dictionary = {}
+	for entry in DUNGEON_CATALOG:
+		if str(entry["id"]) == dungeon_id:
+			found = entry
+			break
+	if found.is_empty():
+		return get_selected_dungeon_def()
+	selected_dungeon_id = dungeon_id
+	_save_progress()
+	selected_dungeon_changed.emit(selected_dungeon_id)
+	meta_progress_changed.emit()
+	return found
+
+
+func get_armory_template(weapon_id: String) -> Dictionary:
+	for tpl in ARMORY_WEAPON_TEMPLATES:
+		if str(tpl["id"]) == weapon_id:
+			return tpl
+	return {}
+
+
+func _default_armory_config() -> Dictionary:
+	return {
+		"power": 4,
+		"haste": 2,
+		"vitality": 2,
+		"arcana": 1,
+		"agility": 1,
+		"element": "none",
+	}
+
+
+func _sanitize_armory_config(raw: Dictionary) -> Dictionary:
+	var cfg: Dictionary = {}
+	var spent: int = 0
+	for k in ARMORY_STAT_KEYS:
+		var val: int = clampi(int(raw.get(k, 0)), 0, ARMORY_MAX_PER_STAT)
+		var allow: int = mini(val, ARMORY_STAT_POINTS - spent)
+		cfg[k] = allow
+		spent += allow
+	var el: String = str(raw.get("element", "none"))
+	cfg["element"] = el if el in ARMORY_ELEMENTS else "none"
+	return cfg
+
+
+func get_armory_weapon_config(weapon_id: String) -> Dictionary:
+	if not armory_weapon_configs.has(weapon_id):
+		return _default_armory_config()
+	var raw = armory_weapon_configs[weapon_id]
+	if raw is Dictionary:
+		return _sanitize_armory_config(raw)
+	return _default_armory_config()
+
+
+func get_armory_points_spent(weapon_id: String) -> int:
+	var cfg: Dictionary = get_armory_weapon_config(weapon_id)
+	var total: int = 0
+	for k in ARMORY_STAT_KEYS:
+		total += int(cfg.get(k, 0))
+	return total
+
+
+func get_armory_points_remaining(weapon_id: String) -> int:
+	return maxi(0, ARMORY_STAT_POINTS - get_armory_points_spent(weapon_id))
+
+
+func adjust_armory_stat(weapon_id: String, stat_key: String, delta: int) -> Dictionary:
+	if get_armory_template(weapon_id).is_empty():
+		return {"ok": false, "message": "Unknown Armory weapon."}
+	if not (stat_key in ARMORY_STAT_KEYS):
+		return {"ok": false, "message": "Unknown stat."}
+	var cfg: Dictionary = get_armory_weapon_config(weapon_id)
+	var cur: int = int(cfg.get(stat_key, 0))
+	var spent: int = 0
+	for k in ARMORY_STAT_KEYS:
+		spent += int(cfg.get(k, 0))
+	if delta > 0:
+		if cur >= ARMORY_MAX_PER_STAT:
+			return {"ok": false, "message": "Stat is already maxed (%d)." % ARMORY_MAX_PER_STAT}
+		if spent >= ARMORY_STAT_POINTS:
+			return {"ok": false, "message": "No points left! Lower another stat first."}
+		cfg[stat_key] = cur + 1
+	elif delta < 0:
+		if cur <= 0:
+			return {"ok": false, "message": "Stat is already at 0."}
+		cfg[stat_key] = cur - 1
+	else:
+		return {"ok": false, "message": ""}
+	armory_weapon_configs[weapon_id] = cfg
+	_save_progress()
+	armory_weapons_changed.emit()
+	meta_progress_changed.emit()
+	return {"ok": true, "config": cfg}
+
+
+func set_armory_weapon_element(weapon_id: String, elem: String) -> Dictionary:
+	if get_armory_template(weapon_id).is_empty():
+		return {"ok": false, "message": "Unknown Armory weapon."}
+	var norm: String = elem if elem in ARMORY_ELEMENTS else "none"
+	var cfg: Dictionary = get_armory_weapon_config(weapon_id)
+	cfg["element"] = norm
+	armory_weapon_configs[weapon_id] = cfg
+	_save_progress()
+	armory_weapons_changed.emit()
+	meta_progress_changed.emit()
+	return {"ok": true, "config": cfg}
+
+
+func reset_armory_weapon_stats(weapon_id: String) -> void:
+	if get_armory_template(weapon_id).is_empty():
+		return
+	var cfg: Dictionary = get_armory_weapon_config(weapon_id)
+	for k in ARMORY_STAT_KEYS:
+		cfg[k] = 0
+	armory_weapon_configs[weapon_id] = cfg
+	_save_progress()
+	armory_weapons_changed.emit()
+	meta_progress_changed.emit()
+
+
+func set_equipped_armory_weapon(weapon_id: String) -> Dictionary:
+	if weapon_id.is_empty():
+		equipped_armory_weapon = ""
+		_save_progress()
+		armory_weapons_changed.emit()
+		meta_progress_changed.emit()
+		return {"ok": true, "message": "Unequipped custom Armory starter weapon."}
+	var tpl: Dictionary = get_armory_template(weapon_id)
+	if tpl.is_empty():
+		return {"ok": false, "message": "Unknown Armory weapon."}
+	equipped_armory_weapon = weapon_id
+	_save_progress()
+	armory_weapons_changed.emit()
+	meta_progress_changed.emit()
+	return {"ok": true, "message": "Equipped %s for your next dungeon run!" % str(tpl["name"])}
+
+
+func get_armory_weapon_def(weapon_id: String) -> Dictionary:
+	var tpl: Dictionary = get_armory_template(weapon_id)
+	if tpl.is_empty():
+		return {}
+	var cfg: Dictionary = get_armory_weapon_config(weapon_id)
+	var power: int = int(cfg.get("power", 0))
+	var haste: int = int(cfg.get("haste", 0))
+	var vitality: int = int(cfg.get("vitality", 0))
+	var arcana: int = int(cfg.get("arcana", 0))
+	var agility: int = int(cfg.get("agility", 0))
+	var elem: String = str(cfg.get("element", "none"))
+
+	var w_class: String = str(tpl["weapon_class"])
+	var is_caster: bool = bool(tpl.get("enables_spells", false))
+	var melee_b: int = int(tpl.get("base_melee", 0)) + (0 if is_caster else int(round(float(power) * 1.6)))
+	var spell_b: int = int(tpl.get("base_spell", 0)) + (int(round(float(power) * 1.6)) if is_caster else 0)
+	var atk_spd_b: float = float(tpl.get("base_atk_spd", 0.0)) + float(haste) * 0.04
+	var hp_b: int = vitality * 8
+	var mana_b: int = int(tpl.get("base_mana", 0)) + arcana * 10
+	var mana_reg_b: float = float(tpl.get("base_mana_regen", 0.0)) + float(arcana) * 0.6
+	var spd_b: float = float(tpl.get("base_speed", 0.0)) + float(agility) * 0.15
+	var def_b: int = int(agility / 2)
+
+	var col: Color = tpl["color"]
+	var elem_tint: Dictionary = {
+		"fire": Color(1.0, 0.44, 0.18, 1.0),
+		"frost": Color(0.46, 0.90, 1.0, 1.0),
+		"lightning": Color(0.84, 0.56, 1.0, 1.0),
+		"poison": Color(0.36, 0.98, 0.42, 1.0),
+	}
+	if elem_tint.has(elem):
+		col = col.lerp(elem_tint[elem], 0.62)
+
+	var parts: Array = []
+	if melee_b > 0:
+		parts.append("+%d DMG" % melee_b)
+	if spell_b > 0:
+		parts.append("+%d Spell" % spell_b)
+	if atk_spd_b > 0.001:
+		parts.append("+%d%% Spd" % int(round(atk_spd_b * 100.0)))
+	if hp_b > 0:
+		parts.append("+%d HP" % hp_b)
+	if mana_b > 0:
+		parts.append("+%d MP" % mana_b)
+	if spd_b > 0.01:
+		parts.append("+%.2f Move" % spd_b)
+	if def_b > 0:
+		parts.append("+%d DEF" % def_b)
+	if elem != "none":
+		if is_caster:
+			parts.append("+20%% %s Res" % elem.capitalize())
+		else:
+			parts.append("%s Infused" % elem.capitalize())
+
+	var out: Dictionary = {
+		"id": weapon_id,
+		"name": str(tpl["name"]),
+		"type": "weapon",
+		"weapon_class": w_class,
+		"enables_spells": is_caster,
+		"rarity": "rare",
+		"color": col,
+		"trim_color": tpl["trim_color"],
+		"description": "[%s • Custom] %s" % [w_class.capitalize(), ", ".join(parts)],
+		"melee_bonus": melee_b,
+		"spell_bonus": spell_b,
+		"attack_speed_bonus": atk_spd_b,
+		"max_hp_bonus": hp_b,
+		"max_mana_bonus": mana_b,
+		"mana_regen_bonus": mana_reg_b,
+		"speed_bonus": spd_b,
+		"defense_bonus": def_b,
+		"buy_price": 0,
+		"sell_value": 0,
+	}
+	if elem != "none":
+		if is_caster:
+			out["%s_res" % elem] = 20
+		else:
+			out["weapon_element"] = elem
+	return out
+
+
+func get_cabin_furniture_def(furn_id: String) -> Dictionary:
+	for entry in CABIN_FURNITURE:
+		if str(entry["id"]) == furn_id:
+			return entry
+	return {}
+
+
+func get_cabin_upgrade_def(upgrade_id: String) -> Dictionary:
+	for entry in CABIN_UPGRADES:
+		if str(entry["id"]) == upgrade_id:
+			return entry
+	return {}
+
+
+func has_cabin_furniture(furn_id: String) -> bool:
+	return owned_cabin_furniture.has(furn_id)
+
+
+func is_cabin_furniture_placed(furn_id: String) -> bool:
+	return owned_cabin_furniture.has(furn_id) and placed_cabin_furniture.has(furn_id)
+
+
+func has_cabin_upgrade(upgrade_id: String) -> bool:
+	return owned_cabin_upgrades.has(upgrade_id)
+
+
+func get_placed_furniture_count() -> int:
+	var count: int = 0
+	for entry in CABIN_FURNITURE:
+		if is_cabin_furniture_placed(str(entry["id"])):
+			count += 1
+	return count
+
+
+func get_owned_cabin_upgrade_count() -> int:
+	var count: int = 0
+	for entry in CABIN_UPGRADES:
+		if has_cabin_upgrade(str(entry["id"])):
+			count += 1
+	return count
+
+
+func get_cabin_hearth_bonus() -> Dictionary:
+	if has_cabin_upgrade("cabin_rest_bonus"):
+		return {"hp": 10, "mana": 10}
+	return {"hp": 0, "mana": 0}
+
+
+func buy_or_toggle_cabin_furniture(furn_id: String) -> Dictionary:
+	var entry: Dictionary = get_cabin_furniture_def(furn_id)
+	if entry.is_empty():
+		return {"ok": false, "message": "Unknown furniture item."}
+
+	if owned_cabin_furniture.has(furn_id):
+		if placed_cabin_furniture.has(furn_id):
+			placed_cabin_furniture.erase(furn_id)
+		else:
+			placed_cabin_furniture.append(furn_id)
+		_save_progress()
+		cabin_progress_changed.emit()
+		meta_progress_changed.emit()
+		var state_txt: String = "placed in your cabin" if placed_cabin_furniture.has(furn_id) else "stored away"
+		return {"ok": true, "message": "%s %s." % [str(entry["name"]), state_txt]}
+
+	var cost: int = int(entry["cost"])
+	if banked_gold < cost:
+		return {"ok": false, "message": "Need %dg (have %dg)." % [cost, banked_gold]}
+
+	banked_gold -= cost
+	owned_cabin_furniture.append(furn_id)
+	if not placed_cabin_furniture.has(furn_id):
+		placed_cabin_furniture.append(furn_id)
+	_save_progress()
+	check_achievements(true)
+	cabin_progress_changed.emit()
+	meta_progress_changed.emit()
+	return {"ok": true, "message": "Purchased & placed %s!" % str(entry["name"])}
+
+
+func get_treasure_vault_tier() -> int:
+	if has_cabin_upgrade("cabin_vault_tier3"):
+		return 3
+	if has_cabin_upgrade("cabin_vault_tier2"):
+		return 2
+	return 1
+
+
+func _ensure_starter_stash() -> void:
+	if stash_initialized:
+		return
+	stash_initialized = true
+	var sword_uid: String = add_to_stash("iron_shortsword", false)
+	add_to_stash("hunters_shortbow", false)
+	add_to_stash("oak_spellstaff", false)
+	var armor_uid: String = add_to_stash("crypt_brigandine", false)
+	if str(stash_loadout.get("weapon", "")).is_empty() and not sword_uid.is_empty():
+		stash_loadout["weapon"] = sword_uid
+	if str(stash_loadout.get("armor", "")).is_empty() and not armor_uid.is_empty():
+		stash_loadout["armor"] = armor_uid
+	_save_progress()
+
+
+func add_to_stash(item_id: String, save_now: bool = true) -> String:
+	if stash_items.size() >= MAX_STASH_ITEMS:
+		return ""
+	var def: Dictionary = InventoryComponent.get_item_def(item_id)
+	if def.is_empty():
+		return ""
+	var item_type: String = str(def.get("type", "consumable"))
+	if not (item_type in STASH_SLOTS):
+		return ""
+	var uid: String = "st_%d" % _next_stash_uid
+	_next_stash_uid += 1
+	stash_items.append({"uid": uid, "id": item_id})
+	if save_now:
+		_save_progress()
+		stash_changed.emit()
+		meta_progress_changed.emit()
+	return uid
+
+
+func get_stash_entry(uid: String) -> Dictionary:
+	for entry in stash_items:
+		if str(entry.get("uid", "")) == uid:
+			return entry
+	return {}
+
+
+func get_stash_item_def(uid: String) -> Dictionary:
+	var entry: Dictionary = get_stash_entry(uid)
+	if entry.is_empty():
+		return {}
+	return InventoryComponent.get_item_def(str(entry.get("id", "")))
+
+
+func get_stash_loadout_def(slot: String) -> Dictionary:
+	var uid: String = str(stash_loadout.get(slot, ""))
+	if uid.is_empty():
+		return {}
+	return get_stash_item_def(uid)
+
+
+func equip_stash_item(uid: String) -> Dictionary:
+	var def: Dictionary = get_stash_item_def(uid)
+	if def.is_empty():
+		return {"ok": false, "message": "Item not found in Base Stash."}
+	var slot: String = str(def.get("type", ""))
+	if not (slot in STASH_SLOTS):
+		return {"ok": false, "message": "Only weapons, armor & accessories can be equipped."}
+	stash_loadout[slot] = uid
+	_save_progress()
+	stash_changed.emit()
+	meta_progress_changed.emit()
+	return {"ok": true, "message": "Equipped %s for raids!" % str(def.get("name", "Gear"))}
+
+
+func unequip_stash_slot(slot: String) -> Dictionary:
+	if not (slot in STASH_SLOTS):
+		return {"ok": false, "message": "Unknown slot."}
+	stash_loadout[slot] = ""
+	_save_progress()
+	stash_changed.emit()
+	meta_progress_changed.emit()
+	return {"ok": true, "message": "Unequipped %s slot." % slot.capitalize()}
+
+
+func extract_inventory_to_stash(inv: Node) -> int:
+	if inv == null or not (inv is InventoryComponent):
+		return 0
+	var ic: InventoryComponent = inv as InventoryComponent
+	var added_count: int = 0
+	var sources: Array = [
+		ic.equipped_weapon,
+		ic.equipped_armor,
+		ic.equipped_ring,
+		ic.equipped_necklace,
+		ic.equipped_bracelet,
+		ic.equipped_relic,
+	]
+	for entry in ic.bag:
+		sources.append(entry)
+	for entry_v in sources:
+		if not (entry_v is Dictionary):
+			continue
+		var entry: Dictionary = entry_v
+		if entry.is_empty():
+			continue
+		if bool(entry.get("non_extractable", false)) or bool(entry.get("extracted", false)):
+			continue
+		var item_type: String = str(entry.get("type", ""))
+		if not (item_type in STASH_SLOTS):
+			continue
+		var item_id: String = str(entry.get("id", ""))
+		if item_id.is_empty():
+			continue
+		var uid: String = add_to_stash(item_id, false)
+		if not uid.is_empty():
+			entry["extracted"] = true
+			added_count += 1
+	if added_count > 0:
+		_save_progress()
+		stash_changed.emit()
+		meta_progress_changed.emit()
+	return added_count
+
+
+func get_salvage_yield(def: Dictionary) -> Dictionary:
+	match str(def.get("rarity", "common")):
+		"rare":
+			return {"iron": 6, "essence": 2}
+		"epic":
+			return {"iron": 11, "essence": 5}
+		"legendary":
+			return {"iron": 18, "essence": 10}
+		_:
+			return {"iron": 3, "essence": 0}
+
+
+func salvage_stash_item(uid: String) -> Dictionary:
+	var idx: int = -1
+	for i in range(stash_items.size()):
+		if str(stash_items[i].get("uid", "")) == uid:
+			idx = i
+			break
+	if idx < 0:
+		return {"ok": false, "message": "Item not found in Base Stash."}
+	var entry: Dictionary = stash_items[idx]
+	var item_id: String = str(entry.get("id", ""))
+	var def: Dictionary = InventoryComponent.get_item_def(item_id)
+	var item_name: String = str(def.get("name", item_id))
+	var yield_d: Dictionary = get_salvage_yield(def)
+	var iron_gain: int = int(yield_d["iron"])
+	var ess_gain: int = int(yield_d["essence"])
+
+	stash_items.remove_at(idx)
+	for sl in STASH_SLOTS:
+		if str(stash_loadout.get(sl, "")) == uid:
+			stash_loadout[sl] = ""
+	if item_id.begins_with("forged_w_") and forged_weapons_db.has(item_id):
+		var still_used: bool = false
+		for rem in stash_items:
+			if str(rem.get("id", "")) == item_id:
+				still_used = true
+				break
+		if not still_used:
+			forged_weapons_db.erase(item_id)
+
+	forge_iron += iron_gain
+	forge_essence += ess_gain
+	_save_progress()
+	stash_changed.emit()
+	cabin_progress_changed.emit()
+	meta_progress_changed.emit()
+	return {
+		"ok": true,
+		"iron": iron_gain,
+		"essence": ess_gain,
+		"message": "Broke down %s: +%d Ingots, +%d Essence!" % [item_name, iron_gain, ess_gain],
+	}
+
+
+func get_forge_tier_def(tier_id: String) -> Dictionary:
+	for t in FORGE_TIERS:
+		if str(t["id"]) == tier_id:
+			return t
+	return FORGE_TIERS[0]
+
+
+func get_forge_recipe_cost(tier_id: String, element: String) -> Dictionary:
+	var t: Dictionary = get_forge_tier_def(tier_id)
+	var extra_ess: int = 2 if (element != "none" and not element.is_empty()) else 0
+	return {
+		"iron": int(t.get("iron", 8)),
+		"essence": int(t.get("essence", 2)) + extra_ess,
+		"gold": int(t.get("gold", 40)),
+	}
+
+
+func build_forged_weapon_raw(
+	weapon_id: String,
+	weapon_class: String,
+	tier_id: String,
+	element: String,
+	temper: String
+) -> Dictionary:
+	var t_def: Dictionary = get_forge_tier_def(tier_id)
+	var rarity: String = str(t_def.get("rarity", "rare"))
+	var dmg_mult: float = float(t_def.get("dmg_mult", 1.0))
+	var tier_stat: int = int(t_def.get("stat_bonus", 1))
+	var wc: String = weapon_class if weapon_class in ["sword", "axe", "dagger", "bow", "staff", "wand"] else "sword"
+	var el: String = element if element in ARMORY_ELEMENTS else "none"
+	var tmp: String = temper if temper in FORGE_TEMPERS else "balanced"
+	var is_caster: bool = wc in ["staff", "wand"]
+
+	var base_dmg: int = 11
+	var base_atk_spd: float = 0.04
+	var base_spd: float = 0.0
+	var base_mana: int = 0
+	var base_regen: float = 0.0
+	var noun: String = "Runeblade"
+	match wc:
+		"axe":
+			base_dmg = 15
+			base_atk_spd = 0.0
+			noun = "Warcleaver"
+		"dagger":
+			base_dmg = 8
+			base_atk_spd = 0.16
+			base_spd = 0.45
+			noun = "Twinblade"
+		"bow":
+			base_dmg = 11
+			base_atk_spd = 0.08
+			noun = "Warbow"
+		"staff":
+			base_dmg = 13
+			base_atk_spd = 0.0
+			base_mana = 28
+			base_regen = 2.5
+			noun = "Archstaff"
+		"wand":
+			base_dmg = 9
+			base_atk_spd = 0.18
+			base_mana = 20
+			base_regen = 3.0
+			noun = "Spellwand"
+
+	var dmg_val: int = maxi(3, int(round(float(base_dmg) * dmg_mult)))
+	var melee_b: int = 0 if is_caster else dmg_val
+	var spell_b: int = dmg_val if is_caster else 0
+	var atk_spd_b: float = base_atk_spd + float(tier_stat - 1) * 0.03
+	var hp_b: int = 0
+	var mana_b: int = base_mana + (tier_stat - 1) * (12 if is_caster else 0)
+	var mana_reg_b: float = base_regen + (float(tier_stat - 1) * 0.9 if is_caster else 0.0)
+	var spd_b: float = base_spd
+	var def_b: int = 0
+
+	match tmp:
+		"swift":
+			atk_spd_b += 0.08 + float(tier_stat) * 0.02
+			spd_b += 0.30
+		"arcane":
+			mana_b += 18 + tier_stat * 6
+			mana_reg_b += 1.6
+			if not is_caster:
+				spell_b += 3 * tier_stat
+		"fortified":
+			hp_b += 18 + tier_stat * 10
+			def_b += 1 + tier_stat
+		_:
+			if is_caster:
+				spell_b += 2 * tier_stat
+			else:
+				melee_b += 2 * tier_stat
+			hp_b += 8 * tier_stat
+
+	var tier_prefix: String = "Tempered" if tier_id == "tempered" else ("Masterwork" if tier_id == "masterwork" else "Mythic")
+	var el_prefix: String = "" if el == "none" else (el.capitalize() + " ")
+	var w_name: String = "%s %s%s" % [tier_prefix, el_prefix, noun]
+
+	var base_col: Color = Color(0.54, 0.78, 0.96, 1.0)
+	var trim_col: Color = Color(0.96, 0.78, 0.30, 1.0)
+	if rarity == "epic":
+		base_col = Color(0.76, 0.42, 1.0, 1.0)
+	elif rarity == "legendary":
+		base_col = Color(1.0, 0.76, 0.24, 1.0)
+	var el_tint: Dictionary = {
+		"fire": Color(1.0, 0.42, 0.18, 1.0),
+		"frost": Color(0.46, 0.92, 1.0, 1.0),
+		"lightning": Color(0.84, 0.48, 1.0, 1.0),
+		"poison": Color(0.36, 0.96, 0.42, 1.0),
+	}
+	if el_tint.has(el):
+		base_col = base_col.lerp(el_tint[el], 0.65)
+
+	var parts: Array = []
+	if melee_b > 0:
+		parts.append("+%d DMG" % melee_b)
+	if spell_b > 0:
+		parts.append("+%d Spell" % spell_b)
+	if atk_spd_b > 0.001:
+		parts.append("+%d%% Spd" % int(round(atk_spd_b * 100.0)))
+	if hp_b > 0:
+		parts.append("+%d HP" % hp_b)
+	if mana_b > 0:
+		parts.append("+%d MP" % mana_b)
+	if spd_b > 0.01:
+		parts.append("+%.2f Move" % spd_b)
+	if def_b > 0:
+		parts.append("+%d DEF" % def_b)
+	if el != "none":
+		if is_caster:
+			parts.append("+20%% %s Res" % el.capitalize())
+		else:
+			parts.append("%s Infused" % el.capitalize())
+
+	var raw: Dictionary = {
+		"id": weapon_id,
+		"name": w_name,
+		"type": "weapon",
+		"weapon_class": wc,
+		"enables_spells": is_caster,
+		"rarity": rarity,
+		"color_html": base_col.to_html(false),
+		"trim_html": trim_col.to_html(false),
+		"description": "[%s • Forged] %s" % [wc.capitalize(), ", ".join(parts)],
+		"melee_bonus": melee_b,
+		"spell_bonus": spell_b,
+		"attack_speed_bonus": atk_spd_b,
+		"max_hp_bonus": hp_b,
+		"max_mana_bonus": mana_b,
+		"mana_regen_bonus": mana_reg_b,
+		"speed_bonus": spd_b,
+		"defense_bonus": def_b,
+		"buy_price": 0,
+		"sell_value": 40 * tier_stat,
+	}
+	if el != "none":
+		if is_caster:
+			raw["%s_res" % el] = 20
+		else:
+			raw["weapon_element"] = el
+	return raw
+
+
+func get_forged_weapon_def(weapon_id: String) -> Dictionary:
+	if not forged_weapons_db.has(weapon_id):
+		return {}
+	var raw: Dictionary = (forged_weapons_db[weapon_id] as Dictionary).duplicate(true)
+	raw["color"] = Color.html(str(raw.get("color_html", "66b8ff")))
+	raw["trim_color"] = Color.html(str(raw.get("trim_html", "f5c94d")))
+	return raw
+
+
+func preview_forged_weapon(weapon_class: String, tier_id: String, element: String, temper: String) -> Dictionary:
+	var raw: Dictionary = build_forged_weapon_raw("forged_preview", weapon_class, tier_id, element, temper)
+	raw["color"] = Color.html(str(raw.get("color_html", "66b8ff")))
+	raw["trim_color"] = Color.html(str(raw.get("trim_html", "f5c94d")))
+	return raw
+
+
+func craft_forged_weapon(
+	weapon_class: String,
+	tier_id: String,
+	element: String,
+	temper: String,
+	auto_equip: bool = true
+) -> Dictionary:
+	if stash_items.size() >= MAX_STASH_ITEMS:
+		return {"ok": false, "message": "Base Stash is full (%d/%d)! Break down old gear first." % [stash_items.size(), MAX_STASH_ITEMS]}
+	var cost: Dictionary = get_forge_recipe_cost(tier_id, element)
+	var c_iron: int = int(cost["iron"])
+	var c_ess: int = int(cost["essence"])
+	var c_gold: int = int(cost["gold"])
+	if forge_iron < c_iron:
+		return {"ok": false, "message": "Need %d Ingots (have %d)." % [c_iron, forge_iron]}
+	if forge_essence < c_ess:
+		return {"ok": false, "message": "Need %d Essence (have %d)." % [c_ess, forge_essence]}
+	if banked_gold < c_gold:
+		return {"ok": false, "message": "Need %dg Gold (have %dg)." % [c_gold, banked_gold]}
+
+	forge_iron -= c_iron
+	forge_essence -= c_ess
+	banked_gold -= c_gold
+
+	var wid: String = "forged_w_%d" % _next_stash_uid
+	var raw: Dictionary = build_forged_weapon_raw(wid, weapon_class, tier_id, element, temper)
+	forged_weapons_db[wid] = raw
+	var uid: String = add_to_stash(wid, false)
+	if auto_equip and not uid.is_empty():
+		stash_loadout["weapon"] = uid
+
+	_save_progress()
+	check_achievements(true)
+	stash_changed.emit()
+	cabin_progress_changed.emit()
+	meta_progress_changed.emit()
+	return {
+		"ok": true,
+		"uid": uid,
+		"id": wid,
+		"message": "Forged %s%s!" % [str(raw["name"]), " (Equipped for Raids)" if auto_equip else ""],
+	}
+
+
+func buy_cabin_upgrade(upgrade_id: String) -> Dictionary:
+	var entry: Dictionary = get_cabin_upgrade_def(upgrade_id)
+	if entry.is_empty():
+		return {"ok": false, "message": "Unknown cabin upgrade."}
+
+	if owned_cabin_upgrades.has(upgrade_id):
+		return {"ok": false, "message": "%s is already built!" % str(entry["name"])}
+
+	if upgrade_id == "cabin_vault_tier3" and not has_cabin_upgrade("cabin_vault_tier2"):
+		return {"ok": false, "message": "Build Expanded Treasure Vault (Tier II) first!"}
+
+	var cost: int = int(entry["cost"])
+	if banked_gold < cost:
+		return {"ok": false, "message": "Need %dg (have %dg)." % [cost, banked_gold]}
+
+	banked_gold -= cost
+	owned_cabin_upgrades.append(upgrade_id)
+	_save_progress()
+	check_achievements(true)
+	cabin_progress_changed.emit()
+	meta_progress_changed.emit()
+	return {"ok": true, "message": "Built %s! Your cabin has been upgraded." % str(entry["name"])}
 
 
 func get_cape_cosmetic(cape_id: String = "") -> Dictionary:
@@ -807,6 +1958,7 @@ func buy_or_toggle_starter(starter_id: String) -> Dictionary:
 	owned_starters.append(starter_id)
 	enabled_starters.append(starter_id)
 	_save_progress()
+	check_achievements(true)
 	meta_progress_changed.emit()
 	return {"ok": true, "message": "Purchased %s! Active on every run." % str(entry["name"])}
 
@@ -834,6 +1986,7 @@ func buy_or_equip_cape(cape_id: String) -> Dictionary:
 	owned_capes.append(cape_id)
 	equipped_cape = cape_id
 	_save_progress()
+	check_achievements(true)
 	meta_progress_changed.emit()
 	return {"ok": true, "message": "Unlocked & equipped %s!" % str(entry["name"])}
 
@@ -861,6 +2014,7 @@ func buy_or_equip_aura(aura_id: String) -> Dictionary:
 	owned_auras.append(aura_id)
 	equipped_aura = aura_id
 	_save_progress()
+	check_achievements(true)
 	meta_progress_changed.emit()
 	return {"ok": true, "message": "Unlocked & equipped %s!" % str(entry["name"])}
 
@@ -992,7 +2146,49 @@ func record_kill(category_id: String, amount: int = 1) -> void:
 	kill_counts[category_id] = next_val
 	_mark_progress_dirty()
 	trophy_kill_recorded.emit(category_id, next_val)
+	check_achievements(true)
 	meta_progress_changed.emit()
+
+
+func is_achievement_unlocked(ach_id: String) -> bool:
+	return unlocked_achievements.has(ach_id)
+
+
+func get_unlocked_achievement_count() -> int:
+	return unlocked_achievements.size()
+
+
+func get_total_achievement_count() -> int:
+	return ACHIEVEMENT_CATALOG.size()
+
+
+func check_achievements(notify: bool = true) -> void:
+	var total_kills: int = get_total_kills()
+	var unique_bosses: int = get_unique_bosses_slain()
+	var has_shop_unlock: bool = (not owned_starters.is_empty()) or (owned_capes.size() > 1) or (owned_auras.size() > 1) or (not owned_cabin_furniture.is_empty()) or (not owned_cabin_upgrades.is_empty())
+	var conditions: Dictionary = {
+		"first_blood": total_kills >= 1,
+		"boss_hunter": unique_bosses >= 1,
+		"slayer_50": total_kills >= 50,
+		"gold_hoarder": banked_gold >= 250,
+		"shop_patron": has_shop_unlock,
+		"dungeon_victor": runs_completed >= 1,
+		"pantheon_bane": unique_bosses >= 5,
+		"high_tier_champ": highest_unlocked_difficulty >= 3,
+	}
+	var unlocked_any: bool = false
+	for entry in ACHIEVEMENT_CATALOG:
+		var aid: String = str(entry["id"])
+		if unlocked_achievements.has(aid):
+			continue
+		if bool(conditions.get(aid, false)):
+			unlocked_achievements.append(aid)
+			unlocked_any = true
+			if notify:
+				achievement_unlocked.emit(aid, str(entry["title"]), str(entry["description"]), entry["color"])
+	if unlocked_any:
+		_save_progress()
+		meta_progress_changed.emit()
 
 
 func get_kill_count(category_id: String) -> int:
@@ -1087,7 +2283,21 @@ func _save_progress() -> void:
 		"owned_auras": owned_auras,
 		"equipped_cape": equipped_cape,
 		"equipped_aura": equipped_aura,
+		"owned_cabin_furniture": owned_cabin_furniture,
+		"placed_cabin_furniture": placed_cabin_furniture,
+		"owned_cabin_upgrades": owned_cabin_upgrades,
+		"selected_dungeon_id": selected_dungeon_id,
+		"armory_weapon_configs": armory_weapon_configs,
+		"equipped_armory_weapon": equipped_armory_weapon,
+		"stash_items": stash_items,
+		"stash_loadout": stash_loadout,
+		"stash_initialized": stash_initialized,
+		"next_stash_uid": _next_stash_uid,
+		"forge_iron": forge_iron,
+		"forge_essence": forge_essence,
+		"forged_weapons_db": forged_weapons_db,
 		"kill_counts": kill_counts,
+		"unlocked_achievements": unlocked_achievements,
 		"touch_controls_mode": touch_controls_mode,
 		"master_volume": master_volume,
 		"sfx_volume": sfx_volume,
@@ -1095,6 +2305,7 @@ func _save_progress() -> void:
 		"audio_muted": audio_muted,
 		"camera_mouse_sensitivity": camera_mouse_sensitivity,
 		"camera_touch_sensitivity": camera_touch_sensitivity,
+		"camera_fov": camera_fov,
 		"brightness_level": brightness_level,
 	}
 	var f: FileAccess = FileAccess.open(PROGRESS_PATH, FileAccess.WRITE)
@@ -1126,6 +2337,7 @@ func _load_progress() -> void:
 		audio_muted = bool(parsed.get("audio_muted", false))
 		camera_mouse_sensitivity = clampf(float(parsed.get("camera_mouse_sensitivity", 1.0)), 0.25, 2.5)
 		camera_touch_sensitivity = clampf(float(parsed.get("camera_touch_sensitivity", 1.0)), 0.25, 2.5)
+		camera_fov = clampf(float(parsed.get("camera_fov", 74.0)), 50.0, 130.0)
 		brightness_level = clampf(float(parsed.get("brightness_level", 1.0)), 0.6, 1.6)
 		if parsed.get("owned_starters") is Array:
 			owned_starters = parsed["owned_starters"]
@@ -1141,8 +2353,69 @@ func _load_progress() -> void:
 		equipped_aura = str(parsed.get("equipped_aura", "none"))
 		if not owned_auras.has(equipped_aura):
 			equipped_aura = "none"
+		owned_cabin_furniture = []
+		if parsed.get("owned_cabin_furniture") is Array:
+			for fid in parsed["owned_cabin_furniture"]:
+				var fid_s: String = str(fid)
+				if not get_cabin_furniture_def(fid_s).is_empty() and not owned_cabin_furniture.has(fid_s):
+					owned_cabin_furniture.append(fid_s)
+		placed_cabin_furniture = []
+		if parsed.get("placed_cabin_furniture") is Array:
+			for fid in parsed["placed_cabin_furniture"]:
+				var fid_s: String = str(fid)
+				if owned_cabin_furniture.has(fid_s) and not placed_cabin_furniture.has(fid_s):
+					placed_cabin_furniture.append(fid_s)
+		owned_cabin_upgrades = []
+		if parsed.get("owned_cabin_upgrades") is Array:
+			for uid in parsed["owned_cabin_upgrades"]:
+				var uid_s: String = str(uid)
+				if not get_cabin_upgrade_def(uid_s).is_empty() and not owned_cabin_upgrades.has(uid_s):
+					owned_cabin_upgrades.append(uid_s)
+		var saved_dungeon: String = str(parsed.get("selected_dungeon_id", "whispering_depths"))
+		selected_dungeon_id = saved_dungeon if not get_dungeon_def(saved_dungeon).is_empty() and str(get_dungeon_def(saved_dungeon)["id"]) == saved_dungeon else "whispering_depths"
+		armory_weapon_configs = {}
+		if parsed.get("armory_weapon_configs") is Dictionary:
+			var raw_arm: Dictionary = parsed["armory_weapon_configs"]
+			for wid in raw_arm.keys():
+				var wid_s: String = str(wid)
+				if not get_armory_template(wid_s).is_empty() and raw_arm[wid] is Dictionary:
+					armory_weapon_configs[wid_s] = _sanitize_armory_config(raw_arm[wid])
+		var saved_eq_arm: String = str(parsed.get("equipped_armory_weapon", ""))
+		equipped_armory_weapon = saved_eq_arm if not get_armory_template(saved_eq_arm).is_empty() else ""
+		stash_initialized = bool(parsed.get("stash_initialized", false))
+		_next_stash_uid = maxi(1, int(parsed.get("next_stash_uid", 1)))
+		forge_iron = maxi(0, int(parsed.get("forge_iron", 0)))
+		forge_essence = maxi(0, int(parsed.get("forge_essence", 0)))
+		forged_weapons_db = {}
+		if parsed.get("forged_weapons_db") is Dictionary:
+			var raw_fw: Dictionary = parsed["forged_weapons_db"]
+			for fw_id in raw_fw.keys():
+				if raw_fw[fw_id] is Dictionary:
+					forged_weapons_db[str(fw_id)] = (raw_fw[fw_id] as Dictionary).duplicate(true)
+		stash_items = []
+		if parsed.get("stash_items") is Array:
+			for s_ent in parsed["stash_items"]:
+				if s_ent is Dictionary:
+					var s_uid: String = str(s_ent.get("uid", ""))
+					var s_id: String = str(s_ent.get("id", ""))
+					if not s_uid.is_empty() and not s_id.is_empty() and not InventoryComponent.get_item_def(s_id).is_empty():
+						stash_items.append({"uid": s_uid, "id": s_id})
+		stash_loadout = {"weapon": "", "armor": "", "ring": "", "necklace": "", "bracelet": "", "relic": ""}
+		if parsed.get("stash_loadout") is Dictionary:
+			var raw_lo: Dictionary = parsed["stash_loadout"]
+			for sl in STASH_SLOTS:
+				var eq_uid: String = str(raw_lo.get(sl, ""))
+				if not eq_uid.is_empty() and not get_stash_entry(eq_uid).is_empty():
+					stash_loadout[sl] = eq_uid
 		if parsed.get("kill_counts") is Dictionary:
 			kill_counts = {}
 			var loaded_kills: Dictionary = parsed["kill_counts"]
 			for k in loaded_kills.keys():
 				kill_counts[str(k)] = maxi(0, int(loaded_kills[k]))
+		if parsed.get("unlocked_achievements") is Array:
+			unlocked_achievements = []
+			for aid in parsed["unlocked_achievements"]:
+				var aid_str: String = str(aid)
+				if not aid_str.is_empty() and not unlocked_achievements.has(aid_str):
+					unlocked_achievements.append(aid_str)
+		check_achievements(false)

@@ -58,8 +58,8 @@ func _build_door(theme_id: String, stone_color: Color, accent_color: Color) -> v
 		stone_color.lightened(0.18), 0.56, 0.10 if theme_id == "citadel" else 0.04, theme_id
 	)
 
-	var wood_col: Color = Color(0.24, 0.20, 0.28, 1.0) if theme_id == "citadel" else Color(0.36, 0.22, 0.14, 1.0)
-	var wood_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(wood_col, 0.35 if theme_id == "citadel" else 0.08, 0.70)
+	var wood_col: Color = Color(0.46, 0.38, 0.56, 1.0) if theme_id == "citadel" else Color(0.56, 0.38, 0.26, 1.0)
+	var wood_mat: ShaderMaterial = DungeonTextures.create_cutout_door_material(wood_col, 0.46, 0.30 if theme_id == "citadel" else 0.18, theme_id)
 	var iron_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(Color(0.26, 0.27, 0.33, 1.0), 0.72, 0.36)
 	var gold_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(Color(0.95, 0.78, 0.30, 1.0), 0.78, 0.28)
 	_lock_mat = DungeonTextures.create_cutout_prop_material(

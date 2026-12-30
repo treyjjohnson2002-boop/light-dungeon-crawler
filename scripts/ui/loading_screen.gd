@@ -95,9 +95,10 @@ func _build_ui() -> void:
 	vbox.add_child(_title_label)
 
 	var diff_info: Dictionary = GameState.get_difficulty_info()
+	var d_info: Dictionary = GameState.get_selected_dungeon_def()
 	var diff_col: Color = diff_info.get("color", Color(0.55, 0.92, 1.0, 1.0))
 	_diff_badge = Label.new()
-	_diff_badge.text = "Act I: Whispering Cave   •   %s Difficulty" % str(diff_info.get("name", "Adventurer"))
+	_diff_badge.text = "%s (%d Rooms)   •   %s Difficulty" % [str(d_info.get("name", "Whispering Depths")), int(d_info.get("rooms", 13)), str(diff_info.get("name", "Adventurer"))]
 	_diff_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_diff_badge.add_theme_font_size_override("font_size", 13)
 	_diff_badge.add_theme_color_override("font_color", diff_col.lerp(Color.WHITE, 0.25))

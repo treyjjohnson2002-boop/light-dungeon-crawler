@@ -33,7 +33,9 @@ var is_crit: bool = false
 var spell_intensity: int = 1
 
 var visual_style: String = ""
+var gravity_strength: float = 0.0
 
+var _velocity: Vector3 = Vector3.ZERO
 var _age: float = 0.0
 var _consumed: bool = false
 var _visual_mat: StandardMaterial3D = null
@@ -59,6 +61,7 @@ func setup(spawn_dir: Vector3, proj_team: String, proj_owner_id: int, proj_damag
 		secondary_element_id = str(spell_info.get("secondary_element", ""))
 		visual_style = str(spell_info.get("visual_style", ""))
 		speed = float(spell_info.get("speed", speed))
+		gravity_strength = float(spell_info.get("gravity", 0.0))
 		lifetime = float(spell_info.get("lifetime", lifetime))
 		knockback_force = float(spell_info.get("knockback", knockback_force))
 		splash_radius = float(spell_info.get("splash_radius", 0.0))
@@ -87,12 +90,21 @@ func setup(spawn_dir: Vector3, proj_team: String, proj_owner_id: int, proj_damag
 	else:
 		collision_mask = 1 | 2
 
+	_velocity = direction * speed
 	var up_vec: Vector3 = Vector3.FORWARD if absf(direction.dot(Vector3.UP)) > 0.98 else Vector3.UP
 	look_at(global_position + direction, up_vec)
 
 
 func _physics_process(delta: float) -> void:
-	global_position += direction * speed * delta
+	if gravity_strength > 0.0:
+		_velocity.y -= gravity_strength * delta
+		global_position += _velocity * delta
+		if _velocity.length_squared() > 0.0001:
+			direction = _velocity.normalized()
+			var up_vec: Vector3 = Vector3.FORWARD if absf(direction.dot(Vector3.UP)) > 0.98 else Vector3.UP
+			look_at(global_position + direction, up_vec)
+	else:
+		global_position += direction * speed * delta
 	if visual:
 		if element_id == "frost" or visual_style == "arrow" or element_id == "arrow":
 			# Ice Lance and Arrows spiral cleanly around their own forward axis
@@ -116,24 +128,62 @@ func _apply_element_visuals(col: Color) -> void:
 	var has_dual_mix: bool = secondary_color.a > 0.05
 	if visual:
 		if is_arrow:
-			# Sleek low-poly arrow: tapered shaft + barbed arrowhead + bright fletching
-			var arrow_mesh: ArrayMesh = LowPolyMeshes.lathe("proj_bow_arrow", [
-				Vector3(0.0, -0.58, 1.15),
-				Vector3(0.09, -0.40, 1.08),
-				Vector3(0.032, -0.36, 0.96),
-				Vector3(0.032, 0.36, 0.92),
-				Vector3(0.095, 0.48, 1.05),
-				Vector3(0.025, 0.56, 0.95),
-				Vector3(0.0, 0.58, 0.90),
-			], 5, 1.0, 1.0, false, false)
-			LowPolyMeshes.swap_mesh(visual, arrow_mesh)
+			# Crisp multi-part arrow: slim matte hardwood/obsidian shaft + faceted broadhead + collar + 3 fletching fins
+			var is_magic_arrow: bool = has_dual_mix or element_id in ["fire", "frost", "lightning", "poison"]
+			var shaft_mesh: ArrayMesh = LowPolyMeshes.lathe("proj_arrow_shaft", [
+				Vector3(0.017, -0.36, 0.94),
+				Vector3(0.017, 0.44, 0.90),
+			], 6, 1.0, 1.0, true, true)
+			LowPolyMeshes.swap_mesh(visual, shaft_mesh)
 			visual.rotation_degrees = Vector3(90.0, 0.0, 0.0)
-			var arrow_emit_col: Color = primary_color.lerp(secondary_color, 0.55) if has_dual_mix else col
-			var arrow_albedo: Color = primary_color.darkened(0.28) if element_id == "lightning" and not has_dual_mix else col
-			var arrow_emit_e: float = 1.45 if has_dual_mix else (1.15 if element_id in ["fire", "frost", "lightning", "poison"] else 0.45)
-			var wood_mat: StandardMaterial3D = LowPolyMeshes.make_mat(arrow_albedo, 0.25, 0.40, arrow_emit_col, arrow_emit_e)
-			visual.set_surface_override_material(0, wood_mat)
-			_visual_mat = wood_mat
+			var shaft_col: Color = Color(0.16, 0.18, 0.24, 1.0) if is_magic_arrow else Color(0.24, 0.17, 0.12, 1.0)
+			var shaft_mat: StandardMaterial3D = LowPolyMeshes.make_mat(shaft_col, 0.18 if is_magic_arrow else 0.04, 0.78)
+			visual.set_surface_override_material(0, shaft_mat)
+
+			# Remove any recycled arrow child details before rebuilding
+			for old_child_name in ["ArrowHead", "ArrowCollar", "Fletch_0", "Fletch_1", "Fletch_2"]:
+				var old_child: Node = visual.get_node_or_null(old_child_name)
+				if old_child != null:
+					old_child.queue_free()
+
+			# 1. Razor-sharp faceted broadhead pointed along -Y (forward -Z after visual's 90° X rotation)
+			var arrow_emit_col: Color = primary_color.lerp(secondary_color, 0.50) if has_dual_mix else col
+			var arrow_albedo: Color = primary_color.darkened(0.24) if element_id == "lightning" and not has_dual_mix else col
+			var arrow_emit_e: float = 1.30 if has_dual_mix else (1.10 if element_id in ["fire", "frost", "lightning", "poison"] else 0.35)
+			var head_mat: StandardMaterial3D = LowPolyMeshes.make_mat(arrow_albedo, 0.35, 0.30, arrow_emit_col, arrow_emit_e)
+			LowPolyMeshes.add_detail(
+				visual, "ArrowHead",
+				LowPolyMeshes.crystal("proj_arrow_broadhead", 0.058, 0.26, 4),
+				head_mat, Vector3(0.0, -0.46, 0.0), Vector3(180.0, 0.0, 0.0)
+			)
+			_visual_mat = head_mat
+
+			# 2. Slim metallic/elemental ring collar binding the broadhead to the shaft
+			var collar_col: Color = secondary_color if has_dual_mix else Color(0.88, 0.74, 0.34, 1.0)
+			var collar_mat: StandardMaterial3D = LowPolyMeshes.make_mat(collar_col, 0.72, 0.28, collar_col, 0.65 if has_dual_mix else 0.0)
+			LowPolyMeshes.add_detail(
+				visual, "ArrowCollar",
+				LowPolyMeshes.lathe("proj_arrow_collar", [
+					Vector3(0.032, -0.025, 0.92),
+					Vector3(0.038, 0.0, 1.06),
+					Vector3(0.032, 0.025, 0.92),
+				], 6, 1.0, 1.0, true, true),
+				collar_mat, Vector3(0.0, -0.32, 0.0)
+			)
+
+			# 3. Three slim angled feather fletching fins spaced 120° around the shaft tail
+			var fletch_col: Color = secondary_color.lerp(Color.WHITE, 0.16) if has_dual_mix else (col.lightened(0.18) if is_magic_arrow else Color(0.82, 0.78, 0.70, 1.0))
+			var fletch_mat: StandardMaterial3D = LowPolyMeshes.make_mat(fletch_col, 0.08, 0.62, fletch_col, 0.28 if is_magic_arrow else 0.0)
+			var fletch_mesh: ArrayMesh = LowPolyMeshes.beveled_block("proj_arrow_fletch", Vector3(0.008, 0.18, 0.068), 0.002)
+			for fi in range(3):
+				var ang: float = float(fi) * (TAU / 3.0)
+				LowPolyMeshes.add_detail(
+					visual, "Fletch_%d" % fi,
+					fletch_mesh,
+					fletch_mat,
+					Vector3(sin(ang) * 0.034, 0.34, cos(ang) * 0.034),
+					Vector3(0.0, rad_to_deg(ang), 0.0)
+				)
 		else:
 			# Give each elemental projectile a signature low-poly silhouette
 			if element_id == "frost":
@@ -181,7 +231,7 @@ func _apply_element_visuals(col: Color) -> void:
 	if glow_light:
 		glow_light.light_color = col
 		if is_arrow:
-			glow_light.light_energy = 1.45 if has_dual_mix else (1.15 if element_id in ["fire", "frost", "lightning", "poison"] else 0.55)
+			glow_light.light_energy = 0.95 if has_dual_mix else (0.78 if element_id in ["fire", "frost", "lightning", "poison"] else 0.35)
 		else:
 			glow_light.light_energy = (1.75 + float(spell_intensity) * 0.22) if element_id in ["fire", "lightning", "poison"] else (1.45 + float(spell_intensity) * 0.16)
 
@@ -196,11 +246,15 @@ func _apply_element_visuals(col: Color) -> void:
 	elif element_id == "poison":
 		scale = Vector3.ONE * 1.18
 
-	# Attach signature elemental VFX (plus secondary ring-element VFX for dual-element mixture!)
+	# Attach signature elemental VFX (slim sleek arrowhead trail for arrows so silhouettes stay crisp!)
 	if element_id in ["fire", "frost", "lightning", "poison"]:
-		ElementalVFX.attach_element_vfx(self, element_id, 0.15 if is_arrow else 0.24, true, "ProjectileVFX")
+		var vfx_p: Node3D = ElementalVFX.attach_element_vfx(self, element_id, 0.068 if is_arrow else 0.24, true, "ProjectileVFX")
+		if is_arrow and vfx_p != null:
+			vfx_p.position = Vector3(0.0, 0.0, -0.28)
 	if secondary_element_id in ["fire", "frost", "lightning", "poison"] and secondary_element_id != element_id:
-		ElementalVFX.attach_element_vfx(self, secondary_element_id, 0.13 if is_arrow else 0.20, true, "ProjectileVFXSecondary")
+		var vfx_s: Node3D = ElementalVFX.attach_element_vfx(self, secondary_element_id, 0.048 if is_arrow else 0.20, true, "ProjectileVFXSecondary")
+		if is_arrow and vfx_s != null:
+			vfx_s.position = Vector3(0.0, 0.0, 0.08)
 
 
 func _on_area_entered(area: Area3D) -> void:

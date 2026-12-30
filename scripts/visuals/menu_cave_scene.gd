@@ -5,8 +5,8 @@ extends Node3D
 ## rhythmically sharpening their broadsword with a whetstone and flying sparks!
 
 var _cam: Camera3D
-var _cam_base_pos: Vector3 = Vector3(0.45, 2.28, 6.15)
-var _cam_look_at: Vector3 = Vector3(0.28, 1.32, -0.6)
+var _cam_base_pos: Vector3 = Vector3(0.65, 2.75, 8.20)
+var _cam_look_at: Vector3 = Vector3(0.15, 1.48, -1.05)
 
 var _fire_light: OmniLight3D
 var _cave_glow_light: OmniLight3D
@@ -14,12 +14,21 @@ var _spark_light: OmniLight3D
 var _spark_particles: CPUParticles3D
 
 var _hero_root: Node3D
+var _hero_torso: Node3D
 var _hero_head: Node3D
 var _hero_cape: Node3D
-var _left_arm_pivot: Node3D
-var _right_arm_pivot: Node3D
+var _left_upper_arm: Node3D
+var _left_forearm: Node3D
+var _left_hand: Node3D
+var _right_upper_arm: Node3D
+var _right_forearm: Node3D
+var _right_hand: Node3D
+var _sword_root: Node3D
 var _whetstone_node: Node3D
 var _sword_blade_mesh: MeshInstance3D
+
+const ARM_UPPER_LEN: float = 0.37
+const ARM_LOWER_LEN: float = 0.37
 
 # Live cosmetic & armor materials updated whenever the player changes shop loadouts
 var _tunic_mat: StandardMaterial3D
@@ -83,7 +92,7 @@ func _build_environment() -> void:
 	# Camera positioned so the Hero + Cave Mouth + Fire sit nicely on the left half of the screen
 	_cam = Camera3D.new()
 	_cam.current = true
-	_cam.fov = 46.0
+	_cam.fov = 52.0
 	add_child(_cam)
 	_cam.position = _cam_base_pos
 	_cam.look_at(_cam_look_at, Vector3.UP)
@@ -312,6 +321,7 @@ func _build_seated_hero() -> void:
 		], 8, 1.08, 0.82, true, true, 0.0, PI / 8.0),
 		_tunic_mat, Vector3(0.0, 0.42, 0.0), Vector3(-12.0, 0.0, 0.0)
 	)
+	_hero_torso = torso
 	LowPolyMeshes.add_detail(
 		torso, "Belt",
 		LowPolyMeshes.lathe("mc_hero_belt", [Vector3(0.28, -0.06, 0.84), Vector3(0.30, 0.0, 1.0), Vector3(0.28, 0.06, 1.04)], 8, 1.08, 0.85),
@@ -409,50 +419,79 @@ func _build_seated_hero() -> void:
 			dark_metal_mat, Vector3(side_sign * 0.28, -0.52, -0.52), Vector3(0.0, side_sign * 14.0, 0.0)
 		)
 
-	# 5. Right Arm holding the Broadsword steadily across the lap/knees!
-	_right_arm_pivot = Node3D.new()
-	_right_arm_pivot.position = Vector3(0.36, 0.22, -0.06)
-	_right_arm_pivot.rotation_degrees = Vector3(-44.0, -24.0, -14.0)
-	torso.add_child(_right_arm_pivot)
-	LowPolyMeshes.add_detail(
-		_right_arm_pivot, "RightArmMesh",
-		LowPolyMeshes.lathe("mc_hero_arm", [Vector3(0.082, -0.26, 0.84), Vector3(0.102, 0.22, 1.02)], 6),
-		steel_mat, Vector3(0.0, -0.20, 0.0)
-	)
-
-	var sword_root: Node3D = Node3D.new()
-	sword_root.name = "LapSword"
-	sword_root.position = Vector3(0.32, 0.22, -0.44)
-	sword_root.rotation_degrees = Vector3(12.0, 6.0, 74.0) # Blade lies horizontally across the lap pointing left!
-	_hero_root.add_child(sword_root)
+	# 5. Broadsword resting across the hero's lap/knees
+	_sword_root = Node3D.new()
+	_sword_root.name = "LapSword"
+	_sword_root.position = Vector3(0.32, 0.22, -0.44)
+	_sword_root.rotation_degrees = Vector3(12.0, 6.0, 74.0) # Blade lies horizontally across the lap pointing left!
+	_hero_root.add_child(_sword_root)
 
 	var blade_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.84, 0.89, 0.96, 1.0), 0.88, 0.18)
 	LowPolyMeshes.add_detail(
-		sword_root, "Grip",
+		_sword_root, "Grip",
 		LowPolyMeshes.lathe("mc_sw_grip", [Vector3(0.042, -0.18, 0.85), Vector3(0.042, 0.02, 1.02)], 6),
 		leather_mat, Vector3.ZERO
 	)
 	LowPolyMeshes.add_detail(
-		sword_root, "Guard",
+		_sword_root, "Guard",
 		LowPolyMeshes.beveled_block("mc_sw_guard", Vector3(0.36, 0.075, 0.10), 0.02),
 		gold_mat, Vector3(0.0, 0.05, 0.0)
 	)
 	_sword_blade_mesh = LowPolyMeshes.add_detail(
-		sword_root, "Blade",
+		_sword_root, "Blade",
 		LowPolyMeshes.sword_blade("mc_sw_blade", 1.12, 0.13, 0.042),
 		blade_mat, Vector3(0.0, 0.62, 0.0), Vector3(90.0, 0.0, 0.0)
 	)
 
-	# 6. Left Arm + Faceted Whetstone sliding up & down the sword blade!
-	_left_arm_pivot = Node3D.new()
-	_left_arm_pivot.position = Vector3(-0.36, 0.22, -0.06)
-	torso.add_child(_left_arm_pivot)
-	LowPolyMeshes.add_detail(
-		_left_arm_pivot, "LeftArmMesh",
-		LowPolyMeshes.lathe("mc_hero_arm", [Vector3(0.082, -0.26, 0.84), Vector3(0.102, 0.22, 1.02)], 6),
-		steel_mat, Vector3(0.0, -0.20, 0.0)
+	# 6. Articulated 2-bone Right & Left Arms (upper arm + elbow + forearm + gauntlet)
+	# Driven by analytical IK in _update_arm_ik() so the right hand stays locked onto the
+	# sword hilt and the left hand stays locked onto the whetstone throughout the stroke!
+	var upper_arm_mesh: ArrayMesh = LowPolyMeshes.lathe(
+		"mc_hero_upper_arm",
+		[Vector3(0.095, 0.0, 1.02), Vector3(0.082, ARM_UPPER_LEN, 0.88)],
+		6
 	)
+	var forearm_mesh: ArrayMesh = LowPolyMeshes.lathe(
+		"mc_hero_forearm",
+		[Vector3(0.082, 0.0, 0.96), Vector3(0.070, ARM_LOWER_LEN, 0.86)],
+		6
+	)
+	var elbow_mesh: ArrayMesh = LowPolyMeshes.beveled_block("mc_hero_elbow", Vector3(0.15, 0.15, 0.15), 0.04)
+	var gauntlet_mesh: ArrayMesh = LowPolyMeshes.beveled_block("mc_hero_gauntlet", Vector3(0.135, 0.125, 0.15), 0.03)
 
+	_right_upper_arm = Node3D.new()
+	_right_upper_arm.name = "RightUpperArm"
+	_hero_root.add_child(_right_upper_arm)
+	LowPolyMeshes.add_detail(_right_upper_arm, "Mesh", upper_arm_mesh, steel_mat, Vector3.ZERO, Vector3(-90.0, 0.0, 0.0))
+
+	_right_forearm = Node3D.new()
+	_right_forearm.name = "RightForearm"
+	_hero_root.add_child(_right_forearm)
+	LowPolyMeshes.add_detail(_right_forearm, "Elbow", elbow_mesh, dark_metal_mat, Vector3.ZERO)
+	LowPolyMeshes.add_detail(_right_forearm, "Mesh", forearm_mesh, steel_mat, Vector3.ZERO, Vector3(-90.0, 0.0, 0.0))
+
+	_right_hand = Node3D.new()
+	_right_hand.name = "RightHand"
+	_hero_root.add_child(_right_hand)
+	LowPolyMeshes.add_detail(_right_hand, "Gauntlet", gauntlet_mesh, dark_metal_mat, Vector3.ZERO)
+
+	_left_upper_arm = Node3D.new()
+	_left_upper_arm.name = "LeftUpperArm"
+	_hero_root.add_child(_left_upper_arm)
+	LowPolyMeshes.add_detail(_left_upper_arm, "Mesh", upper_arm_mesh, steel_mat, Vector3.ZERO, Vector3(-90.0, 0.0, 0.0))
+
+	_left_forearm = Node3D.new()
+	_left_forearm.name = "LeftForearm"
+	_hero_root.add_child(_left_forearm)
+	LowPolyMeshes.add_detail(_left_forearm, "Elbow", elbow_mesh, dark_metal_mat, Vector3.ZERO)
+	LowPolyMeshes.add_detail(_left_forearm, "Mesh", forearm_mesh, steel_mat, Vector3.ZERO, Vector3(-90.0, 0.0, 0.0))
+
+	_left_hand = Node3D.new()
+	_left_hand.name = "LeftHand"
+	_hero_root.add_child(_left_hand)
+	LowPolyMeshes.add_detail(_left_hand, "Gauntlet", gauntlet_mesh, dark_metal_mat, Vector3.ZERO)
+
+	# Faceted Whetstone sliding directly along the sword blade edge
 	_whetstone_node = Node3D.new()
 	_whetstone_node.name = "Whetstone"
 	_hero_root.add_child(_whetstone_node)
@@ -460,7 +499,7 @@ func _build_seated_hero() -> void:
 	LowPolyMeshes.add_detail(
 		_whetstone_node, "StoneMesh",
 		LowPolyMeshes.beveled_block("mc_whetstone", Vector3(0.18, 0.065, 0.095), 0.015),
-		whet_mat, Vector3.ZERO, Vector3(16.0, 8.0, -14.0)
+		whet_mat, Vector3.ZERO, Vector3(0.0, 0.0, 0.0)
 	)
 
 	# 7. Bright golden-white sharpening sparks emitter tracking the whetstone contact point!
@@ -501,6 +540,87 @@ func _build_seated_hero() -> void:
 	_hero_aura_light.position = Vector3(0.0, 0.85, -0.35)
 	_hero_aura_light.omni_range = 5.5
 	_hero_root.add_child(_hero_aura_light)
+
+	_update_arm_ik(0.0, true)
+
+
+func _solve_two_bone_arm(
+	upper_node: Node3D,
+	forearm_node: Node3D,
+	hand_node: Node3D,
+	shoulder_pos: Vector3,
+	target_pos: Vector3,
+	pole_dir: Vector3,
+	hand_basis: Basis
+) -> void:
+	if upper_node == null or forearm_node == null or hand_node == null:
+		return
+	var d_vec: Vector3 = target_pos - shoulder_pos
+	var raw_dist: float = d_vec.length()
+	if raw_dist < 0.001:
+		return
+	var dir: Vector3 = d_vec / raw_dist
+	var max_reach: float = ARM_UPPER_LEN + ARM_LOWER_LEN - 0.004
+	var dist: float = clampf(raw_dist, 0.08, max_reach)
+	var clamped_target: Vector3 = shoulder_pos + dir * dist
+
+	var cos_a: float = clampf(
+		(ARM_UPPER_LEN * ARM_UPPER_LEN + dist * dist - ARM_LOWER_LEN * ARM_LOWER_LEN) / (2.0 * ARM_UPPER_LEN * dist),
+		-1.0,
+		1.0
+	)
+	var sin_a: float = sqrt(maxf(0.0, 1.0 - cos_a * cos_a))
+	var bend_dir: Vector3 = pole_dir - dir * pole_dir.dot(dir)
+	if bend_dir.length_squared() < 1e-5:
+		bend_dir = Vector3.BACK.cross(dir)
+		if bend_dir.length_squared() < 1e-5:
+			bend_dir = Vector3.RIGHT
+	bend_dir = bend_dir.normalized()
+
+	var elbow_pos: Vector3 = shoulder_pos + dir * (ARM_UPPER_LEN * cos_a) + bend_dir * (ARM_UPPER_LEN * sin_a)
+
+	var upper_dir: Vector3 = (elbow_pos - shoulder_pos).normalized()
+	var upper_up: Vector3 = Vector3.UP if absf(upper_dir.dot(Vector3.UP)) < 0.96 else Vector3.BACK
+	upper_node.position = shoulder_pos
+	upper_node.basis = Basis.looking_at(upper_dir, upper_up)
+
+	var lower_dir: Vector3 = (clamped_target - elbow_pos).normalized()
+	var lower_up: Vector3 = Vector3.UP if absf(lower_dir.dot(Vector3.UP)) < 0.96 else Vector3.BACK
+	forearm_node.position = elbow_pos
+	forearm_node.basis = Basis.looking_at(lower_dir, lower_up)
+
+	hand_node.position = clamped_target
+	hand_node.basis = hand_basis
+
+
+func _update_arm_ik(stroke_t: float, is_scraping: bool) -> void:
+	if _hero_torso == null or _sword_root == null or _whetstone_node == null:
+		return
+
+	# Position whetstone directly along the sword blade's top cutting edge
+	var blade_y: float = lerpf(0.28, 0.94, stroke_t)
+	var lift: float = 0.0 if is_scraping else 0.055
+	_whetstone_node.position = _sword_root.transform * Vector3(0.085 + lift, blade_y, -0.015)
+	_whetstone_node.basis = _sword_root.basis * Basis.from_euler(Vector3(0.18, 0.08, -0.22))
+
+	# Compute shoulder sockets in _hero_root local space
+	var r_shoulder: Vector3 = _hero_torso.transform * Vector3(0.35, 0.22, -0.04)
+	var l_shoulder: Vector3 = _hero_torso.transform * Vector3(-0.35, 0.22, -0.04)
+
+	# Right hand grips the sword hilt; left hand grips the top/back of the whetstone
+	var r_target: Vector3 = _sword_root.transform * Vector3(0.0, -0.08, 0.0)
+	var l_target: Vector3 = _whetstone_node.transform * Vector3(0.045, 0.01, 0.025)
+
+	_solve_two_bone_arm(
+		_right_upper_arm, _right_forearm, _right_hand,
+		r_shoulder, r_target, Vector3(0.62, -0.14, 0.77).normalized(),
+		_sword_root.basis
+	)
+	_solve_two_bone_arm(
+		_left_upper_arm, _left_forearm, _left_hand,
+		l_shoulder, l_target, Vector3(-0.68, -0.08, 0.73).normalized(),
+		_whetstone_node.basis
+	)
 
 
 func refresh_hero_look() -> void:
@@ -573,19 +693,8 @@ func _process(delta: float) -> void:
 		var u: float = (_stroke_cycle - 0.54) / 0.46
 		stroke_t = 1.0 - (u * u * (3.0 - 2.0 * u))
 
-	# Move whetstone smoothly along the horizontal sword blade across the hero's lap
-	var whet_x: float = lerpf(0.06, -0.68, stroke_t)
-	var whet_y: float = lerpf(0.32, 0.52, stroke_t) + (0.0 if is_scraping else 0.06)
-	var whet_z: float = lerpf(-0.46, -0.34, stroke_t)
-	if _whetstone_node:
-		_whetstone_node.position = Vector3(whet_x, whet_y, whet_z)
-
-	if _left_arm_pivot:
-		_left_arm_pivot.rotation_degrees = Vector3(
-			lerpf(-56.0, -32.0, stroke_t),
-			lerpf(28.0, -14.0, stroke_t),
-			lerpf(16.0, 34.0, stroke_t)
-		)
+	# Move whetstone smoothly along the horizontal sword blade & solve 2-bone arm IK
+	_update_arm_ik(stroke_t, is_scraping)
 	if _hero_head:
 		_hero_head.rotation_degrees = Vector3(
 			-18.0 + sin(_time * 1.4) * 2.0,

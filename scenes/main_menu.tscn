@@ -207,7 +207,7 @@ layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.96, 0.82, 1)
 theme_override_font_sizes/font_size = 16
 theme_override_styles/normal = SubResource("StyleBoxFlat_play")
-text = "ENTER DUNGEON (13 ROOMS)"
+text = "ENTER HOME CABIN"
 
 [node name="DifficultyBox" type="HBoxContainer" parent="LaunchDock/DockMargin/DockVBox"]
 layout_mode = 2

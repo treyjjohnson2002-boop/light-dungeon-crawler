@@ -30,7 +30,22 @@ func _ready() -> void:
 	_initialized = true
 	GameState.camera_shake_requested.connect(_on_camera_shake_requested)
 	GameState.camera_mode_changed.connect(_on_camera_mode_changed)
+	GameState.camera_settings_changed.connect(_on_camera_settings_changed)
+	fov = _get_target_fov()
 	_sync_mouse_mode()
+
+
+func _get_target_fov() -> float:
+	var user_fov: float = clampf(GameState.camera_fov, 50.0, 130.0)
+	if GameState.first_person_camera:
+		return user_fov
+	if user_fov >= 74.0:
+		return lerpf(54.0, 130.0, (user_fov - 74.0) / (130.0 - 74.0))
+	return lerpf(42.0, 54.0, (user_fov - 50.0) / (74.0 - 50.0))
+
+
+func _on_camera_settings_changed() -> void:
+	fov = _get_target_fov()
 
 
 func _exit_tree() -> void:
@@ -126,14 +141,14 @@ func _process(delta: float) -> void:
 			_fp_pitch = clampf(_fp_pitch - pitch_step, deg_to_rad(-38.0), deg_to_rad(54.0))
 			GameState.mobile_fp_look_delta = Vector2.ZERO
 		var local_player: Node3D = active_players[0]
-		fov = lerpf(fov, 74.0, 10.0 * delta)
+		fov = lerpf(fov, _get_target_fov(), 10.0 * delta)
 		near = 0.14
 		global_position = local_player.global_position + Vector3(0.0, fp_eye_height, 0.0) + shake_offset
 		rotation = Vector3(_fp_pitch, _fp_yaw, 0.0)
 		DungeonTextures.update_cutout_focus(global_position, global_position, false)
 		return
 
-	fov = lerpf(fov, 54.0, 10.0 * delta)
+	fov = lerpf(fov, _get_target_fov(), 10.0 * delta)
 	near = 0.08
 	var focus: Vector3 = Vector3.ZERO
 	for player in active_players:

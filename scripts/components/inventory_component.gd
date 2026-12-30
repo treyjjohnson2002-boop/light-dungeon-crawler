@@ -78,8 +78,8 @@ const ITEM_DB: Dictionary = {
 		"rarity": "common",
 		"color": Color(0.82, 0.88, 0.95, 1.0),
 		"trim_color": Color(0.55, 0.62, 0.72, 1.0),
-		"description": "[Sword] +7 Melee DMG",
-		"melee_bonus": 7,
+		"description": "[Sword] +6 Melee DMG",
+		"melee_bonus": 6,
 		"buy_price": 58,
 		"sell_value": 18,
 	},
@@ -91,8 +91,8 @@ const ITEM_DB: Dictionary = {
 		"rarity": "rare",
 		"color": Color(0.95, 0.28, 0.38, 1.0),
 		"trim_color": Color(1.0, 0.72, 0.35, 1.0),
-		"description": "[Sword] +14 Melee DMG, +6% Atk Speed",
-		"melee_bonus": 14,
+		"description": "[Sword] +11 Melee DMG, +6% Atk Speed",
+		"melee_bonus": 11,
 		"attack_speed_bonus": 0.06,
 		"buy_price": 125,
 		"sell_value": 38,
@@ -105,8 +105,8 @@ const ITEM_DB: Dictionary = {
 		"rarity": "epic",
 		"color": Color(0.82, 0.36, 1.0, 1.0),
 		"trim_color": Color(1.0, 0.55, 0.18, 1.0),
-		"description": "[Sword] +24 Melee DMG, +10% Atk Speed",
-		"melee_bonus": 24,
+		"description": "[Sword] +19 Melee DMG, +10% Atk Speed",
+		"melee_bonus": 19,
 		"attack_speed_bonus": 0.10,
 		"buy_price": 245,
 		"sell_value": 74,
@@ -121,8 +121,8 @@ const ITEM_DB: Dictionary = {
 		"rarity": "common",
 		"color": Color(0.72, 0.74, 0.78, 1.0),
 		"trim_color": Color(0.56, 0.34, 0.18, 1.0),
-		"description": "[Axe] Heavy wide cleave (+11 Melee DMG)",
-		"melee_bonus": 11,
+		"description": "[Axe] Heavy wide cleave (+9 Melee DMG)",
+		"melee_bonus": 9,
 		"buy_price": 68,
 		"sell_value": 20,
 	},
@@ -134,8 +134,8 @@ const ITEM_DB: Dictionary = {
 		"rarity": "rare",
 		"color": Color(0.48, 0.88, 1.0, 1.0),
 		"trim_color": Color(0.86, 0.84, 0.74, 1.0),
-		"description": "[Axe] Chilling heavy cleave (+19 Melee DMG, +15% Frost Res)",
-		"melee_bonus": 19,
+		"description": "[Axe] Chilling heavy cleave (+15 Melee DMG, +15% Frost Res)",
+		"melee_bonus": 15,
 		"frost_res": 15,
 		"weapon_element": "frost",
 		"buy_price": 145,
@@ -149,8 +149,8 @@ const ITEM_DB: Dictionary = {
 		"rarity": "legendary",
 		"color": Color(1.0, 0.44, 0.18, 1.0),
 		"trim_color": Color(1.0, 0.84, 0.28, 1.0),
-		"description": "[Axe] Colossal flaming cleave (+32 Melee DMG, +20 HP)",
-		"melee_bonus": 32,
+		"description": "[Axe] Colossal flaming cleave (+26 Melee DMG, +20 HP)",
+		"melee_bonus": 26,
 		"max_hp_bonus": 20,
 		"weapon_element": "fire",
 		"buy_price": 320,
@@ -166,8 +166,8 @@ const ITEM_DB: Dictionary = {
 		"rarity": "common",
 		"color": Color(0.62, 0.66, 0.78, 1.0),
 		"trim_color": Color(0.32, 0.28, 0.42, 1.0),
-		"description": "[Dagger] Rapid twin slashes (+4 Melee, +15% Atk Spd, +0.4 Spd)",
-		"melee_bonus": 4,
+		"description": "[Dagger] Rapid twin slashes (+3 Melee, +15% Atk Spd, +0.4 Spd)",
+		"melee_bonus": 3,
 		"attack_speed_bonus": 0.15,
 		"speed_bonus": 0.4,
 		"buy_price": 62,
@@ -181,8 +181,8 @@ const ITEM_DB: Dictionary = {
 		"rarity": "rare",
 		"color": Color(0.36, 0.98, 0.34, 1.0),
 		"trim_color": Color(0.16, 0.34, 0.18, 1.0),
-		"description": "[Dagger] Poisons foes (+10 Melee, +20% Atk Spd, +0.6 Spd)",
-		"melee_bonus": 10,
+		"description": "[Dagger] Poisons foes (+8 Melee, +20% Atk Spd, +0.6 Spd)",
+		"melee_bonus": 8,
 		"attack_speed_bonus": 0.20,
 		"speed_bonus": 0.6,
 		"weapon_element": "poison",
@@ -197,8 +197,8 @@ const ITEM_DB: Dictionary = {
 		"rarity": "epic",
 		"color": Color(0.84, 0.38, 1.0, 1.0),
 		"trim_color": Color(1.0, 0.90, 0.36, 1.0),
-		"description": "[Dagger] Shocking flurry (+18 Melee, +28% Atk Spd, +0.8 Spd)",
-		"melee_bonus": 18,
+		"description": "[Dagger] Shocking flurry (+14 Melee, +28% Atk Spd, +0.8 Spd)",
+		"melee_bonus": 14,
 		"attack_speed_bonus": 0.28,
 		"speed_bonus": 0.8,
 		"weapon_element": "lightning",
@@ -215,8 +215,8 @@ const ITEM_DB: Dictionary = {
 		"rarity": "common",
 		"color": Color(0.68, 0.44, 0.24, 1.0),
 		"trim_color": Color(0.88, 0.84, 0.74, 1.0),
-		"description": "[Bow] Fires 3D-aimed Arrows + RMB Triple Volley (+6 DMG)",
-		"melee_bonus": 6,
+		"description": "[Bow] Fires 3D-aimed Arrows + RMB Triple Volley (+5 DMG)",
+		"melee_bonus": 5,
 		"buy_price": 70,
 		"sell_value": 22,
 	},
@@ -228,8 +228,8 @@ const ITEM_DB: Dictionary = {
 		"rarity": "rare",
 		"color": Color(0.24, 0.88, 0.68, 1.0),
 		"trim_color": Color(0.92, 0.74, 0.26, 1.0),
-		"description": "[Bow] Venom-tipped arrows + RMB Volley (+14 DMG, +10% Atk Spd)",
-		"melee_bonus": 14,
+		"description": "[Bow] Venom-tipped arrows + RMB Volley (+11 DMG, +10% Atk Spd)",
+		"melee_bonus": 11,
 		"attack_speed_bonus": 0.10,
 		"weapon_element": "poison",
 		"buy_price": 155,
@@ -243,8 +243,8 @@ const ITEM_DB: Dictionary = {
 		"rarity": "legendary",
 		"color": Color(0.55, 0.90, 1.0, 1.0),
 		"trim_color": Color(1.0, 0.82, 0.28, 1.0),
-		"description": "[Bow] Storm-charged arrows + 5-Arrow Volley (+26 DMG, +16% Spd)",
-		"melee_bonus": 26,
+		"description": "[Bow] Storm-charged arrows + 5-Arrow Volley (+21 DMG, +16% Spd)",
+		"melee_bonus": 21,
 		"attack_speed_bonus": 0.16,
 		"speed_bonus": 0.5,
 		"weapon_element": "lightning",
@@ -262,8 +262,8 @@ const ITEM_DB: Dictionary = {
 		"rarity": "common",
 		"color": Color(0.48, 0.78, 1.0, 1.0),
 		"trim_color": Color(0.52, 0.34, 0.18, 1.0),
-		"description": "[Staff] Heavy spells + RMB Tri-Burst (+8 Spell, +20 MP, +2 MP/s)",
-		"spell_bonus": 8,
+		"description": "[Staff] Heavy spells + RMB Tri-Burst (+6 Spell, +20 MP, +2 MP/s)",
+		"spell_bonus": 6,
 		"max_mana_bonus": 20,
 		"mana_regen_bonus": 2.0,
 		"buy_price": 75,
@@ -278,8 +278,8 @@ const ITEM_DB: Dictionary = {
 		"rarity": "rare",
 		"color": Color(1.0, 0.44, 0.14, 1.0),
 		"trim_color": Color(1.0, 0.82, 0.28, 1.0),
-		"description": "[Staff] Heavy spells + Tri-Burst (+16 Spell, +35 MP, +3 MP/s, +15% Fire Res)",
-		"spell_bonus": 16,
+		"description": "[Staff] Heavy spells + Tri-Burst (+13 Spell, +35 MP, +3 MP/s, +15% Fire Res)",
+		"spell_bonus": 13,
 		"max_mana_bonus": 35,
 		"mana_regen_bonus": 3.0,
 		"fire_res": 15,
@@ -295,8 +295,8 @@ const ITEM_DB: Dictionary = {
 		"rarity": "legendary",
 		"color": Color(0.86, 0.34, 1.0, 1.0),
 		"trim_color": Color(1.0, 0.84, 0.26, 1.0),
-		"description": "[Staff] Cataclysmic spells + 5-Bolt Nova (+30 Spell, +60 MP, +5 MP/s, +25 HP)",
-		"spell_bonus": 30,
+		"description": "[Staff] Cataclysmic spells + 5-Bolt Nova (+24 Spell, +60 MP, +5 MP/s, +25 HP)",
+		"spell_bonus": 24,
 		"max_mana_bonus": 60,
 		"mana_regen_bonus": 5.0,
 		"max_hp_bonus": 25,
@@ -314,8 +314,8 @@ const ITEM_DB: Dictionary = {
 		"rarity": "common",
 		"color": Color(0.98, 0.88, 0.36, 1.0),
 		"trim_color": Color(0.52, 0.36, 0.20, 1.0),
-		"description": "[Wand] Rapid low-cost bolts (+4 Spell, +18% Cast Spd, +15 MP, +2.5 MP/s)",
-		"spell_bonus": 4,
+		"description": "[Wand] Rapid low-cost bolts (+3 Spell, +18% Cast Spd, +15 MP, +2.5 MP/s)",
+		"spell_bonus": 3,
 		"attack_speed_bonus": 0.18,
 		"max_mana_bonus": 15,
 		"mana_regen_bonus": 2.5,
@@ -331,8 +331,8 @@ const ITEM_DB: Dictionary = {
 		"rarity": "rare",
 		"color": Color(0.45, 0.94, 1.0, 1.0),
 		"trim_color": Color(0.82, 0.94, 1.0, 1.0),
-		"description": "[Wand] Swift bolts (+12 Spell, +22% Spd, +25 MP, +3.5 MP/s, +15% Frost Res)",
-		"spell_bonus": 12,
+		"description": "[Wand] Swift bolts (+9 Spell, +22% Spd, +25 MP, +3.5 MP/s, +15% Frost Res)",
+		"spell_bonus": 9,
 		"attack_speed_bonus": 0.22,
 		"max_mana_bonus": 25,
 		"mana_regen_bonus": 3.5,
@@ -349,8 +349,8 @@ const ITEM_DB: Dictionary = {
 		"rarity": "epic",
 		"color": Color(0.92, 0.42, 1.0, 1.0),
 		"trim_color": Color(0.48, 0.92, 1.0, 1.0),
-		"description": "[Wand] Blistering spell barrage (+20 Spell, +30% Spd, +45 MP, +5 MP/s)",
-		"spell_bonus": 20,
+		"description": "[Wand] Blistering spell barrage (+16 Spell, +30% Spd, +45 MP, +5 MP/s)",
+		"spell_bonus": 16,
 		"attack_speed_bonus": 0.30,
 		"max_mana_bonus": 45,
 		"mana_regen_bonus": 5.0,
@@ -490,18 +490,18 @@ const ITEM_DB: Dictionary = {
 		"sell_value": 112,
 	},
 
-	# === RINGS (Spellcasting Focus for Melee, Elemental Infusion & Bonus for Bows!) ===
+	# === RINGS (Elemental Infusion for Melee & Bows — Not Spell Weapons!) ===
 	"apprentice_ring": {
 		"id": "apprentice_ring",
 		"name": "Apprentice Spell Ring",
 		"type": "ring",
-		"enables_spells": true,
 		"ring_element": "active",
+		"melee_element": "frost",
 		"bow_bonus_damage": 3,
 		"rarity": "common",
 		"color": Color(0.46, 0.74, 1.0, 1.0),
 		"trim_color": Color(0.86, 0.88, 0.94, 1.0),
-		"description": "[Spell Ring] Melee: RMB Spells | Bow: +3 DMG & Active Element (+4 Spell, +15 MP)",
+		"description": "[Ring] Melee: Frost Infusion | Bow: +3 DMG & Active Element (+4 Spell, +15 MP)",
 		"spell_bonus": 4,
 		"max_mana_bonus": 15,
 		"mana_regen_bonus": 1.5,
@@ -512,13 +512,12 @@ const ITEM_DB: Dictionary = {
 		"id": "ember_signet",
 		"name": "Ember Signet",
 		"type": "ring",
-		"enables_spells": true,
 		"ring_element": "fire",
 		"bow_bonus_damage": 7,
 		"rarity": "rare",
 		"color": Color(1.0, 0.45, 0.18, 1.0),
 		"trim_color": Color(1.0, 0.82, 0.35, 1.0),
-		"description": "[Spell Ring] Melee: RMB Spells | Bow: Fire Infusion & +7 DMG (+10 Spell, +25 MP, +15% Fire Res)",
+		"description": "[Ring] Melee & Bow: Fire Infusion & +7 DMG (+10 Spell, +25 MP, +15% Fire Res)",
 		"spell_bonus": 10,
 		"max_mana_bonus": 25,
 		"mana_regen_bonus": 2.5,
@@ -530,13 +529,12 @@ const ITEM_DB: Dictionary = {
 		"id": "stormcoil_ring",
 		"name": "Stormcoil Ring",
 		"type": "ring",
-		"enables_spells": true,
 		"ring_element": "lightning",
 		"bow_bonus_damage": 6,
 		"rarity": "rare",
 		"color": Color(0.58, 0.22, 1.0, 1.0),
 		"trim_color": Color(0.84, 0.56, 1.0, 1.0),
-		"description": "[Spell Ring] Melee: RMB Spells | Bow: Shock Infusion & +6 DMG (+9 Spell, +25 MP, +10% Spd)",
+		"description": "[Ring] Melee & Bow: Shock Infusion & +6 DMG (+9 Spell, +25 MP, +10% Spd)",
 		"spell_bonus": 9,
 		"attack_speed_bonus": 0.10,
 		"max_mana_bonus": 25,
@@ -549,13 +547,12 @@ const ITEM_DB: Dictionary = {
 		"id": "venomloop_ring",
 		"name": "Venomloop Ring",
 		"type": "ring",
-		"enables_spells": true,
 		"ring_element": "poison",
 		"bow_bonus_damage": 5,
 		"rarity": "rare",
 		"color": Color(0.36, 0.98, 0.30, 1.0),
 		"trim_color": Color(0.84, 0.70, 0.24, 1.0),
-		"description": "[Spell Ring] Melee: RMB Spells | Bow: Poison Infusion & +5 DMG (+8 Spell, +4 Melee, +20 MP)",
+		"description": "[Ring] Melee & Bow: Poison Infusion & +5 DMG (+8 Spell, +4 Melee, +20 MP)",
 		"spell_bonus": 8,
 		"melee_bonus": 4,
 		"max_mana_bonus": 20,
@@ -568,13 +565,13 @@ const ITEM_DB: Dictionary = {
 		"id": "elemental_ward_ring",
 		"name": "Ring of the Elements",
 		"type": "ring",
-		"enables_spells": true,
 		"ring_element": "active",
+		"melee_element": "frost",
 		"bow_bonus_damage": 7,
 		"rarity": "epic",
 		"color": Color(0.45, 0.88, 1.0, 1.0),
 		"trim_color": Color(1.0, 0.78, 0.26, 1.0),
-		"description": "[Spell Ring] Melee: RMB Spells | Bow: Active Element & +7 DMG (+10 Spell, +40 MP, +25% All Res)",
+		"description": "[Ring] Melee: Frost Infusion | Bow: Active Element & +7 DMG (+10 Spell, +40 MP, +25% All Res)",
 		"spell_bonus": 10,
 		"max_hp_bonus": 25,
 		"max_mana_bonus": 40,
@@ -590,13 +587,13 @@ const ITEM_DB: Dictionary = {
 		"id": "azaroth_void_band",
 		"name": "Azaroth's Void Band",
 		"type": "ring",
-		"enables_spells": true,
 		"ring_element": "active",
+		"melee_element": "lightning",
 		"bow_bonus_damage": 12,
 		"rarity": "legendary",
 		"color": Color(0.88, 0.32, 1.0, 1.0),
 		"trim_color": Color(1.0, 0.84, 0.26, 1.0),
-		"description": "[Spell Ring] Melee: RMB Spells | Bow: Active Element & +12 DMG (+18 Spell, +8 Melee, +55 MP)",
+		"description": "[Ring] Melee: Shock Infusion | Bow: Active Element & +12 DMG (+18 Spell, +8 Melee, +55 MP)",
 		"spell_bonus": 18,
 		"melee_bonus": 8,
 		"attack_speed_bonus": 0.12,
@@ -859,15 +856,55 @@ func _ready() -> void:
 	add_item("mana_potion", 1, false)
 	for starter in GameState.get_active_starter_entries():
 		add_item(str(starter["item_id"]), int(starter.get("qty", 1)), true)
-	# Always ensure the player starts with a melee Iron Shortsword if no starter weapon took the slot,
-	# plus a Sparkwood Wand in the backpack so they can freely switch between melee & spellcasting!
+	# Tag all Starter Shop gear so it cannot be duplicated back into the Base Stash
+	for sl in GEAR_TYPES:
+		var s_entry: Dictionary = _get_slot_dict(sl)
+		if not s_entry.is_empty():
+			s_entry["non_extractable"] = true
+	for b_entry in bag:
+		if str(b_entry.get("type", "")) in GEAR_TYPES:
+			b_entry["non_extractable"] = true
+
+	# Equip Base Stash raid loadout (anti-duplication tagged!)
+	for sl in GameState.STASH_SLOTS:
+		var uid: String = str(GameState.stash_loadout.get(sl, ""))
+		if uid.is_empty():
+			continue
+		var st_def: Dictionary = GameState.get_stash_item_def(uid)
+		if st_def.is_empty():
+			continue
+		var prev_slot: Dictionary = _get_slot_dict(sl)
+		if not prev_slot.is_empty() and bag.size() < get_max_slots():
+			prev_slot["non_extractable"] = true
+			bag.append(prev_slot)
+		var st_entry: Dictionary = _make_entry(st_def, 1)
+		st_entry["non_extractable"] = true
+		st_entry["from_stash_uid"] = uid
+		_set_slot_dict(sl, st_entry)
+
+	# If no Stash weapon is equipped and the East Weapons Forge Wing is unlocked, bring custom starter
+	if equipped_weapon.is_empty() and GameState.has_cabin_upgrade("cabin_second_wing") and not GameState.equipped_armory_weapon.is_empty():
+		var arm_def: Dictionary = get_item_def(GameState.equipped_armory_weapon)
+		if not arm_def.is_empty():
+			var arm_entry: Dictionary = _make_entry(arm_def, 1)
+			arm_entry["non_extractable"] = true
+			equipped_weapon = arm_entry
+
+	# Always ensure the player starts with a melee Iron Shortsword if no weapon took the slot.
 	if equipped_weapon.is_empty():
-		add_item("iron_shortsword", 1, true)
-	if not has_item_anywhere("sparkwood_wand") and not has_spell_weapon():
-		add_item("sparkwood_wand", 1, false)
+		var def_sw: Dictionary = get_item_def("iron_shortsword")
+		if not def_sw.is_empty():
+			var fallback_entry: Dictionary = _make_entry(def_sw, 1)
+			fallback_entry["non_extractable"] = true
+			equipped_weapon = fallback_entry
+	_emit_snapshot()
 
 
 static func get_item_def(item_id: String) -> Dictionary:
+	if item_id.begins_with("armory_custom_"):
+		return GameState.get_armory_weapon_def(item_id)
+	if item_id.begins_with("forged_w_"):
+		return GameState.get_forged_weapon_def(item_id)
 	return ITEM_DB.get(item_id, {})
 
 
@@ -928,6 +965,16 @@ func get_equipped_ring_element() -> String:
 	return str(def.get("ring_element", ""))
 
 
+func get_equipped_ring_melee_element() -> String:
+	var def: Dictionary = get_equipped_ring_def()
+	if def.is_empty():
+		return ""
+	var el: String = str(def.get("melee_element", def.get("ring_element", "")))
+	if el in ["fire", "frost", "lightning", "poison"]:
+		return el
+	return ""
+
+
 func get_equipped_ring_bow_bonus() -> int:
 	var def: Dictionary = get_equipped_ring_def()
 	if def.is_empty():
@@ -951,8 +998,8 @@ func has_spell_ring() -> bool:
 
 
 func can_cast_spells() -> bool:
-	# Bows keep their RMB Volley ability; rings instead infuse/empower bow arrows
-	return has_spell_weapon() or (has_spell_ring() and get_equipped_weapon_class() != "bow")
+	# Only Staves and Wands cast spells; rings infuse melee weapons and bows with elements
+	return has_spell_weapon()
 
 
 func _get_slot_dict(slot_type: String) -> Dictionary:

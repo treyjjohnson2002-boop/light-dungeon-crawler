@@ -182,7 +182,7 @@ func _build_reward_list(opener: Node3D) -> Array:
 		{"kind": "gold", "amount": gold_chunk},
 		{"kind": "gold", "amount": gold_chunk},
 		{"kind": "gold", "amount": gold_chunk},
-		{"kind": "item", "item_id": "health_potion", "qty": 2},
+		{"kind": "item", "item_id": "health_potion", "qty": 1},
 		{"kind": "item", "item_id": "mana_potion", "qty": 1},
 		{"kind": "item", "item_id": "fury_elixir", "qty": 1},
 	]
@@ -207,21 +207,22 @@ func _build_reward_list(opener: Node3D) -> Array:
 				break
 	rewards.append({"kind": "item", "item_id": chosen_boss_gear, "qty": 1})
 
-	# Second guaranteed gear drop on ALL tiers (including Adventurer) for rewarding boss kills
-	var bonus_pool: Array = [
-		"crimson_fang", "frostbone_battleaxe", "venomfang_daggers",
-		"serpentwood_longbow", "pyre_conduit_staff", "glacier_wand",
-		"ember_cuirass", "knight_plate", "ember_signet", "stormcoil_ring",
-		"venomloop_ring", "serpent_torc", "hearthstone_amulet",
-		"storm_cuffs", "venom_bangle", "guardian_charm",
-	]
-	bonus_pool.shuffle()
-	var bonus_id: String = bonus_pool[0]
-	if inv is InventoryComponent:
-		for candidate in bonus_pool:
-			if candidate != chosen_boss_gear and not inv.has_item_anywhere(candidate):
-				bonus_id = candidate
-				break
-	rewards.append({"kind": "item", "item_id": bonus_id, "qty": 1})
+	# Optional second bonus gear drop (35% chance to keep loot scarce & rewarding)
+	if randf() <= 0.35:
+		var bonus_pool: Array = [
+			"crimson_fang", "frostbone_battleaxe", "venomfang_daggers",
+			"serpentwood_longbow", "pyre_conduit_staff", "glacier_wand",
+			"ember_cuirass", "knight_plate", "ember_signet", "stormcoil_ring",
+			"venomloop_ring", "serpent_torc", "hearthstone_amulet",
+			"storm_cuffs", "venom_bangle", "guardian_charm",
+		]
+		bonus_pool.shuffle()
+		var bonus_id: String = bonus_pool[0]
+		if inv is InventoryComponent:
+			for candidate in bonus_pool:
+				if candidate != chosen_boss_gear and not inv.has_item_anywhere(candidate):
+					bonus_id = candidate
+					break
+		rewards.append({"kind": "item", "item_id": bonus_id, "qty": 1})
 
 	return rewards

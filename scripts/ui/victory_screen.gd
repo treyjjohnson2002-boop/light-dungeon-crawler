@@ -25,21 +25,25 @@ func _ready() -> void:
 	var summary: Dictionary = GameState.last_victory_summary
 	var cleared_name: String = str(summary.get("cleared_tier_name", GameState.get_difficulty_info()["name"]))
 	var newly_unlocked: int = int(summary.get("newly_unlocked_tier", 0))
-	var zones_cleared: int = int(summary.get("zones_cleared", GameState.TOTAL_RUN_ROOMS))
+	var zones_cleared: int = int(summary.get("zones_cleared", GameState.get_active_run_rooms()))
 	var runs_streak: int = maxi(1, int(summary.get("runs_in_streak", 1)))
+	var d_name: String = str(summary.get("dungeon_name", GameState.get_selected_dungeon_def().get("name", "Whispering Depths")))
+	var f_boss: String = str(summary.get("final_boss_name", "Azaroth"))
 
-	title_label.text = "VICTORY — DUNGEON CONQUERED!"
+	title_label.text = "VICTORY — %s CONQUERED!" % d_name.to_upper()
 	if runs_streak > 1:
-		subtitle_label.text = "You conquered %d consecutive %s runs (%d rooms cleared) and claimed the Cultist God's hoard!" % [runs_streak, cleared_name, zones_cleared]
+		subtitle_label.text = "You conquered %d consecutive %s runs (%d rooms cleared) and vanquished %s!" % [runs_streak, cleared_name, zones_cleared, f_boss]
 	else:
-		subtitle_label.text = "You vanquished Azaroth and hauled the dungeon's hoard out of the %s depths (%d rooms cleared)!" % [cleared_name, zones_cleared]
-	stats_label.text = "Treasury Gold: %dg   |   Boss Trophies: %d/%d   |   Runs Won: %d   |   Tiers: %d/%d" % [
+		subtitle_label.text = "You vanquished %s and hauled the hoard out of the %s %s (%d rooms cleared)!" % [f_boss, cleared_name, d_name, zones_cleared]
+	var extracted: int = int(summary.get("extracted_count", 0))
+	stats_label.text = "Treasury Gold: %dg   |   Boss Trophies: %d/%d   |   Runs Won: %d   |   Tiers: %d/%d%s" % [
 		GameState.banked_gold,
 		GameState.get_unique_bosses_slain(),
 		GameState.get_total_boss_types(),
 		GameState.runs_completed,
 		GameState.highest_unlocked_difficulty,
 		GameState.DIFFICULTY_TIERS.size(),
+		("   |   Stashed: +%d Gear" % extracted) if extracted > 0 else "",
 	]
 
 	if newly_unlocked > 0:
@@ -52,9 +56,8 @@ func _ready() -> void:
 		unlock_label.visible = false
 		_selected_tier = GameState.current_difficulty_tier
 
-	var has_carried: bool = not GameState.carried_run_state.is_empty()
-	keep_gear_check.visible = has_carried
-	keep_gear_check.button_pressed = has_carried
+	keep_gear_check.visible = false
+	keep_gear_check.button_pressed = false
 
 	next_run_button.pressed.connect(_on_next_run_pressed)
 	main_menu_button.pressed.connect(_on_main_menu_pressed)
@@ -115,8 +118,7 @@ func _on_next_run_pressed() -> void:
 	GameState.runs_won_this_session = 0
 	GameState.current_run_loop = 1
 	GameState.set_difficulty(_selected_tier)
-	if not keep_gear_check.visible or not keep_gear_check.button_pressed:
-		GameState.carried_run_state = {}
+	GameState.carried_run_state = {}
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
 
 

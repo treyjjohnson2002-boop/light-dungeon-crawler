@@ -13,6 +13,9 @@ signal landed_hit(target: HurtboxComponent, amount: int)
 @export var damage_type: String = "physical"
 @export var status_duration: float = 0.0
 @export var status_tick_damage: int = 0
+@export var secondary_damage_type: String = ""
+@export var secondary_status_duration: float = 0.0
+@export var secondary_status_tick_damage: int = 0
 var is_crit: bool = false
 
 var _hit_targets: Array = []
@@ -71,4 +74,10 @@ func _on_area_entered(area: Area3D) -> void:
 			SoundManager.play_hit_impact(damage_type, knockback_force >= 9.0 or is_crit, hurtbox.global_position)
 		elif hurtbox.team != "player":
 			SoundManager.play_hit_impact("physical", knockback_force >= 9.0 or is_crit, hurtbox.global_position)
+		if secondary_damage_type != "" and secondary_damage_type != "physical" and secondary_damage_type != damage_type:
+			if victim and victim.has_method("apply_elemental_effect"):
+				victim.apply_elemental_effect(secondary_damage_type, secondary_status_duration, secondary_status_tick_damage)
+			var sec_root: Node = get_tree().current_scene
+			if sec_root:
+				ElementalVFX.spawn_impact_burst(sec_root, hurtbox.global_position + Vector3(0.0, 0.12, 0.0), secondary_damage_type, 0.56)
 		landed_hit.emit(hurtbox, damage)

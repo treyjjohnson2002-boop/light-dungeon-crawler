@@ -64,7 +64,7 @@ func _build_merchant_stock() -> void:
 			"apprentice_ring", "ember_signet", "fang_pendant",
 			"hearthstone_amulet", "iron_bracers", "venom_bangle", "grounded_talisman",
 		]
-		armor_pool = ["leather_tunic", "chainmail_vest", "cinder_mail", "glacier_plate"]
+		armor_pool = ["crypt_brigandine", "cinder_mail", "glacier_plate"]
 	elif zone_idx <= 9:
 		weapon_pool = [
 			"frostbone_battleaxe", "venomfang_daggers", "serpentwood_longbow",

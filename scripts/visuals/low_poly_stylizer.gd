@@ -287,6 +287,24 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 		weapon_hand_pivot.position = Vector3(0.0, 0.0, -0.32)
 		right_elbow_pivot.add_child(weapon_hand_pivot)
 
+		# Sculpted Right Gauntlet Fist gripping the weapon handle (matches LeftHandMesh!)
+		var right_hand_mesh: MeshInstance3D = LowPolyMeshes.add_detail(
+			weapon_hand_pivot, "RightHandMesh",
+			LowPolyMeshes.beveled_block("hero_gauntlet_hand", Vector3(0.115, 0.105, 0.115), 0.026, Vector2(0.95, 0.92), Vector2(0.84, 0.86)),
+			dark_leather_mat, Vector3(0.0, 0.0, 0.0)
+		)
+		if right_hand_mesh:
+			LowPolyMeshes.add_detail(
+				right_hand_mesh, "KnucklePlateR",
+				LowPolyMeshes.beveled_block("hero_knuckle_plate", Vector3(0.118, 0.036, 0.056), 0.010),
+				steel_mat, Vector3(0.0, 0.044, -0.022)
+			)
+			LowPolyMeshes.add_detail(
+				right_hand_mesh, "ThumbCapR",
+				LowPolyMeshes.beveled_block("hero_thumb_cap", Vector3(0.042, 0.044, 0.068), 0.012),
+				dark_leather_mat, Vector3(-0.052, 0.015, -0.022), Vector3(0.0, 14.0, 0.0)
+			)
+
 		default_sword_root = Node3D.new()
 		default_sword_root.name = "DefaultSwordRoot"
 		weapon_hand_pivot.add_child(default_sword_root)
@@ -359,6 +377,9 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 	var left_cuff_mesh: MeshInstance3D = null
 	var left_hand_mesh: MeshInstance3D = null
 	var left_hand_socket: Marker3D = null
+	var equipped_ring_root: Node3D = null
+	var ring_band_mat: StandardMaterial3D = null
+	var ring_gem_mat: StandardMaterial3D = null
 	var c_pivot: Node3D = visual.get_node_or_null("CastArmPivot") as Node3D
 	if c_pivot:
 		c_pivot.position = Vector3(-0.41, 1.16, 0.02)
@@ -418,6 +439,59 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 			LowPolyMeshes.beveled_block("hero_gauntlet_hand", Vector3(0.115, 0.105, 0.115), 0.026, Vector2(0.95, 0.92), Vector2(0.84, 0.86)),
 			dark_leather_mat, Vector3(0.0, 0.0, -0.32)
 		)
+		if left_hand_mesh:
+			LowPolyMeshes.add_detail(
+				left_hand_mesh, "KnucklePlateL",
+				LowPolyMeshes.beveled_block("hero_knuckle_plate", Vector3(0.118, 0.036, 0.056), 0.010),
+				steel_mat, Vector3(0.0, 0.044, -0.022)
+			)
+			LowPolyMeshes.add_detail(
+				left_hand_mesh, "ThumbCapL",
+				LowPolyMeshes.beveled_block("hero_thumb_cap", Vector3(0.042, 0.044, 0.068), 0.012),
+				dark_leather_mat, Vector3(0.052, 0.015, -0.022), Vector3(0.0, -14.0, 0.0)
+			)
+			# Detailed signet ring fitted cleanly around the left hand's ring finger / knuckle
+			equipped_ring_root = Node3D.new()
+			equipped_ring_root.name = "EquippedRingRoot"
+			equipped_ring_root.position = Vector3(0.016, 0.032, -0.042)
+			equipped_ring_root.visible = false
+			left_hand_mesh.add_child(equipped_ring_root)
+
+			ring_band_mat = LowPolyMeshes.make_mat(Color(0.92, 0.76, 0.32, 1.0), 0.86, 0.22)
+			ring_gem_mat = LowPolyMeshes.make_mat(
+				Color(0.45, 0.84, 1.0, 1.0), 0.18, 0.14, Color(0.40, 0.80, 1.0, 1.0), 0.85
+			)
+
+			var band_torus: TorusMesh = TorusMesh.new()
+			band_torus.inner_radius = 0.018
+			band_torus.outer_radius = 0.029
+			band_torus.rings = 14
+			band_torus.ring_segments = 8
+			band_torus.material = ring_band_mat
+			var band_mi: MeshInstance3D = MeshInstance3D.new()
+			band_mi.name = "RingBand"
+			band_mi.mesh = band_torus
+			band_mi.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+			equipped_ring_root.add_child(band_mi)
+
+			# Sculpted metallic bezel cup + 4 miniature prongs + faceted gemstone
+			LowPolyMeshes.add_detail(
+				equipped_ring_root, "RingBezel",
+				LowPolyMeshes.beveled_block("hero_ring_bezel", Vector3(0.034, 0.015, 0.034), 0.005, Vector2(1.08, 1.08), Vector2(0.84, 0.84)),
+				ring_band_mat, Vector3(0.0, 0.027, 0.0)
+			)
+			for p_off in [Vector3(0.013, 0.035, 0.013), Vector3(-0.013, 0.035, 0.013), Vector3(0.013, 0.035, -0.013), Vector3(-0.013, 0.035, -0.013)]:
+				LowPolyMeshes.add_detail(
+					equipped_ring_root, "RingProng_%d" % int(p_off.x * 1000.0 + p_off.z * 100.0),
+					LowPolyMeshes.beveled_block("hero_ring_prong", Vector3(0.006, 0.013, 0.006), 0.0015),
+					ring_band_mat, p_off
+				)
+			LowPolyMeshes.add_detail(
+				equipped_ring_root, "RingGem",
+				LowPolyMeshes.crystal("hero_ring_gem", 0.015, 0.022, 6),
+				ring_gem_mat, Vector3(0.0, 0.037, 0.0)
+			)
+
 		left_hand_socket = Marker3D.new()
 		left_hand_socket.name = "LeftHandSocket"
 		left_hand_socket.position = Vector3(0.0, 0.0, -0.35)
@@ -426,8 +500,8 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 		var orb: MeshInstance3D = c_pivot.get_node_or_null("CastOrbMesh") as MeshInstance3D
 		if orb:
 			orb.reparent(left_elbow_pivot, false)
-			LowPolyMeshes.swap_mesh(orb, LowPolyMeshes.crystal("hero_spell_crystal", 0.15, 0.30, 6))
-			orb.position = Vector3(0.0, 0.03, -0.45)
+			LowPolyMeshes.swap_mesh(orb, LowPolyMeshes.crystal("hero_spell_wisp", 0.045, 0.09, 6))
+			orb.position = Vector3(0.0, 0.045, -0.39)
 		var muzzle: Marker3D = c_pivot.get_node_or_null("RangedMuzzle") as Marker3D
 		if muzzle:
 			muzzle.reparent(left_elbow_pivot, false)
@@ -451,6 +525,9 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 		"left_cuff_mesh": left_cuff_mesh,
 		"left_hand_mesh": left_hand_mesh,
 		"left_hand_socket": left_hand_socket,
+		"equipped_ring_root": equipped_ring_root,
+		"ring_band_mat": ring_band_mat,
+		"ring_gem_mat": ring_gem_mat,
 		"sword_tip_marker": sword_tip_marker,
 		"sword_inner_marker": sword_inner_marker,
 	}

@@ -1038,6 +1038,50 @@ func _build_boss_room_decor(half_w: float, half_d: float, wall_height: float, bo
 		return
 
 	match boss_theme:
+		"frost_monarch":
+			var ice_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(
+				Color(0.54, 0.90, 1.0, 0.92), 0.25, 0.16, Color(0.32, 0.84, 1.0, 1.0), 2.4
+			)
+			var spire_m: ArrayMesh = LowPolyMeshes.crystal("boss_glacier_spire", 0.56, 3.8, 6)
+			for sx in [-1.0, 1.0]:
+				for sz in [-1.0, 1.0]:
+					var sp_mi: MeshInstance3D = LowPolyMeshes.add_detail(
+						_dynamic_root, "IceSpire_%s_%s" % [str(sx), str(sz)], spire_m, ice_mat,
+						Vector3(sx * (half_w - 3.0), 1.8, sz * (half_d - 3.2)),
+						Vector3(sz * 10.0, 0.0, -sx * 14.0)
+					)
+					if sp_mi:
+						sp_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		"forge_titan":
+			var magma_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+				Color(1.0, 0.48, 0.14, 0.82), 0.1, 0.24, Color(1.0, 0.34, 0.08, 1.0), 2.6, true
+			)
+			var pool_disc: CylinderMesh = CylinderMesh.new()
+			pool_disc.top_radius = 2.6
+			pool_disc.bottom_radius = 2.8
+			pool_disc.height = 0.04
+			pool_disc.radial_segments = 8
+			pool_disc.material = magma_mat
+			for p_pos in [Vector3(-7.0, 0.02, -4.5), Vector3(7.0, 0.02, -4.5), Vector3(0.0, 0.02, 5.2)]:
+				var lmi: MeshInstance3D = MeshInstance3D.new()
+				lmi.mesh = pool_disc
+				lmi.position = p_pos
+				lmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				_dynamic_root.add_child(lmi)
+		"briar_archon":
+			var spore_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+				Color(0.38, 1.0, 0.46, 0.88), 0.1, 0.24, Color(0.28, 0.94, 0.38, 1.0), 2.2
+			)
+			var pod_m: ArrayMesh = LowPolyMeshes.crystal("boss_briar_totem", 0.38, 1.9, 6)
+			for sx in [-1.0, 1.0]:
+				for sz in [-1.0, 1.0]:
+					var pmi: MeshInstance3D = LowPolyMeshes.add_detail(
+						_dynamic_root, "BriarTotem_%s_%s" % [str(sx), str(sz)], pod_m, spore_mat,
+						Vector3(sx * (half_w - 3.2), 0.95, sz * (half_d - 3.4)),
+						Vector3(0.0, 24.0, -sx * 8.0)
+					)
+					if pmi:
+						pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		"spider":
 			# Giant corner silk web drapes, glowing brood egg clusters along walls, and emerald venom floor pools
 			var silk_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(

@@ -25,6 +25,12 @@ static func generate_layout(zone: Dictionary, zone_idx: int) -> Dictionary:
 		return _build_cave_layout(zone, zone_idx, wall_h, enemy_list)
 	elif theme_id == "ruins":
 		return _build_ruins_layout(zone, zone_idx, wall_h, enemy_list)
+	elif str(zone.get("layout_style", "")) == "glacier_bridge":
+		return _build_glacier_bridge_layout(zone, zone_idx, wall_h, enemy_list)
+	elif str(zone.get("layout_style", "")) == "crucible_cross":
+		return _build_crucible_cross_layout(zone, zone_idx, wall_h, enemy_list)
+	elif str(zone.get("layout_style", "")) == "temple_maze":
+		return _build_temple_maze_layout(zone, zone_idx, wall_h, enemy_list)
 	else:
 		return _build_fortress_layout(zone, zone_idx, theme_id, wall_h, enemy_list)
 
@@ -58,6 +64,12 @@ static func _build_boss_layout(zone: Dictionary, wall_h: float) -> Dictionary:
 			boss_layout_name = "Obsidian Warden's Keep"
 		"cultist_god":
 			boss_layout_name = "The Void Altar Sanctum"
+		"frost_monarch":
+			boss_layout_name = "Glacier Throne Spire"
+		"forge_titan":
+			boss_layout_name = "Molten Crucible Arena"
+		"briar_archon":
+			boss_layout_name = "Heart of the Briar Sanctum"
 
 	return {
 		"room_size": base_size,
@@ -705,3 +717,200 @@ static func _pick_point_in_subroom(r_info: Dictionary, slot_idx: int, is_nest: b
 	var px: float = clampf(c.x + off.x, minf(min_x, max_x), maxf(min_x, max_x))
 	var pz: float = clampf(c.z + off.y, minf(min_z, max_z), maxf(min_z, max_z))
 	return Vector3(px, 0.0 if is_nest else 0.2, pz)
+
+
+static func _build_glacier_bridge_layout(zone: Dictionary, _zone_idx: int, wall_h: float, enemy_list: Array) -> Dictionary:
+	# Narrow glacial canyon with staggered ice walls forming choke corridors & a central diamond clearing
+	var room_w: float = randf_range(23.0, 26.0)
+	var room_d: float = randf_range(46.0, 52.0)
+	var half_w: float = room_w * 0.5
+	var half_d: float = room_d * 0.5
+	var walls: Array = []
+	var pillars: Array = []
+	var avoid_pts: Array = []
+	var extra_lights: Array = []
+	var torch_col: Color = zone.get("torch_color", Color(0.45, 0.92, 1.0, 1.0))
+
+	# Inward staggered glacier shelves leaving >= 6.8m navigable zig-zag lane
+	for band in [
+		{"z": -half_d + 11.0, "side": -1.0, "w": 6.2},
+		{"z": 0.0, "side": 0.0, "w": 0.0},
+		{"z": half_d - 12.0, "side": 1.0, "w": 6.2},
+	]:
+		var s: float = float(band["side"])
+		var bz: float = float(band["z"])
+		if s != 0.0:
+			var bw: float = float(band["w"])
+			walls.append({
+				"pos": Vector3(s * (half_w - bw * 0.5 - 0.35), wall_h * 0.5, bz),
+				"size": Vector3(bw, wall_h, 6.2),
+				"style": "cave_rock",
+				"has_collision": true,
+			})
+		else:
+			# Diamond flanking ice pillars around the center widening
+			for sx in [-4.6, 4.6]:
+				pillars.append({"pos": Vector3(sx, 0.0, bz), "size": Vector3(1.8, 4.6, 1.8)})
+			extra_lights.append({"pos": Vector3(0.0, 3.0, bz), "color": torch_col, "energy": 2.8})
+
+	var placed: Array = []
+	for i in range(enemy_list.size()):
+		var spec: Dictionary = enemy_list[i]
+		var e_type: String = str(spec["type"])
+		var e_var: String = str(spec.get("variant", "normal" if e_type == "spider_nest" else "base"))
+		var frac: float = float(i + 1) / float(maxi(2, enemy_list.size() + 1))
+		var ez: float = lerpf(-half_d + 6.5, half_d - 10.5, frac)
+		var ex: float = (-2.6 if (i % 2 == 0) else 2.6)
+		var ep: Vector3 = Vector3(ex, 0.0 if e_type == "spider_nest" else 0.2, ez)
+		placed.append({"type": e_type, "variant": e_var, "pos": ep})
+		avoid_pts.append(ep)
+
+	return {
+		"room_size": Vector2(room_w, room_d),
+		"wall_height": wall_h,
+		"layout_name": "Glacial Canyon Choke",
+		"wall_rects": walls,
+		"doors": [],
+		"sub_rooms": {},
+		"hall_enemies": placed,
+		"pillars": pillars,
+		"hazards": (zone.get("hazards", []) as Array).duplicate(true),
+		"extra_lights": extra_lights,
+		"avoid_points": avoid_pts,
+	}
+
+
+static func _build_crucible_cross_layout(zone: Dictionary, _zone_idx: int, wall_h: float, enemy_list: Array) -> Dictionary:
+	# Cross-shaped (+) / Octagonal volcanic forge arena carved by massive 4-corner basalt bulwarks
+	var room_w: float = randf_range(36.0, 40.0)
+	var room_d: float = randf_range(36.0, 40.0)
+	var half_w: float = room_w * 0.5
+	var half_d: float = room_d * 0.5
+	var walls: Array = []
+	var pillars: Array = []
+	var avoid_pts: Array = []
+	var extra_lights: Array = []
+	var torch_col: Color = zone.get("torch_color", Color(1.0, 0.48, 0.16, 1.0))
+
+	# 4 corner basalt blocks creating a dramatic cross-shaped arena
+	var corner_w: float = half_w * 0.48
+	var corner_d: float = half_d * 0.48
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			walls.append({
+				"pos": Vector3(sx * (half_w - corner_w * 0.5 - 0.35), wall_h * 0.5, sz * (half_d - corner_d * 0.5 - 0.35)),
+				"size": Vector3(corner_w, wall_h, corner_d),
+				"style": "wall",
+				"has_collision": true,
+			})
+
+	# Central smelter pillar ring
+	for p_off in [Vector3(-4.2, 0.0, -4.2), Vector3(4.2, 0.0, -4.2), Vector3(-4.2, 0.0, 4.2), Vector3(4.2, 0.0, 4.2)]:
+		pillars.append({"pos": p_off, "size": Vector3(1.9, 4.4, 1.9)})
+	extra_lights.append({"pos": Vector3(0.0, 3.2, 0.0), "color": torch_col, "energy": 3.0})
+
+	var arm_spots: Array = [
+		Vector3(0.0, 0.2, -half_d + 5.8),
+		Vector3(-half_w + 5.8, 0.2, 0.0),
+		Vector3(half_w - 5.8, 0.2, 0.0),
+		Vector3(0.0, 0.2, -3.6),
+		Vector3(-3.0, 0.2, -6.4),
+		Vector3(3.0, 0.2, -6.4),
+	]
+	var placed: Array = []
+	for i in range(enemy_list.size()):
+		var spec: Dictionary = enemy_list[i]
+		var e_type: String = str(spec["type"])
+		var e_var: String = str(spec.get("variant", "normal" if e_type == "spider_nest" else "base"))
+		var base_p: Vector3 = arm_spots[i % arm_spots.size()]
+		var ep: Vector3 = base_p + Vector3(randf_range(-1.4, 1.4), 0.0, randf_range(-1.2, 1.2))
+		ep.y = 0.0 if e_type == "spider_nest" else 0.2
+		placed.append({"type": e_type, "variant": e_var, "pos": ep})
+		avoid_pts.append(ep)
+
+	return {
+		"room_size": Vector2(room_w, room_d),
+		"wall_height": wall_h,
+		"layout_name": "Crucible Cross Forge",
+		"wall_rects": walls,
+		"doors": [],
+		"sub_rooms": {},
+		"hall_enemies": placed,
+		"pillars": pillars,
+		"hazards": (zone.get("hazards", []) as Array).duplicate(true),
+		"extra_lights": extra_lights,
+		"avoid_points": avoid_pts,
+	}
+
+
+static func _build_temple_maze_layout(zone: Dictionary, _zone_idx: int, wall_h: float, enemy_list: Array) -> Dictionary:
+	# Interlocking moss-stone temple maze with east/west corridors & gated reliquary rooms
+	var room_w: float = randf_range(36.0, 40.0)
+	var room_d: float = randf_range(38.0, 42.0)
+	var half_w: float = room_w * 0.5
+	var half_d: float = room_d * 0.5
+	var walls: Array = []
+	var doors: Array = []
+	var sub_rooms: Dictionary = {}
+	var pillars: Array = []
+	var extra_lights: Array = []
+	var avoid_pts: Array = []
+	var torch_col: Color = zone.get("torch_color", Color(0.42, 0.96, 0.56, 1.0))
+
+	# West & East temple divider walls with open maze doorways leading into flanking wings
+	var z_top: float = -half_d + 7.2
+	var z_bot: float = half_d - 7.8
+	var z_mid: float = (z_top + z_bot) * 0.5
+	var corr_hw: float = 6.2
+	for sp in [
+		{"id": "maze_w", "title": "West Briar Shrine", "side": -1.0},
+		{"id": "maze_e", "title": "East Spore Vault", "side": 1.0},
+	]:
+		var s: float = float(sp["side"])
+		var wx: float = s * corr_hw
+		var ox: float = s * (half_w - 0.5)
+		var door_z: float = z_mid + randf_range(-2.0, 2.0)
+		_add_ns_wall_with_door(walls, wx, z_top, z_bot, door_z, wall_h)
+		var x0: float = minf(wx, ox)
+		var x1: float = maxf(wx, ox)
+		var cx: float = (x0 + x1) * 0.5
+		doors.append({
+			"room_id": str(sp["id"]),
+			"room_title": str(sp["title"]),
+			"pos": Vector3(wx, 0.0, door_z),
+			"rot_y": PI * 0.5,
+			"width": DOOR_WIDTH,
+			"height": DOOR_HEIGHT,
+			"swing_sign": s,
+		})
+		sub_rooms[str(sp["id"])] = {
+			"title": str(sp["title"]),
+			"center": Vector3(cx, 0.2, z_mid),
+			"min_x": x0 + 1.8, "max_x": x1 - 1.8,
+			"min_z": z_top + 1.8, "max_z": z_bot - 1.8,
+			"enemies": [],
+		}
+		extra_lights.append({"pos": Vector3(cx, 2.8, z_mid), "color": torch_col, "energy": 2.6})
+		avoid_pts.append(Vector3(cx, 0.0, z_mid))
+
+	# Central courtyard shrine pillars for weaving cover
+	for pz in [-4.5, 4.5]:
+		pillars.append({"pos": Vector3(0.0, 0.0, pz), "size": Vector3(1.8, 4.0, 1.8)})
+
+	var hall_enemies: Array = _distribute_enemies_to_hall_and_rooms(enemy_list, sub_rooms, half_w, half_d, corr_hw - 1.0, false)
+	for he in hall_enemies:
+		avoid_pts.append(he["pos"])
+
+	return {
+		"room_size": Vector2(room_w, room_d),
+		"wall_height": wall_h,
+		"layout_name": "Briar Temple Maze",
+		"wall_rects": walls,
+		"doors": doors,
+		"sub_rooms": sub_rooms,
+		"hall_enemies": hall_enemies,
+		"pillars": pillars,
+		"hazards": (zone.get("hazards", []) as Array).duplicate(true),
+		"extra_lights": extra_lights,
+		"avoid_points": avoid_pts,
+	}

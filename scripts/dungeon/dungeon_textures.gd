@@ -65,6 +65,46 @@ static func apply_cutout_wall_theme(
 	mat.set_shader_parameter("ceiling_prop", 1.0 if is_ceiling_prop else 0.0)
 
 
+static func create_cutout_door_material(
+	tint: Color,
+	scale_factor: float = 0.42,
+	metallic: float = 0.18,
+	theme_id: String = "fortress",
+	cam_near_fade: float = 2.8,
+	self_illum: float = 0.0
+) -> ShaderMaterial:
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	mat.shader = WALL_CUTOUT_SHADER
+	apply_cutout_door_theme(mat, tint, theme_id, scale_factor, metallic, cam_near_fade, self_illum)
+	_register_cutout_material(mat)
+	return mat
+
+
+static func apply_cutout_door_theme(
+	mat: ShaderMaterial,
+	tint: Color,
+	theme_id: String = "fortress",
+	scale_factor: float = 0.42,
+	metallic: float = 0.18,
+	cam_near_fade: float = 2.8,
+	self_illum: float = 0.0
+) -> void:
+	if mat == null:
+		return
+	var tex: Dictionary = _get_texture_set("door", theme_id)
+	mat.set_shader_parameter("albedo_tex", tex["albedo"])
+	mat.set_shader_parameter("normal_tex", tex["normal"])
+	mat.set_shader_parameter("roughness_tex", tex["roughness"])
+	mat.set_shader_parameter("albedo_color", tint)
+	mat.set_shader_parameter("uv_scale", scale_factor)
+	mat.set_shader_parameter("normal_strength", 1.35)
+	mat.set_shader_parameter("parallax_depth", 0.024)
+	mat.set_shader_parameter("metallic_val", metallic)
+	mat.set_shader_parameter("cam_near_fade", cam_near_fade)
+	mat.set_shader_parameter("self_illumination", self_illum)
+	mat.set_shader_parameter("ceiling_prop", 0.0)
+
+
 static func create_cutout_prop_material(
 	albedo: Color,
 	metallic: float = 0.0,
@@ -206,7 +246,7 @@ static func prewarm_surface(surface: String, theme_id: String = "cave") -> void:
 
 static func _get_texture_set(surface: String, theme_id: String) -> Dictionary:
 	var norm_theme: String = theme_id
-	if not (norm_theme in ["cave", "ruins", "fortress", "citadel"]):
+	if not (norm_theme in ["cave", "ruins", "fortress", "citadel", "glacier", "volcano", "sanctum"]):
 		norm_theme = "fortress"
 	var key: String = "%s_%s" % [surface, norm_theme]
 	if _cache.has(key):
@@ -218,6 +258,8 @@ static func _get_texture_set(surface: String, theme_id: String) -> Dictionary:
 			result = _generate_floor_set(norm_theme)
 		"ceiling":
 			result = _generate_ceiling_art_set(norm_theme)
+		"door":
+			result = _generate_door_set(norm_theme)
 		_:
 			result = _generate_wall_set(norm_theme)
 	_cache[key] = result
@@ -232,6 +274,71 @@ static func _generate_floor_set(theme_id: String) -> Dictionary:
 	var albedo_img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
 	var rough_img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
 
+	if theme_id == "glacier":
+		for y in range(size):
+			for x in range(size):
+				var coarse: float = _smooth_noise(x, y, 20, 31)
+				var crack: float = absf(_smooth_noise(x, y, 10, 73) - 0.5)
+				var seam: float = clampf(1.0 - crack / 0.045, 0.0, 1.0)
+				var h: float = clampf(0.45 + coarse * 0.42 - seam * 0.35, 0.08, 0.98)
+				var r: float = lerpf(0.68, 0.92, h) - seam * 0.14
+				var g: float = lerpf(0.84, 0.98, h) - seam * 0.06
+				var b: float = lerpf(0.95, 1.0, h)
+				var rough: float = clampf(0.24 + seam * 0.45 + (1.0 - coarse) * 0.18, 0.16, 0.85)
+				heights[y * size + x] = h
+				albedo_img.set_pixel(x, y, Color(clampf(r, 0.0, 1.0), clampf(g, 0.0, 1.0), clampf(b, 0.0, 1.0), 1.0))
+				rough_img.set_pixel(x, y, Color(rough, rough, rough, 1.0))
+		albedo_img.generate_mipmaps()
+		rough_img.generate_mipmaps()
+		return {
+			"albedo": ImageTexture.create_from_image(albedo_img),
+			"roughness": ImageTexture.create_from_image(rough_img),
+			"normal": _build_normal_texture(heights, size, 3.4),
+		}
+	elif theme_id == "volcano":
+		for y in range(size):
+			for x in range(size):
+				var coarse: float = _smooth_noise(x, y, 18, 59)
+				var vein: float = absf(_smooth_noise(x, y, 14, 131) - 0.5)
+				var lava: float = clampf(1.0 - vein / 0.042, 0.0, 1.0)
+				var h: float = clampf(0.50 + coarse * 0.34 - lava * 0.38, 0.06, 0.98)
+				var r: float = lerpf(0.32 + coarse * 0.14, 1.0, lava)
+				var g: float = lerpf(0.28 + coarse * 0.12, 0.52, lava)
+				var b: float = lerpf(0.28 + coarse * 0.10, 0.14, lava)
+				var rough: float = clampf(lerpf(0.82, 0.25, lava), 0.20, 0.96)
+				heights[y * size + x] = h
+				albedo_img.set_pixel(x, y, Color(clampf(r, 0.0, 1.0), clampf(g, 0.0, 1.0), clampf(b, 0.0, 1.0), 1.0))
+				rough_img.set_pixel(x, y, Color(rough, rough, rough, 1.0))
+		albedo_img.generate_mipmaps()
+		rough_img.generate_mipmaps()
+		return {
+			"albedo": ImageTexture.create_from_image(albedo_img),
+			"roughness": ImageTexture.create_from_image(rough_img),
+			"normal": _build_normal_texture(heights, size, 3.6),
+		}
+	elif theme_id == "sanctum":
+		for y in range(size):
+			for x in range(size):
+				var coarse: float = _smooth_noise(x, y, 16, 47)
+				var tile_x: float = fposmod(float(x), 32.0)
+				var tile_y: float = fposmod(float(y), 32.0)
+				var edge: float = minf(minf(tile_x, 31.0 - tile_x), minf(tile_y, 31.0 - tile_y))
+				var moss: float = clampf((3.2 - edge) / 3.2, 0.0, 1.0)
+				var h: float = clampf(0.76 + coarse * 0.18 - moss * 0.45, 0.12, 0.98)
+				var r: float = lerpf(0.56 + coarse * 0.12, 0.24, moss)
+				var g: float = lerpf(0.68 + coarse * 0.12, 0.62, moss)
+				var b: float = lerpf(0.54 + coarse * 0.10, 0.26, moss)
+				var rough: float = clampf(0.68 + moss * 0.24, 0.42, 0.96)
+				heights[y * size + x] = h
+				albedo_img.set_pixel(x, y, Color(clampf(r, 0.0, 1.0), clampf(g, 0.0, 1.0), clampf(b, 0.0, 1.0), 1.0))
+				rough_img.set_pixel(x, y, Color(rough, rough, rough, 1.0))
+		albedo_img.generate_mipmaps()
+		rough_img.generate_mipmaps()
+		return {
+			"albedo": ImageTexture.create_from_image(albedo_img),
+			"roughness": ImageTexture.create_from_image(rough_img),
+			"normal": _build_normal_texture(heights, size, 3.0),
+		}
 	if theme_id == "cave":
 		# Natural uneven cavern stone floor with mossy earth seams and damp mineral sheen
 		for y in range(size):
@@ -341,6 +448,71 @@ static func _generate_wall_set(theme_id: String) -> Dictionary:
 	var albedo_img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
 	var rough_img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
 
+	if theme_id == "glacier":
+		for y in range(size):
+			for x in range(size):
+				var coarse: float = _smooth_noise(x, y, 20, 31)
+				var crack: float = absf(_smooth_noise(x, y, 10, 73) - 0.5)
+				var seam: float = clampf(1.0 - crack / 0.045, 0.0, 1.0)
+				var h: float = clampf(0.45 + coarse * 0.42 - seam * 0.35, 0.08, 0.98)
+				var r: float = lerpf(0.68, 0.92, h) - seam * 0.14
+				var g: float = lerpf(0.84, 0.98, h) - seam * 0.06
+				var b: float = lerpf(0.95, 1.0, h)
+				var rough: float = clampf(0.24 + seam * 0.45 + (1.0 - coarse) * 0.18, 0.16, 0.85)
+				heights[y * size + x] = h
+				albedo_img.set_pixel(x, y, Color(clampf(r, 0.0, 1.0), clampf(g, 0.0, 1.0), clampf(b, 0.0, 1.0), 1.0))
+				rough_img.set_pixel(x, y, Color(rough, rough, rough, 1.0))
+		albedo_img.generate_mipmaps()
+		rough_img.generate_mipmaps()
+		return {
+			"albedo": ImageTexture.create_from_image(albedo_img),
+			"roughness": ImageTexture.create_from_image(rough_img),
+			"normal": _build_normal_texture(heights, size, 3.4),
+		}
+	elif theme_id == "volcano":
+		for y in range(size):
+			for x in range(size):
+				var coarse: float = _smooth_noise(x, y, 18, 59)
+				var vein: float = absf(_smooth_noise(x, y, 14, 131) - 0.5)
+				var lava: float = clampf(1.0 - vein / 0.042, 0.0, 1.0)
+				var h: float = clampf(0.50 + coarse * 0.34 - lava * 0.38, 0.06, 0.98)
+				var r: float = lerpf(0.32 + coarse * 0.14, 1.0, lava)
+				var g: float = lerpf(0.28 + coarse * 0.12, 0.52, lava)
+				var b: float = lerpf(0.28 + coarse * 0.10, 0.14, lava)
+				var rough: float = clampf(lerpf(0.82, 0.25, lava), 0.20, 0.96)
+				heights[y * size + x] = h
+				albedo_img.set_pixel(x, y, Color(clampf(r, 0.0, 1.0), clampf(g, 0.0, 1.0), clampf(b, 0.0, 1.0), 1.0))
+				rough_img.set_pixel(x, y, Color(rough, rough, rough, 1.0))
+		albedo_img.generate_mipmaps()
+		rough_img.generate_mipmaps()
+		return {
+			"albedo": ImageTexture.create_from_image(albedo_img),
+			"roughness": ImageTexture.create_from_image(rough_img),
+			"normal": _build_normal_texture(heights, size, 3.6),
+		}
+	elif theme_id == "sanctum":
+		for y in range(size):
+			for x in range(size):
+				var coarse: float = _smooth_noise(x, y, 16, 47)
+				var tile_x: float = fposmod(float(x), 32.0)
+				var tile_y: float = fposmod(float(y), 32.0)
+				var edge: float = minf(minf(tile_x, 31.0 - tile_x), minf(tile_y, 31.0 - tile_y))
+				var moss: float = clampf((3.2 - edge) / 3.2, 0.0, 1.0)
+				var h: float = clampf(0.76 + coarse * 0.18 - moss * 0.45, 0.12, 0.98)
+				var r: float = lerpf(0.56 + coarse * 0.12, 0.24, moss)
+				var g: float = lerpf(0.68 + coarse * 0.12, 0.62, moss)
+				var b: float = lerpf(0.54 + coarse * 0.10, 0.26, moss)
+				var rough: float = clampf(0.68 + moss * 0.24, 0.42, 0.96)
+				heights[y * size + x] = h
+				albedo_img.set_pixel(x, y, Color(clampf(r, 0.0, 1.0), clampf(g, 0.0, 1.0), clampf(b, 0.0, 1.0), 1.0))
+				rough_img.set_pixel(x, y, Color(rough, rough, rough, 1.0))
+		albedo_img.generate_mipmaps()
+		rough_img.generate_mipmaps()
+		return {
+			"albedo": ImageTexture.create_from_image(albedo_img),
+			"roughness": ImageTexture.create_from_image(rough_img),
+			"normal": _build_normal_texture(heights, size, 3.0),
+		}
 	if theme_id == "cave":
 		# Stratified jagged cave rock ledges with fissures & subtle moss
 		for y in range(size):
@@ -602,6 +774,131 @@ static func _generate_ceiling_art_set(theme_id: String) -> Dictionary:
 		"albedo": ImageTexture.create_from_image(albedo_img),
 		"roughness": ImageTexture.create_from_image(rough_img),
 		"normal": _build_normal_texture(heights, size, 3.4),
+	}
+
+
+static func _generate_door_set(theme_id: String) -> Dictionary:
+	## Ornate vertical-plank ironwood & carved panel door skin (no brick pattern!).
+	## Features vertical timber planks with grain, recessed gothic panel trim,
+	## hammered metal cross-rails, corner rivets, and theme-tinted rune filigree.
+	var size: int = TEX_SIZE
+	var heights: PackedFloat32Array = PackedFloat32Array()
+	heights.resize(size * size)
+
+	var albedo_img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var rough_img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
+
+	var planks: int = 6
+	var plank_w: float = float(size) / float(planks)
+
+	for y in range(size):
+		var fy: float = float(y) / float(size)
+		for x in range(size):
+			var fx: float = float(x) / float(size)
+			var col: int = int(floor(float(x) / plank_w))
+			var lx: float = fposmod(float(x), plank_w)
+			var edge_x: float = minf(lx, plank_w - 1.0 - lx)
+			var plank_hash: float = _hash2(col, 11, 607)
+
+			# Vertical wood grain & subtle knots
+			var warp: float = _smooth_noise(x, y, 16, 619) * 0.48
+			var grain_wave: float = sin(float(x) * 0.78 + warp * 11.0 + plank_hash * 18.0) * 0.5 + 0.5
+			var fine_grain: float = _smooth_noise(int(x * 2), int(y / 2), 6, 641) * 0.16
+			var seam: float = 1.0 if edge_x < 1.35 else 0.0
+			var bevel: float = clampf(edge_x / 3.2, 0.0, 1.0)
+
+			# Decorative forged iron border frame & center horizontal cross-rail
+			var border_x: float = minf(fx, 1.0 - fx)
+			var border_y: float = minf(fy, 1.0 - fy)
+			var is_iron_frame: bool = (border_x < 0.065 or border_y < 0.065 or absf(fy - 0.5) < 0.042)
+
+			# Recessed inner panel molding line & subtle diamond filigree
+			var in_panel_x: float = absf(fx - 0.5)
+			var in_panel_y: float = absf(fposmod(fy, 0.5) - 0.25)
+			var is_molding: bool = (
+				(absf(in_panel_x - 0.34) < 0.020 and in_panel_y < 0.16)
+				or (absf(in_panel_y - 0.15) < 0.018 and in_panel_x < 0.35)
+			)
+			var is_filigree: bool = absf((in_panel_x * 0.72 + in_panel_y * 1.45) - 0.16) < 0.015
+
+			# Forged iron rivets along the rails
+			var rivet_x: float = fposmod(fx * 6.0 + 0.5, 1.0) - 0.5
+			var rivet_y: float = absf(fy - 0.5)
+			var is_rivet: bool = (
+				(rivet_y < 0.018 and absf(rivet_x) < 0.12)
+				or (border_y < 0.045 and border_y > 0.020 and absf(rivet_x) < 0.12)
+			)
+
+			var h: float = 0.62 + grain_wave * 0.18 + fine_grain
+			h = lerpf(0.16, h, bevel)
+			var tone: float = 0.72 + (plank_hash - 0.5) * 0.20 + (grain_wave - 0.5) * 0.18 + (fine_grain - 0.08)
+			if seam > 0.5:
+				h = 0.08
+				tone = 0.26
+
+			var r: float = tone * 1.05
+			var g: float = tone * 0.86
+			var b: float = tone * 0.68
+			var rough: float = clampf(0.68 + (1.0 - grain_wave) * 0.14 + seam * 0.22, 0.45, 0.96)
+
+			if theme_id == "citadel":
+				r = tone * 0.86
+				g = tone * 0.74
+				b = tone * 0.96
+			elif theme_id == "glacier":
+				r = tone * 0.78
+				g = tone * 0.94
+				b = tone * 1.08
+			elif theme_id == "volcano":
+				r = tone * 0.92
+				g = tone * 0.64
+				b = tone * 0.56
+			elif theme_id == "sanctum":
+				r = tone * 0.82
+				g = tone * 0.96
+				b = tone * 0.74
+
+			if is_rivet:
+				h = 0.98
+				r = 0.88
+				g = 0.76
+				b = 0.48
+				rough = 0.30
+			elif is_iron_frame:
+				var hammer: float = _smooth_noise(x, y, 6, 673) * 0.14
+				h = 0.84 + hammer
+				r = 0.42 + hammer
+				g = 0.43 + hammer
+				b = 0.48 + hammer
+				rough = 0.40
+			elif is_molding:
+				h = 0.78
+				r = lerpf(r, 0.94, 0.45)
+				g = lerpf(g, 0.78, 0.40)
+				b = lerpf(b, 0.42, 0.35)
+				rough = 0.44
+			elif is_filigree:
+				h = 0.76
+				if theme_id == "glacier":
+					r = 0.62; g = 0.94; b = 1.0
+				elif theme_id == "volcano":
+					r = 1.0; g = 0.60; b = 0.26
+				elif theme_id == "sanctum":
+					r = 0.54; g = 0.98; b = 0.62
+				else:
+					r = 0.96; g = 0.80; b = 0.42
+				rough = 0.34
+
+			heights[y * size + x] = clampf(h, 0.0, 1.0)
+			albedo_img.set_pixel(x, y, Color(clampf(r, 0.0, 1.0), clampf(g, 0.0, 1.0), clampf(b, 0.0, 1.0), 1.0))
+			rough_img.set_pixel(x, y, Color(rough, rough, rough, 1.0))
+
+	albedo_img.generate_mipmaps()
+	rough_img.generate_mipmaps()
+	return {
+		"albedo": ImageTexture.create_from_image(albedo_img),
+		"roughness": ImageTexture.create_from_image(rough_img),
+		"normal": _build_normal_texture(heights, size, 3.8),
 	}
 
 

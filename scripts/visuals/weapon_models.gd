@@ -803,7 +803,28 @@ static func _build_wand(
 	out: Dictionary
 ) -> void:
 	var orb_mat: StandardMaterial3D = LowPolyMeshes.make_mat(spell_col.lightened(0.20), 0.10, 0.16, spell_col, 2.8)
+	var handle_wrap_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.22, 0.14, 0.09, 1.0), 0.05, 0.82)
 	out["staff_orb_mat"] = orb_mat
+
+	# Sculpted ergonomic wand grip + pommel cap sitting cleanly inside the right gauntlet fist
+	LowPolyMeshes.add_detail(
+		root, "WandGripWrap",
+		LowPolyMeshes.lathe("wnd_grip_wrap", [
+			Vector3(0.044, -0.10, 0.86),
+			Vector3(0.048, 0.0, 1.00),
+			Vector3(0.044, 0.10, 0.94),
+		], 6),
+		handle_wrap_mat, Vector3(0.0, 0.0, 0.0), Vector3(-90.0, 0.0, 0.0)
+	)
+	LowPolyMeshes.add_detail(
+		root, "WandPommelCap",
+		LowPolyMeshes.lathe("wnd_pommel_cap", [
+			Vector3(0.0, -0.04, 0.86),
+			Vector3(0.048, 0.0, 1.02),
+			Vector3(0.036, 0.025, 1.06),
+		], 6),
+		trim_mat, Vector3(0.0, 0.0, 0.115), Vector3(-90.0, 0.0, 0.0)
+	)
 
 	match weapon_id:
 		"sparkwood_wand":

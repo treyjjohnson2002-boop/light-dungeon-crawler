@@ -43,6 +43,13 @@ var _showing_trophy_bg: bool = false
 var _focused_trophy_id: String = ""
 var _reset_confirm_timer: float = 0.0
 var _feedback_timer: float = 0.0
+var _ui_pulse_time: float = 0.0
+var _title_label: Label = null
+var _play_btn_style: StyleBoxFlat = null
+var _viewing_achievements_wall: bool = false
+var _explore_cabin_btn: Button = null
+var _cabin_overlay: CabinExploreOverlay = null
+var _in_cabin_explore: bool = false
 
 
 func _ready() -> void:
@@ -52,6 +59,8 @@ func _ready() -> void:
 	GameState.carried_run_state = {}
 
 	_setup_mobile_menu_controls()
+	_setup_menu_spunk_ui()
+	_setup_cabin_explore_ui()
 
 	camera_mode_button.pressed.connect(_on_camera_mode_clicked)
 	play_button.pressed.connect(_on_play_pressed)
@@ -65,12 +74,228 @@ func _ready() -> void:
 	close_drawer_btn.pressed.connect(_close_drawer)
 
 	GameState.meta_progress_changed.connect(_refresh_all)
+	GameState.cabin_progress_changed.connect(_on_cabin_progress_changed)
+	GameState.armory_weapons_changed.connect(_refresh_all)
+	GameState.stash_changed.connect(_refresh_all)
 	GameState.audio_settings_changed.connect(_refresh_quick_audio_button)
+	if trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
+		trophy_hall_scene.cabin_shop_requested.connect(_on_cabin_shop_requested)
+		trophy_hall_scene.cabin_cosmetics_requested.connect(_on_cabin_cosmetics_requested)
+		trophy_hall_scene.cabin_dungeon_launch_requested.connect(_on_cabin_dungeon_launch_requested)
+		trophy_hall_scene.cabin_armory_requested.connect(_on_cabin_armory_requested)
+		trophy_hall_scene.cabin_stash_requested.connect(_on_cabin_stash_requested)
+		trophy_hall_scene.cabin_inspect_message.connect(_on_cabin_inspect_message)
 	resized.connect(_apply_mobile_safe_areas)
 	_apply_background_mode(false)
 	side_drawer.visible = false
 	_apply_mobile_safe_areas()
 	_refresh_all()
+
+
+func _exit_tree() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _setup_cabin_explore_ui() -> void:
+	_cabin_overlay = CabinExploreOverlay.new()
+	_cabin_overlay.visible = false
+	add_child(_cabin_overlay)
+	_cabin_overlay.exit_explore_requested.connect(_exit_cabin_explore_mode)
+	_cabin_overlay.resume_walk_requested.connect(_resume_cabin_walk)
+	_cabin_overlay.pause_requested.connect(_open_cabin_pause_menu)
+	_cabin_overlay.pause_resumed.connect(_resume_cabin_walk)
+	_cabin_overlay.pause_dungeon_requested.connect(_on_cabin_dungeon_launch_requested)
+	_cabin_overlay.pause_stash_requested.connect(_on_cabin_stash_requested)
+	_cabin_overlay.pause_cosmetics_requested.connect(_on_cabin_cosmetics_requested)
+	_cabin_overlay.quit_requested.connect(_on_quit_pressed)
+	_cabin_overlay.shop_closed.connect(_on_cabin_modal_closed)
+	_cabin_overlay.armory_closed.connect(_on_cabin_modal_closed)
+	_cabin_overlay.stash_closed.connect(_on_cabin_modal_closed)
+	_cabin_overlay.dungeon_launch_confirmed.connect(func() -> void:
+		_exit_cabin_explore_mode()
+		_launch_selected_dungeon()
+	)
+	_cabin_overlay.waygate_cancelled.connect(_on_cabin_modal_closed)
+	_cabin_overlay.touch_move_changed.connect(func(v: Vector2) -> void:
+		if trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
+			trophy_hall_scene.set_touch_move_vector(v)
+	)
+	_cabin_overlay.touch_look_dragged.connect(func(d: Vector2) -> void:
+		if trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
+			trophy_hall_scene.handle_explore_touch_look(d)
+	)
+	_cabin_overlay.touch_interact_pressed.connect(func() -> void:
+		if trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
+			trophy_hall_scene.trigger_explore_interact()
+	)
+	_cabin_overlay.touch_jump_pressed.connect(func() -> void:
+		if trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
+			trophy_hall_scene.trigger_explore_jump()
+	)
+
+
+func _on_cabin_progress_changed() -> void:
+	if trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
+		trophy_hall_scene.refresh_cabin_visuals()
+	if _cabin_overlay != null and _cabin_overlay.is_shop_open():
+		_cabin_overlay.refresh_shop()
+	_update_scene_caption()
+
+
+func _on_cabin_shop_requested() -> void:
+	if not _in_cabin_explore or _cabin_overlay == null:
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
+		trophy_hall_scene.set_explore_input_paused(true)
+	_cabin_overlay.open_shop()
+
+
+func _on_cabin_cosmetics_requested() -> void:
+	_exit_cabin_explore_mode()
+	_switch_tab("cosmetics")
+
+
+func _on_cabin_dungeon_launch_requested() -> void:
+	if not _in_cabin_explore or _cabin_overlay == null:
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
+		trophy_hall_scene.set_explore_input_paused(true)
+	_cabin_overlay.open_dungeon_selector()
+
+
+func _on_cabin_armory_requested() -> void:
+	if not _in_cabin_explore or _cabin_overlay == null:
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
+		trophy_hall_scene.set_explore_input_paused(true)
+	_cabin_overlay.open_armory_forge()
+
+
+func _on_cabin_stash_requested() -> void:
+	if not _in_cabin_explore or _cabin_overlay == null:
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
+		trophy_hall_scene.set_explore_input_paused(true)
+	_cabin_overlay.open_stash()
+
+
+func _open_cabin_pause_menu() -> void:
+	if not _in_cabin_explore or _cabin_overlay == null:
+		return
+	SoundManager.play_sfx("ui_click", 0.68, 1.0, 0.03)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var z_name: String = "Home Cabin"
+	if trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
+		trophy_hall_scene.set_explore_input_paused(true)
+		z_name = trophy_hall_scene.get_zone_label()
+	_cabin_overlay.open_pause_menu(z_name)
+
+
+func _on_cabin_inspect_message(title: String, body: String, accent: Color) -> void:
+	if _cabin_overlay != null:
+		_cabin_overlay.show_inspect_toast(title, body, accent)
+
+
+func _on_cabin_modal_closed() -> void:
+	_resume_cabin_walk()
+
+
+func _enter_cabin_explore_mode() -> void:
+	_in_cabin_explore = true
+	_close_drawer()
+	_apply_background_mode(true)
+	if top_bar:
+		top_bar.visible = false
+	if launch_dock:
+		launch_dock.visible = false
+	if feedback_label:
+		feedback_label.visible = false
+	if _cabin_overlay:
+		_cabin_overlay.close_all_modals()
+		_cabin_overlay.visible = true
+	if trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
+		trophy_hall_scene.set_explore_mode(true)
+	_resume_cabin_walk()
+
+
+func _exit_cabin_explore_mode() -> void:
+	_in_cabin_explore = false
+	if _cabin_overlay:
+		_cabin_overlay.close_all_modals()
+		_cabin_overlay.visible = false
+	if trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
+		trophy_hall_scene.set_explore_mode(false)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if top_bar:
+		top_bar.visible = true
+	if launch_dock:
+		launch_dock.visible = true
+	if feedback_label:
+		feedback_label.visible = true
+	_refresh_all()
+
+
+func _resume_cabin_walk() -> void:
+	if not _in_cabin_explore:
+		return
+	if _cabin_overlay and _cabin_overlay.is_any_modal_open():
+		return
+	if trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
+		trophy_hall_scene.set_explore_input_paused(false)
+	if not GameState.is_touch_controls_active():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _input(event: InputEvent) -> void:
+	if not _in_cabin_explore:
+		return
+	if event.is_action_pressed("pause_game") or (event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_ESCAPE):
+		get_viewport().set_input_as_handled()
+		if _cabin_overlay and _cabin_overlay.is_shop_open():
+			_cabin_overlay.close_shop()
+		elif _cabin_overlay and _cabin_overlay.is_stash_open():
+			_cabin_overlay.close_stash()
+		elif _cabin_overlay and _cabin_overlay.is_armory_forge_open():
+			_cabin_overlay.close_armory_forge()
+		elif _cabin_overlay and _cabin_overlay.is_dungeon_selector_open():
+			_cabin_overlay.close_dungeon_selector()
+		elif _cabin_overlay and _cabin_overlay.is_settings_open():
+			_cabin_overlay.close_settings_to_pause()
+		elif _cabin_overlay and _cabin_overlay.is_pause_open():
+			_cabin_overlay.close_pause_menu()
+		else:
+			_open_cabin_pause_menu()
+		return
+
+	if _cabin_overlay and _cabin_overlay.is_any_modal_open():
+		return
+	if GameState.is_touch_controls_active():
+		return
+
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		if trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
+			trophy_hall_scene.handle_explore_mouse_motion((event as InputEventMouseMotion).relative)
+	elif event is InputEventMouseButton and event.pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			if trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
+				trophy_hall_scene.trigger_explore_interact()
+		else:
+			# Avoid hijacking clicks on top-right Resume/Exit buttons
+			var mpos: Vector2 = (event as InputEventMouseButton).position
+			if mpos.y > 72.0:
+				_resume_cabin_walk()
+	elif event.is_action_pressed("interact") or (event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_E):
+		if trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
+			trophy_hall_scene.trigger_explore_interact()
+	elif event.is_action_pressed("jump") or (event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_SPACE):
+		if trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
+			trophy_hall_scene.trigger_explore_jump()
 
 
 func _setup_mobile_menu_controls() -> void:
@@ -138,6 +363,17 @@ func _on_audio_mode_clicked() -> void:
 
 
 func _process(delta: float) -> void:
+	if _in_cabin_explore and _cabin_overlay != null and trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
+		var captured: bool = (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
+		_cabin_overlay.update_hud(trophy_hall_scene.get_explore_hud_state(), captured)
+	_ui_pulse_time += delta
+	if _play_btn_style:
+		var pulse: float = 0.5 + 0.5 * sin(_ui_pulse_time * 3.1)
+		_play_btn_style.shadow_size = int(round(lerpf(12.0, 22.0, pulse)))
+		_play_btn_style.border_color = Color(1.0, lerpf(0.76, 0.94, pulse), lerpf(0.28, 0.54, pulse), 0.96)
+	if _title_label:
+		var t_pulse: float = 0.5 + 0.5 * sin(_ui_pulse_time * 1.9)
+		_title_label.add_theme_color_override("font_color", Color(1.0, lerpf(0.88, 0.96, t_pulse), lerpf(0.54, 0.72, t_pulse), 1.0))
 	if _reset_confirm_timer > 0.0:
 		_reset_confirm_timer -= delta
 		if _reset_confirm_timer <= 0.0:
@@ -174,10 +410,223 @@ func _on_tab_button_pressed(tab_id: String) -> void:
 	_switch_tab(tab_id)
 
 
+func _style_menu_button(btn: Button, accent: Color = Color(0.95, 0.76, 0.34, 1.0), active: bool = false, font_sz: int = 12) -> void:
+	if btn == null:
+		return
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	btn.add_theme_font_size_override("font_size", font_sz)
+	var sb_norm: StyleBoxFlat = StyleBoxFlat.new()
+	sb_norm.bg_color = Color(0.22, 0.16, 0.34, 0.95) if active else Color(0.08, 0.075, 0.15, 0.88)
+	sb_norm.border_width_left = 1
+	sb_norm.border_width_top = 3 if active else 2
+	sb_norm.border_width_right = 1
+	sb_norm.border_width_bottom = 1
+	sb_norm.border_color = accent if active else Color(accent.r, accent.g, accent.b, 0.58)
+	sb_norm.corner_radius_top_left = 10
+	sb_norm.corner_radius_top_right = 10
+	sb_norm.corner_radius_bottom_left = 10
+	sb_norm.corner_radius_bottom_right = 10
+	sb_norm.content_margin_left = 10
+	sb_norm.content_margin_right = 10
+	sb_norm.content_margin_top = 5
+	sb_norm.content_margin_bottom = 5
+	if active:
+		sb_norm.shadow_color = Color(accent.r, accent.g, accent.b, 0.34)
+		sb_norm.shadow_size = 12
+		sb_norm.shadow_offset = Vector2(0, 3)
+	var sb_hover: StyleBoxFlat = sb_norm.duplicate()
+	sb_hover.bg_color = Color(0.26, 0.19, 0.40, 0.98)
+	sb_hover.border_color = accent.lerp(Color.WHITE, 0.25)
+	sb_hover.shadow_color = Color(accent.r, accent.g, accent.b, 0.36)
+	sb_hover.shadow_size = 12
+	var sb_dis: StyleBoxFlat = sb_norm.duplicate()
+	sb_dis.bg_color = Color(0.07, 0.07, 0.11, 0.55)
+	sb_dis.border_color = Color(0.36, 0.36, 0.44, 0.30)
+	sb_dis.shadow_size = 0
+	btn.add_theme_stylebox_override("normal", sb_norm)
+	btn.add_theme_stylebox_override("hover", sb_hover)
+	btn.add_theme_stylebox_override("pressed", sb_hover)
+	btn.add_theme_stylebox_override("disabled", sb_dis)
+	btn.add_theme_color_override("font_color", Color(1.0, 0.94, 0.68, 1.0) if active else Color(0.92, 0.88, 0.78, 1.0))
+
+
+func _attach_hover_lift(btn: Button, lift_scale: float = 1.04) -> void:
+	if btn == null:
+		return
+	btn.mouse_entered.connect(func() -> void:
+		btn.pivot_offset = btn.size * 0.5
+		var tw: Tween = create_tween()
+		tw.tween_property(btn, "scale", Vector2(lift_scale, lift_scale), 0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	)
+	btn.mouse_exited.connect(func() -> void:
+		btn.pivot_offset = btn.size * 0.5
+		var tw: Tween = create_tween()
+		tw.tween_property(btn, "scale", Vector2.ONE, 0.10).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	)
+
+
+func _setup_menu_spunk_ui() -> void:
+	# 1. Wrap HeaderVBox in an ornate obsidian-and-gold Title Crest Card
+	var header_vbox: VBoxContainer = top_bar.get_node_or_null("HeaderVBox") as VBoxContainer if top_bar else null
+	if header_vbox:
+		_title_label = header_vbox.get_node_or_null("TitleLabel") as Label
+		var crest_card: PanelContainer = PanelContainer.new()
+		crest_card.name = "TitleCrestCard"
+		crest_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		crest_card.anchor_top = 0.5
+		crest_card.anchor_bottom = 0.5
+		crest_card.offset_left = 0.0
+		crest_card.offset_top = -46.0
+		crest_card.offset_right = 590.0
+		crest_card.offset_bottom = 46.0
+		var c_sb: StyleBoxFlat = StyleBoxFlat.new()
+		c_sb.bg_color = Color(0.06, 0.055, 0.115, 0.84)
+		c_sb.border_width_left = 2
+		c_sb.border_width_top = 3
+		c_sb.border_width_right = 2
+		c_sb.border_width_bottom = 1
+		c_sb.border_color = Color(0.96, 0.78, 0.30, 0.78)
+		c_sb.corner_radius_top_left = 14
+		c_sb.corner_radius_top_right = 14
+		c_sb.corner_radius_bottom_left = 14
+		c_sb.corner_radius_bottom_right = 14
+		c_sb.content_margin_left = 18
+		c_sb.content_margin_right = 18
+		c_sb.content_margin_top = 8
+		c_sb.content_margin_bottom = 8
+		c_sb.shadow_color = Color(0.95, 0.72, 0.20, 0.22)
+		c_sb.shadow_size = 16
+		c_sb.shadow_offset = Vector2(0, 4)
+		crest_card.add_theme_stylebox_override("panel", c_sb)
+
+		top_bar.remove_child(header_vbox)
+		header_vbox.anchor_top = 0.0
+		header_vbox.anchor_bottom = 0.0
+		header_vbox.offset_left = 0.0
+		header_vbox.offset_top = 0.0
+		header_vbox.offset_right = 0.0
+		header_vbox.offset_bottom = 0.0
+		header_vbox.add_theme_constant_override("separation", 3)
+		crest_card.add_child(header_vbox)
+		top_bar.add_child(crest_card)
+
+		if _title_label:
+			_title_label.add_theme_font_size_override("font_size", 34)
+			_title_label.add_theme_color_override("font_color", Color(1.0, 0.92, 0.62, 1.0))
+			_title_label.add_theme_color_override("font_shadow_color", Color(0.55, 0.26, 0.04, 0.92))
+			_title_label.add_theme_constant_override("shadow_offset_x", 2)
+			_title_label.add_theme_constant_override("shadow_offset_y", 3)
+			var div: ColorRect = ColorRect.new()
+			div.custom_minimum_size = Vector2(0, 2)
+			div.color = Color(0.98, 0.78, 0.30, 0.42)
+			header_vbox.add_child(div)
+			header_vbox.move_child(div, 1)
+		if treasury_label:
+			treasury_label.add_theme_font_size_override("font_size", 13)
+		if scene_caption_label:
+			scene_caption_label.add_theme_font_size_override("font_size", 11)
+
+	# 2. Gold-trimmed top nav pills with hover lift
+	for nav_btn in [starter_tab_btn, cosmetics_tab_btn, trophy_tab_btn, settings_tab_btn, toggle_drawer_btn]:
+		_style_menu_button(nav_btn, Color(0.96, 0.78, 0.32, 1.0), false, 12)
+		_attach_hover_lift(nav_btn, 1.04)
+
+	# 3. Ornate Launch Dock & pulsing gilded Play CTA
+	if launch_dock:
+		var d_sb: StyleBoxFlat = StyleBoxFlat.new()
+		d_sb.bg_color = Color(0.06, 0.055, 0.115, 0.86)
+		d_sb.border_width_left = 2
+		d_sb.border_width_top = 3
+		d_sb.border_width_right = 2
+		d_sb.border_width_bottom = 2
+		d_sb.border_color = Color(0.96, 0.78, 0.30, 0.76)
+		d_sb.corner_radius_top_left = 16
+		d_sb.corner_radius_top_right = 16
+		d_sb.corner_radius_bottom_left = 16
+		d_sb.corner_radius_bottom_right = 16
+		d_sb.shadow_color = Color(0.95, 0.72, 0.20, 0.22)
+		d_sb.shadow_size = 20
+		d_sb.shadow_offset = Vector2(0, 6)
+		launch_dock.add_theme_stylebox_override("panel", d_sb)
+
+	if play_button:
+		play_button.text = "ENTER HOME CABIN"
+		play_button.focus_mode = Control.FOCUS_NONE
+		play_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		play_button.add_theme_font_size_override("font_size", 18)
+		_play_btn_style = StyleBoxFlat.new()
+		_play_btn_style.bg_color = Color(0.62, 0.34, 0.08, 0.96)
+		_play_btn_style.border_width_left = 2
+		_play_btn_style.border_width_top = 3
+		_play_btn_style.border_width_right = 2
+		_play_btn_style.border_width_bottom = 2
+		_play_btn_style.border_color = Color(1.0, 0.88, 0.42, 0.96)
+		_play_btn_style.corner_radius_top_left = 12
+		_play_btn_style.corner_radius_top_right = 12
+		_play_btn_style.corner_radius_bottom_left = 12
+		_play_btn_style.corner_radius_bottom_right = 12
+		_play_btn_style.shadow_color = Color(1.0, 0.62, 0.16, 0.42)
+		_play_btn_style.shadow_size = 16
+		_play_btn_style.shadow_offset = Vector2(0, 3)
+		var play_hover: StyleBoxFlat = _play_btn_style.duplicate()
+		play_hover.bg_color = Color(0.76, 0.42, 0.10, 1.0)
+		play_hover.border_color = Color(1.0, 0.96, 0.68, 1.0)
+		play_hover.shadow_size = 24
+		play_button.add_theme_stylebox_override("normal", _play_btn_style)
+		play_button.add_theme_stylebox_override("hover", play_hover)
+		play_button.add_theme_stylebox_override("pressed", play_hover)
+		play_button.add_theme_color_override("font_color", Color(1.0, 0.96, 0.82, 1.0))
+		play_button.add_theme_color_override("font_shadow_color", Color(0.28, 0.12, 0.02, 0.9))
+		play_button.add_theme_constant_override("shadow_offset_y", 2)
+		_attach_hover_lift(play_button, 1.03)
+
+	for q_btn in [camera_mode_button, _touch_mode_button, _audio_mode_button, quit_button]:
+		if q_btn:
+			_style_menu_button(q_btn, Color(0.78, 0.68, 0.44, 0.85), false, 11)
+	if reset_progress_button:
+		_style_menu_button(reset_progress_button, Color(0.96, 0.42, 0.36, 0.85), false, 11)
+
+	# 4. Ornate SideDrawer matching Level-Up / Inventory / Trader theme
+	if side_drawer:
+		var s_sb: StyleBoxFlat = StyleBoxFlat.new()
+		s_sb.bg_color = Color(0.065, 0.06, 0.12, 0.92)
+		s_sb.border_width_left = 2
+		s_sb.border_width_top = 3
+		s_sb.border_width_right = 2
+		s_sb.border_width_bottom = 2
+		s_sb.border_color = Color(0.96, 0.78, 0.30, 0.80)
+		s_sb.corner_radius_top_left = 16
+		s_sb.corner_radius_top_right = 16
+		s_sb.corner_radius_bottom_left = 16
+		s_sb.corner_radius_bottom_right = 16
+		s_sb.shadow_color = Color(0.95, 0.72, 0.20, 0.22)
+		s_sb.shadow_size = 20
+		s_sb.shadow_offset = Vector2(0, 6)
+		side_drawer.add_theme_stylebox_override("panel", s_sb)
+	if close_drawer_btn:
+		_style_menu_button(close_drawer_btn, Color(0.96, 0.78, 0.32, 1.0), false, 13)
+
+	# 5. Subtle entrance fade-in on TopBar & LaunchDock
+	if top_bar:
+		top_bar.modulate.a = 0.0
+		var t_tw: Tween = create_tween()
+		t_tw.tween_property(top_bar, "modulate:a", 1.0, 0.32)
+	if launch_dock:
+		launch_dock.modulate.a = 0.0
+		var d_tw: Tween = create_tween()
+		d_tw.tween_property(launch_dock, "modulate:a", 1.0, 0.36).set_delay(0.06)
+
+
 func _switch_tab(tab_id: String) -> void:
+	var was_open: bool = side_drawer.visible
 	_active_tab = tab_id
 	var is_open: bool = not _active_tab.is_empty()
 	side_drawer.visible = is_open
+	if is_open and not was_open:
+		side_drawer.modulate.a = 0.0
+		var tw: Tween = create_tween()
+		tw.tween_property(side_drawer, "modulate:a", 1.0, 0.18)
 	if _active_tab == "trophies":
 		_apply_background_mode(true)
 	elif is_open and _active_tab != "settings":
@@ -207,8 +656,9 @@ func _apply_background_mode(show_trophies: bool) -> void:
 		trophy_viewport_container.visible = show_trophies
 	if show_trophies and trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
 		trophy_hall_scene.refresh_trophies()
+		trophy_hall_scene.refresh_cabin_visuals()
 		trophy_hall_scene.focus_trophy(_focused_trophy_id)
-	SoundManager.set_ambient_theme("trophy_hall" if show_trophies else "menu_cave", false)
+	SoundManager.set_ambient_theme(("cabin_interior" if show_trophies else "menu_cave"), false)
 	_update_scene_caption()
 
 
@@ -216,10 +666,12 @@ func _update_scene_caption() -> void:
 	if scene_caption_label == null:
 		return
 	if _showing_trophy_bg:
-		scene_caption_label.text = "Hall of Trophies — %d/%d Bosses Claimed  |  %d Total Kills" % [
+		scene_caption_label.text = "Home Cabin — %d/%d Bosses  |  ★ %d/%d Achievements  |  %d Furniture" % [
 			GameState.get_unique_bosses_slain(),
 			GameState.get_total_boss_types(),
-			GameState.get_total_kills(),
+			GameState.get_unlocked_achievement_count(),
+			GameState.get_total_achievement_count(),
+			GameState.get_placed_furniture_count(),
 		]
 	else:
 		scene_caption_label.text = "Preparing at the Whispering Cave Mouth..."
@@ -227,12 +679,13 @@ func _update_scene_caption() -> void:
 
 func _refresh_all() -> void:
 	var diff_info: Dictionary = GameState.get_difficulty_info()
-	treasury_label.text = "Gold: %dg   |   Bag: %d   |   Runs: %d   |   Bosses: %d/%d   |   %s" % [
+	treasury_label.text = "Gold: %dg   |   Bag: %d   |   Bosses: %d/%d   |   ★ %d/%d   |   %s" % [
 		GameState.banked_gold,
 		GameState.get_max_inventory_slots(),
-		GameState.runs_completed,
 		GameState.get_unique_bosses_slain(),
 		GameState.get_total_boss_types(),
+		GameState.get_unlocked_achievement_count(),
+		GameState.get_total_achievement_count(),
 		str(diff_info["name"]),
 	]
 
@@ -275,6 +728,21 @@ func _refresh_hero_preview() -> void:
 			extra_potions += int(starter.get("qty", 1))
 		elif item_id == "fury_elixir":
 			has_elixir = true
+
+	if GameState.has_cabin_upgrade("cabin_second_wing") and not GameState.equipped_armory_weapon.is_empty():
+		var arm_def: Dictionary = GameState.get_armory_weapon_def(GameState.equipped_armory_weapon)
+		if not arm_def.is_empty():
+			preview_weapon = arm_def
+
+	var st_weapon: Dictionary = GameState.get_stash_loadout_def("weapon")
+	if not st_weapon.is_empty():
+		preview_weapon = st_weapon
+	var st_armor: Dictionary = GameState.get_stash_loadout_def("armor")
+	if not st_armor.is_empty():
+		preview_armor = st_armor
+	var st_relic: Dictionary = GameState.get_stash_loadout_def("relic")
+	if not st_relic.is_empty():
+		preview_relic = st_relic
 
 	if hero_preview_rect:
 		hero_preview_rect.texture = InventoryArt.get_hero_armor_preview(
@@ -328,18 +796,24 @@ func _refresh_difficulty_buttons() -> void:
 
 
 func _refresh_tab_buttons() -> void:
-	starter_tab_btn.text = "[ Shop ]" if _active_tab == "starters" else "Shop"
-	cosmetics_tab_btn.text = "[ Cosmetics ]" if _active_tab == "cosmetics" else "Cosmetics"
-	trophy_tab_btn.text = "[ Trophies ]" if _active_tab == "trophies" else "Trophies"
+	starter_tab_btn.text = "Shop"
+	cosmetics_tab_btn.text = "Cosmetics"
+	trophy_tab_btn.text = "Trophies"
 	if settings_tab_btn:
-		settings_tab_btn.text = "[ Settings ]" if _active_tab == "settings" else "Settings"
+		settings_tab_btn.text = "Settings"
+	_style_menu_button(starter_tab_btn, Color(0.96, 0.78, 0.32, 1.0), _active_tab == "starters", 12)
+	_style_menu_button(cosmetics_tab_btn, Color(0.76, 0.56, 1.0, 1.0), _active_tab == "cosmetics", 12)
+	_style_menu_button(trophy_tab_btn, Color(1.0, 0.84, 0.36, 1.0), _active_tab == "trophies", 12)
+	if settings_tab_btn:
+		_style_menu_button(settings_tab_btn, Color(0.56, 0.86, 1.0, 1.0), _active_tab == "settings", 12)
 	if toggle_drawer_btn:
 		if side_drawer.visible:
 			toggle_drawer_btn.text = "Hide"
 			toggle_drawer_btn.tooltip_text = "Hide side panel to admire the full 3D scene"
 		else:
-			toggle_drawer_btn.text = "Cave" if _showing_trophy_bg else "Hall"
-			toggle_drawer_btn.tooltip_text = "Switch full-screen 3D background between Campfire Cave and Trophy Hall"
+			toggle_drawer_btn.text = "Cave" if _showing_trophy_bg else "Cabin"
+			toggle_drawer_btn.tooltip_text = "Switch full-screen 3D background between Campfire Cave and Home Cabin"
+		_style_menu_button(toggle_drawer_btn, Color(0.86, 0.76, 0.52, 1.0), false, 12)
 
 
 func _refresh_shop() -> void:
@@ -367,8 +841,8 @@ func _refresh_shop() -> void:
 		shop_hint_label.text = "Audio volumes, camera sensitivity & brightness:"
 		_populate_settings_tab()
 	else:
-		drawer_title_label.text = "Hall of Trophies"
-		shop_hint_label.text = "Click any Boss Trophy to focus its 3D pedestal:"
+		drawer_title_label.text = "Home Cabin"
+		shop_hint_label.text = "Walk around in 1st-Person or inspect trophies:"
 		_populate_trophy_tab()
 
 
@@ -387,7 +861,9 @@ func _add_settings_slider(
 	step_val: float,
 	initial_val: float,
 	on_live_change: Callable,
-	on_commit: Callable
+	on_commit: Callable,
+	value_scale: float = 100.0,
+	value_suffix: String = "%"
 ) -> HSlider:
 	var card: PanelContainer = PanelContainer.new()
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
@@ -422,7 +898,7 @@ func _add_settings_slider(
 	top_row.add_child(name_lbl)
 
 	var val_lbl: Label = Label.new()
-	val_lbl.text = "%d%%" % int(round(initial_val * 100.0))
+	val_lbl.text = "%d%s" % [int(round(initial_val * value_scale)), value_suffix]
 	val_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	val_lbl.add_theme_font_size_override("font_size", 12)
 	val_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.48, 1.0))
@@ -436,7 +912,7 @@ func _add_settings_slider(
 	slider.custom_minimum_size = Vector2(0, 24)
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slider.value_changed.connect(func(v: float) -> void:
-		val_lbl.text = "%d%%" % int(round(v * 100.0))
+		val_lbl.text = "%d%s" % [int(round(v * value_scale)), value_suffix]
 		on_live_change.call(v)
 	)
 	slider.drag_ended.connect(func(_changed: bool) -> void:
@@ -504,6 +980,12 @@ func _populate_settings_tab() -> void:
 
 	_add_settings_section_header("Display", Color(1.0, 0.88, 0.56, 1.0))
 	_add_settings_slider(
+		"Field of View (FOV)", 50.0, 130.0, 1.0, GameState.camera_fov,
+		func(v: float) -> void: GameState.set_camera_fov(v, false),
+		func(v: float) -> void: GameState.set_camera_fov(v, true),
+		1.0, "°"
+	)
+	_add_settings_slider(
 		"Brightness", 0.6, 1.6, 0.05, GameState.brightness_level,
 		func(v: float) -> void: GameState.set_brightness_level(v, false),
 		func(v: float) -> void: GameState.set_brightness_level(v, true)
@@ -528,7 +1010,32 @@ func _make_drawer_button(min_h: int = 48) -> Button:
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	btn.clip_text = true
 	btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	btn.add_theme_font_size_override("font_size", 12)
+	var sb_norm: StyleBoxFlat = StyleBoxFlat.new()
+	sb_norm.bg_color = Color(0.10, 0.095, 0.17, 0.92)
+	sb_norm.border_width_left = 1
+	sb_norm.border_width_top = 2
+	sb_norm.border_width_right = 1
+	sb_norm.border_width_bottom = 1
+	sb_norm.border_color = Color(0.58, 0.56, 0.76, 0.42)
+	sb_norm.corner_radius_top_left = 10
+	sb_norm.corner_radius_top_right = 10
+	sb_norm.corner_radius_bottom_left = 10
+	sb_norm.corner_radius_bottom_right = 10
+	sb_norm.content_margin_left = 10
+	sb_norm.content_margin_right = 10
+	sb_norm.content_margin_top = 6
+	sb_norm.content_margin_bottom = 6
+	var sb_hover: StyleBoxFlat = sb_norm.duplicate()
+	sb_hover.bg_color = Color(0.18, 0.15, 0.28, 0.98)
+	sb_hover.border_color = Color(0.98, 0.80, 0.34, 0.92)
+	sb_hover.shadow_color = Color(0.95, 0.72, 0.20, 0.22)
+	sb_hover.shadow_size = 8
+	btn.add_theme_stylebox_override("normal", sb_norm)
+	btn.add_theme_stylebox_override("hover", sb_hover)
+	btn.add_theme_stylebox_override("pressed", sb_hover)
 	return btn
 
 
@@ -627,6 +1134,16 @@ func _populate_cosmetics_shop() -> void:
 
 
 func _populate_trophy_tab() -> void:
+	var walk_btn: Button = _make_drawer_button(42)
+	walk_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	walk_btn.text = "Walk Around Home Cabin (1st-Person)"
+	walk_btn.add_theme_color_override("font_color", Color(0.50, 1.0, 0.68, 1.0))
+	walk_btn.pressed.connect(func() -> void:
+		SoundManager.play_sfx("ui_click", 0.72, 1.06, 0.03)
+		_enter_cabin_explore_mode()
+	)
+	shop_list.add_child(walk_btn)
+
 	var summary_btn: Button = _make_drawer_button(36)
 	summary_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	summary_btn.text = "[ OVERVIEW ]  Bosses: %d/%d  |  Kills: %d" % [
@@ -637,6 +1154,18 @@ func _populate_trophy_tab() -> void:
 	summary_btn.add_theme_color_override("font_color", Color(1.0, 0.90, 0.45, 1.0))
 	summary_btn.pressed.connect(func() -> void: _on_trophy_card_clicked(""))
 	shop_list.add_child(summary_btn)
+
+	var ach_wall_btn: Button = _make_drawer_button(38)
+	ach_wall_btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var ach_prefix: String = "★ VIEWING " if _viewing_achievements_wall else ""
+	ach_wall_btn.text = "[ %sACHIEVEMENTS WALL (%d/%d) ]" % [
+		ach_prefix,
+		GameState.get_unlocked_achievement_count(),
+		GameState.get_total_achievement_count(),
+	]
+	ach_wall_btn.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42, 1.0))
+	ach_wall_btn.pressed.connect(_on_achievements_wall_clicked)
+	shop_list.add_child(ach_wall_btn)
 
 	var boss_hdr: Label = Label.new()
 	boss_hdr.text = "— Boss Pedestals —"
@@ -705,6 +1234,41 @@ func _populate_trophy_tab() -> void:
 		btn.pressed.connect(func() -> void: _on_trophy_card_clicked(""))
 		shop_list.add_child(btn)
 
+	var ach_hdr: Label = Label.new()
+	ach_hdr.text = "— Achievements (%d/%d) —" % [
+		GameState.get_unlocked_achievement_count(),
+		GameState.get_total_achievement_count(),
+	]
+	ach_hdr.add_theme_font_size_override("font_size", 12)
+	ach_hdr.add_theme_color_override("font_color", Color(1.0, 0.86, 0.42, 1.0))
+	shop_list.add_child(ach_hdr)
+
+	for ach in GameState.ACHIEVEMENT_CATALOG:
+		var aid: String = str(ach["id"])
+		var a_unlocked: bool = GameState.is_achievement_unlocked(aid)
+		var a_accent: Color = ach["color"]
+		var a_btn: Button = _make_drawer_button(46)
+		var a_badge: String = "★" if a_unlocked else "LOCKED"
+		a_btn.text = "[%s] %s\n%s" % [a_badge, str(ach["title"]), str(ach["description"])]
+		a_btn.add_theme_color_override("font_color", a_accent.lerp(Color.WHITE, 0.25) if a_unlocked else Color(0.58, 0.60, 0.68, 1.0))
+		a_btn.pressed.connect(_on_achievements_wall_clicked)
+		shop_list.add_child(a_btn)
+
+
+func _on_achievements_wall_clicked() -> void:
+	_focused_trophy_id = ""
+	_viewing_achievements_wall = true
+	if trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
+		trophy_hall_scene.focus_achievements_wall()
+	_show_feedback(
+		"Viewing Wall of Achievements (%d/%d unlocked)." % [
+			GameState.get_unlocked_achievement_count(),
+			GameState.get_total_achievement_count(),
+		],
+		Color(1.0, 0.88, 0.45, 1.0)
+	)
+	_refresh_shop()
+
 
 func _get_hunter_rank(kills: int) -> String:
 	if kills >= 50:
@@ -719,6 +1283,7 @@ func _get_hunter_rank(kills: int) -> String:
 
 
 func _on_trophy_card_clicked(trophy_id: String) -> void:
+	_viewing_achievements_wall = false
 	_focused_trophy_id = "" if (_focused_trophy_id == trophy_id and not trophy_id.is_empty()) else trophy_id
 	if trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
 		trophy_hall_scene.focus_trophy(_focused_trophy_id)
@@ -789,6 +1354,11 @@ func _on_reset_progress_clicked() -> void:
 
 
 func _on_play_pressed() -> void:
+	SoundManager.play_sfx("ui_click", 0.76, 1.08, 0.02)
+	_enter_cabin_explore_mode()
+
+
+func _launch_selected_dungeon() -> void:
 	SoundManager.play_sfx("ui_click", 0.76, 1.08, 0.02)
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/loading_screen.tscn")

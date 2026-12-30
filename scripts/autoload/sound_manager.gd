@@ -296,12 +296,27 @@ func set_ambient_theme(theme_id: String, is_boss: bool = false) -> void:
 		"citadel":
 			bed_key = "citadel"
 			fire_lvl = 0.45
+		"glacier":
+			bed_key = "cave"
+			fire_lvl = 0.22
+		"volcano":
+			bed_key = "citadel"
+			fire_lvl = 0.88
+		"sanctum":
+			bed_key = "ruins"
+			fire_lvl = 0.42
 		"menu_cave":
 			bed_key = "cave"
 			fire_lvl = 0.72
 		"trophy_hall":
 			bed_key = "fortress"
 			fire_lvl = 0.34
+		"cabin_interior":
+			bed_key = "fortress"
+			fire_lvl = 0.68
+		"cabin_yard":
+			bed_key = "cave"
+			fire_lvl = 0.24
 		"victory_camp":
 			bed_key = "cave"
 			fire_lvl = 0.92
@@ -368,9 +383,24 @@ func _tick_ambient_accents(delta: float) -> void:
 		"fortress", "trophy_hall":
 			choices = ["env_wind_gust", "env_stone_creak"]
 			_accent_timer = randf_range(5.4, 10.5)
+		"cabin_interior":
+			choices = ["env_stone_creak", "env_wind_gust"]
+			_accent_timer = randf_range(7.0, 13.0)
+		"cabin_yard":
+			choices = ["env_wind_gust"]
+			_accent_timer = randf_range(5.5, 10.5)
 		"citadel":
 			choices = ["env_void_whisper", "env_void_whisper", "env_wind_gust", "env_stone_creak"]
 			_accent_timer = randf_range(4.6, 9.2)
+		"glacier":
+			choices = ["env_wind_gust", "env_drip"]
+			_accent_timer = randf_range(3.8, 7.6)
+		"volcano":
+			choices = ["env_stone_creak", "env_void_whisper"]
+			_accent_timer = randf_range(4.4, 8.6)
+		"sanctum":
+			choices = ["env_drip", "env_wind_gust", "env_stone_creak"]
+			_accent_timer = randf_range(4.0, 8.2)
 		"victory_camp":
 			choices = ["env_wind_gust"]
 			_accent_timer = randf_range(6.5, 11.5)
@@ -389,7 +419,7 @@ func _tick_ambient_accents(delta: float) -> void:
 	_accent_cursor = (_accent_cursor + 1) % _accent_pool.size()
 	player.stream = stream
 	var base_gain: float = 0.28 if pick == "env_drip" else 0.24
-	if _active_theme in ["menu_cave", "trophy_hall", "victory_camp"]:
+	if _active_theme in ["menu_cave", "trophy_hall", "cabin_interior", "cabin_yard", "victory_camp"]:
 		base_gain *= 0.85
 	player.volume_db = _linear_to_safe_db(base_gain * _get_effective_ambient_gain() * randf_range(0.75, 1.10))
 	player.pitch_scale = randf_range(0.84, 1.18) if pick == "env_drip" else randf_range(0.90, 1.10)
