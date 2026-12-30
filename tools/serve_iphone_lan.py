@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Local Wi-Fi server for launching Light Dungeon Crawler on your iPhone.
+Local Wi-Fi server for launching Tiny Dungeon on your iPhone.
 
 Usage:
   python3 tools/serve_iphone_lan.py              # serves builds/web on port 8080
@@ -71,7 +71,7 @@ def main() -> int:
     handler = make_handler(args.dir, args.coop)
     with socketserver.TCPServer(("0.0.0.0", args.port), handler) as httpd:
         print("=" * 62)
-        print("  Light Dungeon Crawler — iPhone Wi-Fi Launcher")
+        print("  Tiny Dungeon — iPhone Wi-Fi Launcher")
         print("=" * 62)
         print(f"  Serving:  {args.dir}")
         print(f"  iPhone:   {url}")

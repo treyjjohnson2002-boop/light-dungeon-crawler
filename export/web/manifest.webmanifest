@@ -1,6 +1,6 @@
 {
-  "name": "Light Dungeon Crawler",
-  "short_name": "Dungeon Crawler",
+  "name": "Tiny Dungeon",
+  "short_name": "Tiny Dungeon",
   "description": "Low-poly 3D dungeon crawler with elemental combat, boss trophies, and dual-thumb iPhone controls.",
   "start_url": "./index.html",
   "scope": "./",

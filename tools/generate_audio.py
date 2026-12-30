@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Procedural audio synthesizer for Light Dungeon Crawler.
+"""Procedural audio synthesizer for Tiny Dungeon.
 
 Generates crisp, lightweight 22050 Hz 16-bit mono PCM WAV files under:
   - assets/audio/sfx/      (combat swings, elemental casts, impacts, loot, doors, UI)

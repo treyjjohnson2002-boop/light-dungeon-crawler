@@ -1,6 +1,6 @@
 class_name Player
 extends CharacterBody3D
-## Light 3D dungeon crawler player controller with 3-hit melee combo,
+## Tiny Dungeon player controller with 3-hit melee combo,
 ## dedicated casting arm, elemental sword glow, dash i-frames, and leveling.
 
 @export var peer_id: int = 1

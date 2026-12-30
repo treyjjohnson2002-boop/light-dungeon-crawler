@@ -1,10 +1,10 @@
-# Light Dungeon Crawler (Godot 4)
+# Tiny Dungeon (Godot 4)
 
 A lightweight, modular 3D dungeon crawler designed for solo play first and clean co-op expansion later.
 
 ## How to Open & Run
-1. Copy the `dungeon_crawler/` folder to your computer.
-2. Open **Godot 4.2+** -> click **Import** -> select `dungeon_crawler/project.godot`.
+1. Copy the `tiny-dungeon/` folder to your computer.
+2. Open **Godot 4.2+** -> click **Import** -> select `tiny-dungeon/project.godot`.
 3. Press **F5** (Play) to launch (`scenes/main_menu.tscn`).
 
 ## Play on iPhone (PWA & Native iOS)
@@ -30,7 +30,7 @@ A lightweight, modular 3D dungeon crawler designed for solo play first and clean
 
 ## Folder Layout
 ```text
-dungeon_crawler/
+tiny-dungeon/
 ├── project.godot
 ├── ROADMAP.md                # 4-week milestone plan
 ├── scenes/

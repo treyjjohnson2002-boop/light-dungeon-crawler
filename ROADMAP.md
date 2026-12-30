@@ -1,4 +1,4 @@
-# Light 3D Dungeon Crawler — Development Roadmap
+# Tiny Dungeon — Development Roadmap
 
 A lightweight, co-op-ready 3D dungeon crawler built in **Godot 4** (GDScript), paced to fit cleanly within a weekly basic AI quota.
 
