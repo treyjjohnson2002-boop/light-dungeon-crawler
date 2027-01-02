@@ -218,6 +218,9 @@ static func build_furniture_item(
 				Color(0.66, 0.48, 0.18, 1.0),
 				Color(0.46, 0.24, 0.58, 1.0),
 			]
+			var book_mats: Array = []
+			for bc in book_cols:
+				book_mats.append(CabinTextures.make_textured_mat("tufted_leather", bc, 2.4, 0.04, 0.72, 0.75))
 			for sh in range(5):
 				var sy: float = 0.22 + float(sh) * 0.60
 				LowPolyMeshes.add_detail(root, "Shelf_%d" % sh, shelf_m, wood_warm, Vector3(0.0, sy, 0.0))
@@ -225,7 +228,7 @@ static func build_furniture_item(
 					for bi in range(8):
 						if sh == 2 and bi == 4:
 							continue
-						var b_mat: StandardMaterial3D = CabinTextures.make_textured_mat("tufted_leather", book_cols[(sh * 3 + bi) % book_cols.size()], 2.4, 0.04, 0.72, 0.75)
+						var b_mat: StandardMaterial3D = book_mats[(sh * 3 + bi) % book_mats.size()] as StandardMaterial3D
 						var h_scl: float = 0.85 + float((bi * 7 + sh) % 4) * 0.10
 						LowPolyMeshes.add_detail(
 							root, "Book_%d_%d" % [sh, bi], book_m, b_mat,
@@ -1004,9 +1007,10 @@ static func build_forge_furnace_and_benches(parent: Node3D) -> Dictionary:
 	var smoke: CPUParticles3D = CPUParticles3D.new()
 	smoke.name = "ForgeChimneySmoke"
 	smoke.position = Vector3(0.0, 6.6, -0.18)
-	smoke.amount = 16
+	smoke.amount = 8 if GameState.is_mobile_platform() else 16
 	smoke.lifetime = 3.4
 	smoke.preprocess = 1.2
+	smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	smoke.direction = Vector3(0.14, 1.0, -0.12)
 	smoke.spread = 18.0
 	smoke.gravity = Vector3(0.10, 0.35, 0.0)
@@ -1014,7 +1018,11 @@ static func build_forge_furnace_and_benches(parent: Node3D) -> Dictionary:
 	smoke.initial_velocity_max = 1.2
 	var s_mesh: BoxMesh = BoxMesh.new()
 	s_mesh.size = Vector3(0.40, 0.40, 0.40)
-	s_mesh.material = LowPolyMeshes.make_mat(Color(0.44, 0.44, 0.48, 0.42), 0.0, 0.95, Color.BLACK, 0.0, true)
+	var s_mat: StandardMaterial3D = StandardMaterial3D.new()
+	s_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	s_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	s_mat.albedo_color = Color(0.44, 0.44, 0.48, 0.40)
+	s_mesh.material = s_mat
 	smoke.mesh = s_mesh
 	fn_root.add_child(smoke)
 
@@ -1511,90 +1519,191 @@ static func build_outdoor_waygate(parent: Node3D, pos: Vector3) -> Dictionary:
 	var root: Node3D = Node3D.new()
 	root.name = "DungeonWaygate"
 	root.position = pos
-	root.rotation_degrees = Vector3(0.0, 26.0, 0.0)
+	root.rotation_degrees = Vector3(0.0, 22.0, 0.0)
 	parent.add_child(root)
 
-	var stone_mat: StandardMaterial3D = CabinTextures.make_textured_mat("river_stone", Color(0.32, 0.32, 0.38, 1.0), 0.72, 0.10, 0.86, 1.30)
+	var stone_mat: StandardMaterial3D = CabinTextures.make_textured_mat("river_stone", Color(0.24, 0.22, 0.30, 1.0), 0.72, 0.10, 0.86, 1.35)
+	var dark_stone_mat: StandardMaterial3D = CabinTextures.make_textured_mat("river_stone", Color(0.16, 0.14, 0.22, 1.0), 0.72, 0.14, 0.82, 1.40)
+	# Dynamic rune material (starts dormant/dim, flares blazing crimson-violet when player gets close!)
 	var rune_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
-		Color(0.36, 0.90, 1.0, 1.0), 0.15, 0.22, Color(0.26, 0.82, 1.0, 1.0), 2.8
+		Color(0.32, 0.36, 0.52, 1.0), 0.18, 0.24, Color(0.24, 0.20, 0.44, 1.0), 0.35
 	)
 	var wood_mat: StandardMaterial3D = CabinTextures.make_textured_mat("dark_timber", Color(0.34, 0.21, 0.13, 1.0), 1.0, 0.04, 0.84, 1.0)
 
-	for sx in [-1.25, 1.25]:
+	# Stepped stone portal dais base
+	LowPolyMeshes.add_detail(
+		root, "PortalBase",
+		LowPolyMeshes.beveled_block("cf_wg_base", Vector3(4.6, 0.28, 2.2), 0.08, Vector2(0.92, 0.90), Vector2(1.04, 1.04)),
+		dark_stone_mat, Vector3(0.0, 0.14, 0.0)
+	)
+
+	# Twin imposing weathered stone pillars + embedded glowing rune crystals
+	for sx in [-1.55, 1.55]:
+		var stag: String = "L" if sx < 0.0 else "R"
 		LowPolyMeshes.add_detail(
-			root, "Pillar_%s" % ("L" if sx < 0.0 else "R"),
-			LowPolyMeshes.beveled_block("cf_wg_pil", Vector3(0.68, 2.85, 0.68), 0.09, Vector2(0.82, 0.82), Vector2(1.08, 1.08)),
-			stone_mat, Vector3(sx, 1.42, 0.0)
+			root, "Pillar_%s" % stag,
+			LowPolyMeshes.beveled_block("cf_wg_pil2", Vector3(0.82, 3.65, 0.86), 0.10, Vector2(0.84, 0.84), Vector2(1.08, 1.08)),
+			stone_mat, Vector3(sx, 2.02, 0.0)
 		)
 		LowPolyMeshes.add_detail(
-			root, "RuneCrystal_%s" % ("L" if sx < 0.0 else "R"),
-			LowPolyMeshes.crystal("cf_wg_crys", 0.14, 0.48, 5),
-			rune_mat, Vector3(sx * 0.72, 1.75, 0.34)
+			root, "RuneCrystalHigh_%s" % stag,
+			LowPolyMeshes.crystal("cf_wg_crys", 0.16, 0.56, 5),
+			rune_mat, Vector3(sx * 0.74, 2.65, 0.42)
+		)
+		LowPolyMeshes.add_detail(
+			root, "RuneCrystalLow_%s" % stag,
+			LowPolyMeshes.crystal("cf_wg_crys_lo", 0.13, 0.44, 5),
+			rune_mat, Vector3(sx * 0.74, 1.35, 0.42)
 		)
 	LowPolyMeshes.add_detail(
 		root, "ArchLintel",
-		LowPolyMeshes.beveled_block("cf_wg_lintel", Vector3(3.45, 0.62, 0.82), 0.08),
-		stone_mat, Vector3(0.0, 3.05, 0.0)
+		LowPolyMeshes.beveled_block("cf_wg_lintel2", Vector3(4.25, 0.78, 1.02), 0.10),
+		stone_mat, Vector3(0.0, 3.92, 0.0)
+	)
+	LowPolyMeshes.add_detail(
+		root, "ArchCurve",
+		LowPolyMeshes.arch_ring("cf_wg_archc", 2.95, 0.56, 0.24, 0.90, 10, true),
+		dark_stone_mat, Vector3(0.0, 3.35, 0.0)
 	)
 	LowPolyMeshes.add_detail(
 		root, "Keystone",
-		LowPolyMeshes.crystal("cf_wg_key", 0.22, 0.56, 6),
-		rune_mat, Vector3(0.0, 3.55, 0.0)
+		LowPolyMeshes.crystal("cf_wg_key2", 0.26, 0.72, 6),
+		rune_mat, Vector3(0.0, 4.55, 0.0)
 	)
+
+	# ── OMINOUS PROXIMITY-ACTIVATED CENTRAL PORTAL VORTEX (opens from center when near!) ──
+	var vortex_root: Node3D = Node3D.new()
+	vortex_root.name = "OminousPortalVortex"
+	vortex_root.position = Vector3(0.0, 2.02, 0.0)
+	vortex_root.scale = Vector3(0.001, 0.001, 0.001)
+	vortex_root.visible = false
+	root.add_child(vortex_root)
+
+	# Outer jagged dark-violet/crimson swirling energy ring
+	var outer_ring: Node3D = Node3D.new()
+	outer_ring.name = "VortexOuterRing"
+	vortex_root.add_child(outer_ring)
+	var outer_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+		Color(0.86, 0.18, 0.96, 0.92), 0.0, 0.1, Color(0.95, 0.14, 0.42, 1.0), 4.2, true
+	)
+	outer_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for ri in range(12):
+		var ra: float = float(ri) * (TAU / 12.0)
+		LowPolyMeshes.add_detail(
+			outer_ring, "ORing_%d" % ri,
+			LowPolyMeshes.crystal("cf_wg_or", 0.14, 0.56, 4),
+			outer_mat, Vector3(cos(ra) * 1.12, sin(ra) * 1.48, 0.0),
+			Vector3(0.0, 0.0, rad_to_deg(ra) + 75.0)
+		)
+
+	# Inner translucent swirling void rift curtain
+	var inner_ring: Node3D = Node3D.new()
+	inner_ring.name = "VortexInnerRing"
+	vortex_root.add_child(inner_ring)
+	var inner_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+		Color(0.32, 0.06, 0.54, 0.80), 0.0, 0.15, Color(0.64, 0.10, 0.92, 1.0), 2.8, true
+	)
+	inner_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var rift_cyl: CylinderMesh = CylinderMesh.new()
+	rift_cyl.top_radius = 1.16
+	rift_cyl.bottom_radius = 1.16
+	rift_cyl.height = 0.08
+	rift_cyl.radial_segments = 18
+	var rift_mi: MeshInstance3D = MeshInstance3D.new()
+	rift_mi.mesh = rift_cyl
+	rift_mi.material_override = inner_mat
+	rift_mi.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+	rift_mi.scale = Vector3(0.95, 1.0, 1.28)
+	inner_ring.add_child(rift_mi)
+
+	# Pitch-black abyssal event-horizon center core
+	var core_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+		Color(0.02, 0.01, 0.04, 0.96), 0.0, 0.08, Color(0.18, 0.02, 0.24, 1.0), 1.4, true
+	)
+	var core_sph: SphereMesh = SphereMesh.new()
+	core_sph.radius = 0.62
+	core_sph.height = 1.65
+	var core_mi: MeshInstance3D = MeshInstance3D.new()
+	core_mi.name = "AbyssalCore"
+	core_mi.mesh = core_sph
+	core_mi.material_override = core_mat
+	core_mi.scale = Vector3(0.92, 1.0, 0.22)
+	vortex_root.add_child(core_mi)
+
+	# Ominous crimson-violet rift sparks swirling out from the open portal
+	var vortex_particles: CPUParticles3D = CPUParticles3D.new()
+	vortex_particles.name = "PortalOminousSparks"
+	vortex_particles.amount = 12 if GameState.is_mobile_platform() else 26
+	vortex_particles.lifetime = 1.6
+	vortex_particles.emitting = false
+	vortex_particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	vortex_particles.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	vortex_particles.emission_ring_radius = 1.15
+	vortex_particles.emission_ring_inner_radius = 0.72
+	vortex_particles.emission_ring_height = 0.15
+	vortex_particles.emission_ring_axis = Vector3(0.0, 0.0, 1.0)
+	vortex_particles.direction = Vector3(0.0, 0.0, 1.0)
+	vortex_particles.spread = 38.0
+	vortex_particles.gravity = Vector3(0.0, 0.35, 0.0)
+	vortex_particles.initial_velocity_min = 0.4
+	vortex_particles.initial_velocity_max = 1.3
+	var pm: BoxMesh = BoxMesh.new()
+	pm.size = Vector3(0.09, 0.09, 0.09)
+	var pmat: StandardMaterial3D = StandardMaterial3D.new()
+	pmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pmat.albedo_color = Color(1.0, 0.28, 0.74, 1.0)
+	vortex_particles.mesh = pm
+	vortex_particles.material_override = pmat
+	vortex_root.add_child(vortex_particles)
 
 	LowPolyMeshes.add_detail(
 		root, "SignPost",
 		LowPolyMeshes.beveled_block("cf_wg_spost", Vector3(0.16, 1.95, 0.16), 0.02),
-		wood_mat, Vector3(1.98, 0.96, 0.42)
+		wood_mat, Vector3(2.38, 0.96, 0.48)
 	)
 	LowPolyMeshes.add_detail(
 		root, "SignArrow",
 		LowPolyMeshes.beveled_block("cf_wg_sarr", Vector3(1.12, 0.28, 0.08), 0.02),
-		wood_mat, Vector3(1.98, 1.62, 0.48), Vector3(0.0, -14.0, 0.0)
+		wood_mat, Vector3(2.38, 1.62, 0.54), Vector3(0.0, -14.0, 0.0)
 	)
 
-	var fire_pos: Vector3 = Vector3(1.25, 0.0, 1.45)
-	for i in range(6):
-		var ang: float = (TAU / 6.0) * float(i)
-		LowPolyMeshes.add_detail(
-			root, "FireStone_%d" % i,
-			LowPolyMeshes.beveled_block("cf_wg_fstone", Vector3(0.28, 0.18, 0.24), 0.05),
-			stone_mat, fire_pos + Vector3(cos(ang) * 0.46, 0.08, sin(ang) * 0.46),
-			Vector3(0.0, -rad_to_deg(ang), 0.0)
-		)
-	var fire_vfx: Node3D = ElementalVFX.attach_element_vfx(root, "fire", 0.24, false, "WaygateFireVFX")
-	if fire_vfx:
-		fire_vfx.position = fire_pos + Vector3(0.0, 0.22, 0.0)
-
 	var wg_light: OmniLight3D = OmniLight3D.new()
-	wg_light.position = Vector3(0.2, 1.6, 0.85)
-	wg_light.light_color = Color(0.56, 0.88, 1.0, 1.0)
-	wg_light.light_energy = 2.6
-	wg_light.omni_range = 10.5
+	wg_light.position = Vector3(0.0, 2.0, 0.95)
+	wg_light.light_color = Color(0.45, 0.36, 0.72, 1.0)
+	wg_light.light_energy = 0.55
+	wg_light.omni_range = 12.5
 	root.add_child(wg_light)
 
 	var lbl: Label3D = Label3D.new()
-	lbl.position = Vector3(0.0, 4.18, 0.0)
+	lbl.position = Vector3(0.0, 5.15, 0.0)
 	lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	lbl.font_size = 26
 	lbl.outline_size = 6
-	lbl.text = "WHISPERING CAVE TRAIL\n[E] Enter Dungeon"
-	lbl.modulate = Color(0.62, 0.94, 1.0, 1.0)
+	lbl.text = "ANCIENT DUNGEON ARCH"
+	lbl.modulate = Color(0.68, 0.72, 0.88, 0.82)
 	root.add_child(lbl)
 
 	return {
 		"root": root,
+		"pos": pos,
 		"light": wg_light,
+		"rune_mat": rune_mat,
+		"vortex_root": vortex_root,
+		"outer_ring": outer_ring,
+		"inner_ring": inner_ring,
+		"core_node": core_mi,
+		"particles": vortex_particles,
+		"label": lbl,
 		"colliders": [
-			_make_rect(pos.x - 1.25, pos.z, 0.78, 0.78),
-			_make_rect(pos.x + 1.25, pos.z, 0.78, 0.78),
+			_make_rect(pos.x - 1.55, pos.z, 0.92, 0.92),
+			_make_rect(pos.x + 1.55, pos.z, 0.92, 0.92),
 		],
 		"interactables": [{
 			"id": "dungeon_waygate",
-			"pos": pos + Vector3(0.0, 1.4, 0.4),
-			"radius": 3.8,
+			"pos": pos + Vector3(0.0, 1.6, 0.4),
+			"radius": 4.2,
 			"kind": "dungeon_launch",
-			"title": "Whispering Cave Trail",
+			"title": "Ominous Dungeon Portal",
 			"prompt": "Enter Dungeon",
 		}],
 	}
@@ -1775,9 +1884,10 @@ static func build_cabin_upgrade_visuals(
 		var fireflies: CPUParticles3D = CPUParticles3D.new()
 		fireflies.name = "YardFireflies"
 		fireflies.position = Vector3(0.5, 1.1, 14.2)
-		fireflies.amount = 36
+		fireflies.amount = 16 if GameState.is_mobile_platform() else 36
 		fireflies.lifetime = 4.2
 		fireflies.preprocess = 1.5
+		fireflies.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		fireflies.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 		fireflies.emission_box_extents = Vector3(11.5, 1.2, 5.5)
 		fireflies.gravity = Vector3(0.0, 0.05, 0.0)
@@ -1785,9 +1895,11 @@ static func build_cabin_upgrade_visuals(
 		fireflies.initial_velocity_max = 0.45
 		var ff_mesh: BoxMesh = BoxMesh.new()
 		ff_mesh.size = Vector3(0.07, 0.07, 0.07)
-		ff_mesh.material = LowPolyMeshes.make_mat(
-			Color(1.0, 0.92, 0.48, 0.9), 0.0, 0.2, Color(1.0, 0.84, 0.32, 1.0), 3.0, true
-		)
+		var ff_mat: StandardMaterial3D = StandardMaterial3D.new()
+		ff_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		ff_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		ff_mat.albedo_color = Color(1.0, 0.90, 0.46, 0.90)
+		ff_mesh.material = ff_mat
 		fireflies.mesh = ff_mesh
 		root.add_child(fireflies)
 

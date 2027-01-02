@@ -339,6 +339,7 @@ func _hatch_spider() -> void:
 			pod.visible = false
 
 	_update_label()
+	SoundManager.play_enemy_voice("chitin", global_position, false, 0.85)
 	if get_remaining_spawns() == 0:
 		GameState.log_event("%s hatched its final broodling! Destroy the nest to clear the room!" % nest_name)
 	elif is_extra_respawn:
@@ -399,6 +400,8 @@ func _on_damaged(amount: int, _knockback: Vector3, _source_id: int) -> void:
 	_hit_flash_timer = 0.14
 	_refresh_visual_state()
 	DamageNumber.spawn(self, amount, 2.4)
+	if not health.is_dead:
+		SoundManager.play_enemy_hurt("chitin", global_position, false)
 	GameState.log_event("Hit %s for %d damage" % [nest_name, amount])
 
 
@@ -416,6 +419,7 @@ func _on_died(_source_id: int) -> void:
 		hp_label.visible = false
 	if glow_light:
 		glow_light.visible = false
+	SoundManager.play_enemy_death("chitin", global_position, false)
 	GameState.request_camera_shake(0.24, 0.18)
 	GameState.grant_xp(xp_reward)
 	GameState.record_kill("spawner")

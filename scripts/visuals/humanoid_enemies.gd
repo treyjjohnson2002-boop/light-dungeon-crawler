@@ -22,17 +22,10 @@ static func limb_mesh(r_top: float, r_bot: float, length: float) -> ArrayMesh:
 	)
 
 
-static func blob_mesh(rx: float, ry: float, sides: int = 8) -> ArrayMesh:
-	return LowPolyMeshes.lathe(
-		"hm_blob_%d_%d_%d" % [_k(rx), _k(ry), sides],
-		[
-			Vector3(rx * 0.45, -ry, 0.80),
-			Vector3(rx * 0.92, -ry * 0.6, 0.92),
-			Vector3(rx, 0.0, 1.0),
-			Vector3(rx * 0.92, ry * 0.6, 1.04),
-			Vector3(rx * 0.45, ry, 1.06),
-		],
-		sides
+static func blob_mesh(rx: float, ry: float, sides: int = 16) -> ArrayMesh:
+	return LowPolyMeshes.sculpted_sphere(
+		"hm_blob_s_%d_%d_%d" % [_k(rx), _k(ry), sides],
+		rx, ry, rx * 0.96, 10, maxi(14, sides)
 	)
 
 
@@ -120,10 +113,23 @@ static func humanize_brute(brute: Node3D, variant_id: String) -> void:
 		for c in body.get_children():
 			if c is MeshInstance3D and c.name.begins_with("BackCrystal"):
 				(c as Node3D).visible = false
-		LowPolyMeshes.add_detail(body, "Neck", limb_mesh(0.12, 0.14, 0.22), skin, Vector3(0.0, 0.64, -0.04))
+		LowPolyMeshes.add_detail(body, "Neck", limb_mesh(0.13, 0.16, 0.24), skin, Vector3(0.0, 0.62, -0.03))
 		for side in [-1.0, 1.0]:
-			LowPolyMeshes.add_detail(body, "Pec_%d" % int(side), block("brute_pec", Vector3(0.36, 0.24, 0.14), 0.06), skin, Vector3(side * 0.2, 0.24, -0.33), Vector3(-8.0, 0.0, 0.0))
-		LowPolyMeshes.add_detail(body, "Abs", block("brute_abs", Vector3(0.32, 0.36, 0.08), 0.03), skin_dark, Vector3(0.0, -0.1, -0.35))
+			LowPolyMeshes.add_detail(
+				body, "Pec_%d" % int(side),
+				LowPolyMeshes.sculpted_sphere("brute_pec_sph", 0.21, 0.14, 0.12, 8, 14),
+				skin, Vector3(side * 0.20, 0.24, -0.32), Vector3(-8.0, 0.0, 0.0)
+			)
+			LowPolyMeshes.add_detail(
+				body, "Deltoid_%d" % int(side),
+				LowPolyMeshes.sculpted_sphere("brute_delt_sph", 0.20, 0.19, 0.19, 8, 14),
+				skin, Vector3(side * 0.56, 0.34, 0.0)
+			)
+		LowPolyMeshes.add_detail(
+			body, "Abs",
+			LowPolyMeshes.sculpted_sphere("brute_abs_sph", 0.20, 0.22, 0.08, 8, 14),
+			skin_dark, Vector3(0.0, -0.10, -0.34)
+		)
 		LowPolyMeshes.add_detail(
 			body, "Belt",
 			LowPolyMeshes.lathe("hm_brute_belt", [Vector3(0.39, 0.07, 1.0), Vector3(0.39, -0.07, 0.9)], 10, 1.18, 0.8),
@@ -154,15 +160,15 @@ static func humanize_brute(brute: Node3D, variant_id: String) -> void:
 			LowPolyMeshes.swap_mesh(sh, LowPolyMeshes.pauldron("hm_brute_pauldron", 0.62, 0.34, 0.62, 0.08), armor)
 			sh.rotation_degrees = Vector3(0.0, 0.0 if side == "L" else 180.0, 18.0 if side == "L" else -18.0)
 
-	# Head: skull, face, beard and horned helm
+	# Head: smooth anatomical skull, face, beard and horned helm
 	var head: MeshInstance3D = v.get_node_or_null("HeadMesh") as MeshInstance3D
 	if head:
-		LowPolyMeshes.swap_mesh(head, blob_mesh(0.25, 0.29), skin)
-		LowPolyMeshes.add_detail(head, "Nose", block("brute_nose", Vector3(0.08, 0.13, 0.12), 0.025), skin, Vector3(0.0, -0.04, -0.26))
-		LowPolyMeshes.add_detail(head, "Brow", block("brute_brow", Vector3(0.38, 0.07, 0.10), 0.025), skin_dark, Vector3(0.0, 0.07, -0.21))
-		LowPolyMeshes.add_detail(head, "Jaw", block("brute_jaw", Vector3(0.34, 0.16, 0.26), 0.05), skin, Vector3(0.0, -0.18, -0.1))
-		LowPolyMeshes.add_detail(head, "EarL", block("brute_ear", Vector3(0.05, 0.12, 0.08), 0.015), skin, Vector3(-0.25, -0.02, 0.02))
-		LowPolyMeshes.add_detail(head, "EarR", block("brute_ear", Vector3(0.05, 0.12, 0.08), 0.015), skin, Vector3(0.25, -0.02, 0.02))
+		LowPolyMeshes.swap_mesh(head, blob_mesh(0.25, 0.28, 18), skin)
+		LowPolyMeshes.add_detail(head, "Nose", LowPolyMeshes.sculpted_sphere("brute_nose_sph", 0.042, 0.068, 0.058, 8, 12), skin, Vector3(0.0, -0.035, -0.25))
+		LowPolyMeshes.add_detail(head, "Brow", LowPolyMeshes.sculpted_sphere("brute_brow_sph", 0.19, 0.038, 0.065, 8, 14), skin_dark, Vector3(0.0, 0.068, -0.205))
+		LowPolyMeshes.add_detail(head, "Jaw", LowPolyMeshes.sculpted_sphere("brute_jaw_sph", 0.18, 0.11, 0.15, 8, 14), skin, Vector3(0.0, -0.17, -0.08))
+		LowPolyMeshes.add_detail(head, "EarL", LowPolyMeshes.sculpted_sphere("brute_ear_sph", 0.03, 0.065, 0.042, 8, 12), skin, Vector3(-0.245, -0.015, 0.02))
+		LowPolyMeshes.add_detail(head, "EarR", LowPolyMeshes.sculpted_sphere("brute_ear_sph", 0.03, 0.065, 0.042, 8, 12), skin, Vector3(0.245, -0.015, 0.02))
 		LowPolyMeshes.add_detail(
 			head, "Beard",
 			LowPolyMeshes.lathe("hm_brute_beard", [Vector3(0.2, 0.1, 1.0), Vector3(0.16, -0.1, 0.9), Vector3(0.04, -0.3, 0.8)], 7, 1.0, 0.8, false, true),
@@ -204,7 +210,7 @@ static func humanize_brute(brute: Node3D, variant_id: String) -> void:
 				LowPolyMeshes.add_detail(arm, "ArmBand", block("brute_armband", Vector3(0.32, 0.09, 0.32), 0.03), armor, Vector3(0.0, 0.22, 0.0))
 			var fist: MeshInstance3D = arms.get_node_or_null("%sFistMesh" % prefix) as MeshInstance3D
 			if fist:
-				LowPolyMeshes.swap_mesh(fist, block("brute_fist", Vector3(0.30, 0.28, 0.32), 0.07), skin)
+				LowPolyMeshes.swap_mesh(fist, LowPolyMeshes.sculpted_sphere("brute_fist_sph", 0.16, 0.15, 0.17, 8, 14), skin)
 			var knuckle: MeshInstance3D = arms.get_node_or_null("%sKnuckleMesh" % prefix) as MeshInstance3D
 			if knuckle:
 				LowPolyMeshes.swap_mesh(knuckle, block("brute_knuckle", Vector3(0.32, 0.07, 0.09), 0.02), armor)
@@ -276,14 +282,16 @@ static func humanize_cultist(cultist: Node3D, variant_id: String) -> void:
 
 	# Head and face, tucked into a hood that now sits behind it
 	LowPolyMeshes.add_detail(v, "Neck", limb_mesh(0.06, 0.07, 0.14), skin, Vector3(0.0, 1.34, -0.03))
-	var head: MeshInstance3D = LowPolyMeshes.add_detail(v, "Head", blob_mesh(0.14, 0.17), skin, Vector3(0.0, 1.5, -0.04))
+	var head: MeshInstance3D = LowPolyMeshes.add_detail(v, "Head", blob_mesh(0.14, 0.17, 18), skin, Vector3(0.0, 1.5, -0.04))
 	if head:
-		LowPolyMeshes.add_detail(head, "Nose", block("cult_nose", Vector3(0.04, 0.07, 0.06), 0.012), skin, Vector3(0.0, -0.02, -0.14))
-		LowPolyMeshes.add_detail(head, "Brow", block("cult_brow", Vector3(0.2, 0.03, 0.05), 0.01), skin_dark, Vector3(0.0, 0.055, -0.115))
-		LowPolyMeshes.add_detail(head, "Jaw", block("cult_jaw", Vector3(0.17, 0.09, 0.15), 0.03), skin, Vector3(0.0, -0.11, -0.05))
-		LowPolyMeshes.add_detail(head, "Mouth", block("cult_mouth", Vector3(0.07, 0.012, 0.02), 0.004), mouth_mat, Vector3(0.0, -0.085, -0.15))
-		LowPolyMeshes.add_detail(head, "EarL", block("cult_ear", Vector3(0.03, 0.07, 0.05), 0.01), skin, Vector3(-0.14, -0.01, 0.0))
-		LowPolyMeshes.add_detail(head, "EarR", block("cult_ear", Vector3(0.03, 0.07, 0.05), 0.01), skin, Vector3(0.14, -0.01, 0.0))
+		LowPolyMeshes.add_detail(head, "Nose", LowPolyMeshes.sculpted_sphere("cult_nose_sph", 0.022, 0.038, 0.032, 8, 12), skin, Vector3(0.0, -0.02, -0.142), Vector3(14.0, 0.0, 0.0))
+		LowPolyMeshes.add_detail(head, "BrowRidge", LowPolyMeshes.sculpted_sphere("cult_brow_sph", 0.115, 0.022, 0.036, 8, 14), skin_dark, Vector3(0.0, 0.056, -0.120))
+		LowPolyMeshes.add_detail(head, "HeadJaw", LowPolyMeshes.sculpted_sphere("cult_jaw_sph", 0.098, 0.068, 0.095, 8, 14), skin, Vector3(0.0, -0.105, -0.052))
+		LowPolyMeshes.add_detail(head, "Lip_U", LowPolyMeshes.sculpted_sphere("cult_lip_sph", 0.038, 0.009, 0.014, 6, 12), mouth_mat, Vector3(0.0, -0.084, -0.142))
+		LowPolyMeshes.add_detail(head, "Cheek_L", LowPolyMeshes.sculpted_sphere("cult_cheek_sph", 0.048, 0.038, 0.038, 8, 12), skin, Vector3(-0.082, -0.032, -0.104))
+		LowPolyMeshes.add_detail(head, "Cheek_R", LowPolyMeshes.sculpted_sphere("cult_cheek_sph", 0.048, 0.038, 0.038, 8, 12), skin, Vector3(0.082, -0.032, -0.104))
+		LowPolyMeshes.add_detail(head, "Ear_L", LowPolyMeshes.sculpted_sphere("cult_ear_sph", 0.018, 0.038, 0.025, 8, 12), skin, Vector3(-0.138, -0.01, 0.0))
+		LowPolyMeshes.add_detail(head, "Ear_R", LowPolyMeshes.sculpted_sphere("cult_ear_sph", 0.018, 0.038, 0.025, 8, 12), skin, Vector3(0.138, -0.01, 0.0))
 	_hide(v, "FaceShadowMesh")
 	for eye_name in ["EyeL", "EyeR"]:
 		var eye: MeshInstance3D = v.get_node_or_null(eye_name) as MeshInstance3D

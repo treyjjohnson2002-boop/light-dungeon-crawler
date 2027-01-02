@@ -332,44 +332,73 @@ func _build_interior_structure(layout: Dictionary, zone: Dictionary) -> void:
 				_local_wall_rects.append({"pos": w_pos, "size": w_size})
 
 		if w_style == "cave_rock":
-			var inner_sign: float = 1.0 if w_pos.x < 0.0 else -1.0
-			var edge_x: float = inner_sign * (w_size.x * 0.5)
-			var outcrop_count: int = maxi(1, int(round(w_size.z / 3.4)))
+			var outcrop_count: int = maxi(2, int(round(maxf(w_size.x, w_size.z) / 2.6)))
+			var along_z: bool = w_size.z >= w_size.x
+			var span: float = w_size.z if along_z else w_size.x
+			var thick: float = w_size.x if along_z else w_size.z
 			for oi in range(outcrop_count):
 				var t: float = (float(oi) + 0.5) / float(outcrop_count)
-				var oz: float = lerpf(-w_size.z * 0.38, w_size.z * 0.38, t)
-				var rock_h: float = randf_range(1.4, minf(3.2, w_size.y * 0.65))
-				var rock_mesh: ArrayMesh = LowPolyMeshes.beveled_block(
-					"cave_outcrop",
-					Vector3(0.85, 2.2, 1.55),
-					0.16,
-					Vector2(0.72, 0.78),
-					Vector2(1.08, 1.08)
-				)
-				var rock_mi: MeshInstance3D = MeshInstance3D.new()
-				rock_mi.mesh = rock_mesh
-				rock_mi.set_surface_override_material(0, _wall_mat)
-				rock_mi.scale.y = rock_h / 2.2
-				rock_mi.position = Vector3(edge_x - inner_sign * 0.08, -w_size.y * 0.5 + rock_h * 0.5, oz)
-				rock_mi.rotation.y = randf_range(-0.22, 0.22)
-				body.add_child(rock_mi)
+				var offset_u: float = lerpf(-span * 0.42, span * 0.42, t)
+				for side_s in [-1.0, 1.0]:
+					var rock_h: float = randf_range(1.6, minf(w_size.y * 0.95, 4.2))
+					var rock_mesh: ArrayMesh = LowPolyMeshes.organic_rock(
+						"cave_outcrop_org_%d" % (oi % 4),
+						Vector3(1.25, 2.4, 2.15),
+						401 + (oi % 4) * 31,
+						0.28, 10, 16, true
+					)
+					var rock_mi: MeshInstance3D = MeshInstance3D.new()
+					rock_mi.mesh = rock_mesh
+					rock_mi.set_surface_override_material(0, _wall_mat)
+					rock_mi.scale = Vector3(randf_range(0.85, 1.25), rock_h / 2.4, randf_range(0.85, 1.25))
+					if along_z:
+						rock_mi.position = Vector3(side_s * (thick * 0.45), -w_size.y * 0.5 + rock_h * 0.46, offset_u)
+						rock_mi.rotation_degrees = Vector3(randf_range(-8.0, 8.0), randf_range(-24.0, 24.0), side_s * randf_range(-10.0, 6.0))
+					else:
+						rock_mi.position = Vector3(offset_u, -w_size.y * 0.5 + rock_h * 0.46, side_s * (thick * 0.45))
+						rock_mi.rotation_degrees = Vector3(side_s * randf_range(-10.0, 6.0), 90.0 + randf_range(-24.0, 24.0), randf_range(-8.0, 8.0))
+					body.add_child(rock_mi)
 
 			if randf() < 0.65:
+				var inner_sign: float = 1.0 if w_pos.x < 0.0 else -1.0
+				var edge_x: float = inner_sign * (w_size.x * 0.5)
 				LowPolyMeshes.add_detail(
 					body, "CaveCrystal",
 					LowPolyMeshes.crystal("cave_wall_crys", 0.22, 0.78, 5),
 					rock_crystal_mat,
-					Vector3(edge_x + inner_sign * 0.10, -w_size.y * 0.5 + 1.35, randf_range(-w_size.z * 0.25, w_size.z * 0.25)),
+					Vector3(edge_x + inner_sign * 0.14, -w_size.y * 0.5 + 1.35, randf_range(-w_size.z * 0.25, w_size.z * 0.25)),
 					Vector3(randf_range(-16.0, 16.0), 0.0, -inner_sign * 32.0)
 				)
 		elif w_style == "wall":
-			var plinth_box: BoxMesh = BoxMesh.new()
-			plinth_box.size = Vector3(w_size.x + 0.16, 0.26, w_size.z + 0.16)
-			var plinth_mi: MeshInstance3D = MeshInstance3D.new()
-			plinth_mi.mesh = plinth_box
-			plinth_mi.set_surface_override_material(0, _wall_mat)
-			plinth_mi.position = Vector3(0.0, -w_size.y * 0.5 + 0.13, 0.0)
-			body.add_child(plinth_mi)
+			# Irregular 3D protruding rough-hewn medieval stones & base rubble softening flat divider walls
+			var along_z: bool = w_size.z >= w_size.x
+			var span: float = w_size.z if along_z else w_size.x
+			var thick: float = w_size.x if along_z else w_size.z
+			var st_count: int = maxi(2, int(round(span / 1.9)))
+			var big_stone_m: ArrayMesh = LowPolyMeshes.rough_hewn_stone("int_wall_stone_a", Vector3(1.55, 0.72, thick + 0.34), 503, 0.14)
+			var rubble_m: ArrayMesh = LowPolyMeshes.organic_rock("int_wall_rubble", Vector3(0.95, 0.52, 0.85), 521, 0.26, 8, 14, true)
+			for si in range(st_count):
+				var t: float = (float(si) + 0.5) / float(st_count)
+				var u_pos: float = lerpf(-span * 0.44, span * 0.44, t)
+				for row_i in range(2):
+					var y_off: float = -w_size.y * 0.5 + 0.45 + float(row_i) * 1.45 + randf_range(-0.12, 0.12)
+					if y_off > w_size.y * 0.42:
+						continue
+					var smi: MeshInstance3D = MeshInstance3D.new()
+					smi.mesh = big_stone_m
+					smi.set_surface_override_material(0, _wall_mat)
+					smi.position = Vector3(0.0, y_off, u_pos) if along_z else Vector3(u_pos, y_off, 0.0)
+					smi.rotation_degrees = Vector3(randf_range(-2.5, 2.5), (90.0 if along_z else 0.0) + randf_range(-3.5, 3.5), randf_range(-2.5, 2.5))
+					smi.scale = Vector3(randf_range(0.85, 1.18), randf_range(0.88, 1.14), randf_range(0.96, 1.08))
+					body.add_child(smi)
+			# Organic corner rubble stones at both ends of divider wall
+			for end_s in [-1.0, 1.0]:
+				var rmi: MeshInstance3D = MeshInstance3D.new()
+				rmi.mesh = rubble_m
+				rmi.set_surface_override_material(0, _wall_mat)
+				rmi.position = Vector3(randf_range(-0.18, 0.18), -w_size.y * 0.5 + 0.22, end_s * (span * 0.5 + 0.15)) if along_z else Vector3(end_s * (span * 0.5 + 0.15), -w_size.y * 0.5 + 0.22, randf_range(-0.18, 0.18))
+				rmi.rotation_degrees = Vector3(randf_range(-8.0, 8.0), randf_range(0.0, 360.0), randf_range(-8.0, 8.0))
+				body.add_child(rmi)
 
 	for d_spec in layout.get("doors", []):
 		var door: ChamberDoor = ChamberDoor.new()

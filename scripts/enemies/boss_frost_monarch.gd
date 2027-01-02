@@ -328,7 +328,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 				health.external_invulnerable = false
 				_state = State.NOVA_CHARGE
 				_state_timer = 0.72
-				_telegraph_ring.visible = true
+				_telegraph_ring.visible = false
 		State.CHASE:
 			var steer: Vector3 = compute_avoidance_direction(dir, delta, 3.0, 0.85)
 			_face_direction(steer, delta)
@@ -341,14 +341,14 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 				if dist < 4.4 and _attack_counter % 2 == 0:
 					_state = State.SLAM_WINDUP
 					_state_timer = 0.88
-					_telegraph_ring.visible = true
+					_telegraph_ring.visible = false
 				elif dist < 6.0 and _attack_counter % 3 == 1:
 					_state = State.GLIDE_WINDUP
 					_state_timer = 0.50
 				elif phase >= 2 and _attack_counter % 4 == 0:
 					_state = State.NOVA_CHARGE
 					_state_timer = 0.70
-					_telegraph_ring.visible = true
+					_telegraph_ring.visible = false
 				else:
 					_state = State.LANCE_CHARGE
 					_state_timer = 0.58
@@ -362,7 +362,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 			if _state_timer <= 0.0:
 				_state = State.GLIDE_STRIKE
 				_state_timer = 0.28
-				_cleave_mesh.visible = true
+				_cleave_mesh.visible = false
 				_cleave_hitbox.activate()
 				SoundManager.play_sfx_at("cast_frost", global_position, 0.9, 1.05, 0.05)
 		State.GLIDE_STRIKE:
@@ -392,7 +392,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 				_state = State.SLAM_STRIKE
 				_state_timer = 0.22
 				_telegraph_ring.visible = false
-				_shockwave_mesh.visible = true
+				_shockwave_mesh.visible = false
 				_shockwave_mesh.scale = Vector3(0.4, 1.0, 0.4)
 				_slam_hitbox.activate()
 				GameState.request_camera_shake(0.48, 0.30)

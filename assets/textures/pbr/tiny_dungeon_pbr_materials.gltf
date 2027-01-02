@@ -1,0 +1,524 @@
+﻿{
+    "asset":  {
+                  "version":  "2.0",
+                  "generator":  "Tiny Dungeon Engine-Agnostic AI PBR \u0026 ORM Pipeline"
+              },
+    "samplers":  [
+                     {
+                         "wrapT":  10497,
+                         "wrapS":  10497,
+                         "magFilter":  9729,
+                         "minFilter":  9987
+                     }
+                 ],
+    "images":  [
+                   {
+                       "uri":  "forged_steel/albedo.png"
+                   },
+                   {
+                       "uri":  "forged_steel/normal.png"
+                   },
+                   {
+                       "uri":  "forged_steel/orm.png"
+                   },
+                   {
+                       "uri":  "aged_gold/albedo.png"
+                   },
+                   {
+                       "uri":  "aged_gold/normal.png"
+                   },
+                   {
+                       "uri":  "aged_gold/orm.png"
+                   },
+                   {
+                       "uri":  "worn_leather/albedo.png"
+                   },
+                   {
+                       "uri":  "worn_leather/normal.png"
+                   },
+                   {
+                       "uri":  "worn_leather/orm.png"
+                   },
+                   {
+                       "uri":  "woven_cloth/albedo.png"
+                   },
+                   {
+                       "uri":  "woven_cloth/normal.png"
+                   },
+                   {
+                       "uri":  "woven_cloth/orm.png"
+                   },
+                   {
+                       "uri":  "dungeon_stone/albedo.png"
+                   },
+                   {
+                       "uri":  "dungeon_stone/normal.png"
+                   },
+                   {
+                       "uri":  "dungeon_stone/orm.png"
+                   },
+                   {
+                       "uri":  "aged_wood/albedo.png"
+                   },
+                   {
+                       "uri":  "aged_wood/normal.png"
+                   },
+                   {
+                       "uri":  "aged_wood/orm.png"
+                   },
+                   {
+                       "uri":  "human_skin/albedo.png"
+                   },
+                   {
+                       "uri":  "human_skin/normal.png"
+                   },
+                   {
+                       "uri":  "human_skin/orm.png"
+                   },
+                   {
+                       "uri":  "aged_bone/albedo.png"
+                   },
+                   {
+                       "uri":  "aged_bone/normal.png"
+                   },
+                   {
+                       "uri":  "aged_bone/orm.png"
+                   },
+                   {
+                       "uri":  "dark_chitin/albedo.png"
+                   },
+                   {
+                       "uri":  "dark_chitin/normal.png"
+                   },
+                   {
+                       "uri":  "dark_chitin/orm.png"
+                   },
+                   {
+                       "uri":  "dark_obsidian/albedo.png"
+                   },
+                   {
+                       "uri":  "dark_obsidian/normal.png"
+                   },
+                   {
+                       "uri":  "dark_obsidian/orm.png"
+                   },
+                   {
+                       "uri":  "hair_fur/albedo.png"
+                   },
+                   {
+                       "uri":  "hair_fur/normal.png"
+                   },
+                   {
+                       "uri":  "hair_fur/orm.png"
+                   },
+                   {
+                       "uri":  "mossy_flagstone/albedo.png"
+                   },
+                   {
+                       "uri":  "mossy_flagstone/normal.png"
+                   },
+                   {
+                       "uri":  "mossy_flagstone/orm.png"
+                   }
+               ],
+    "textures":  [
+                     {
+                         "sampler":  0,
+                         "source":  0
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  1
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  2
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  3
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  4
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  5
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  6
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  7
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  8
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  9
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  10
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  11
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  12
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  13
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  14
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  15
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  16
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  17
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  18
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  19
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  20
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  21
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  22
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  23
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  24
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  25
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  26
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  27
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  28
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  29
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  30
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  31
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  32
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  33
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  34
+                     },
+                     {
+                         "sampler":  0,
+                         "source":  35
+                     }
+                 ],
+    "materials":  [
+                      {
+                          "pbrMetallicRoughness":  {
+                                                       "roughnessFactor":  1,
+                                                       "baseColorTexture":  {
+                                                                                "index":  0
+                                                                            },
+                                                       "metallicFactor":  1,
+                                                       "metallicRoughnessTexture":  {
+                                                                                        "index":  2
+                                                                                    }
+                                                   },
+                          "name":  "forged_steel",
+                          "occlusionTexture":  {
+                                                   "strength":  1,
+                                                   "index":  2
+                                               },
+                          "normalTexture":  {
+                                                "scale":  1,
+                                                "index":  1
+                                            }
+                      },
+                      {
+                          "pbrMetallicRoughness":  {
+                                                       "roughnessFactor":  1,
+                                                       "baseColorTexture":  {
+                                                                                "index":  3
+                                                                            },
+                                                       "metallicFactor":  1,
+                                                       "metallicRoughnessTexture":  {
+                                                                                        "index":  5
+                                                                                    }
+                                                   },
+                          "name":  "aged_gold",
+                          "occlusionTexture":  {
+                                                   "strength":  1,
+                                                   "index":  5
+                                               },
+                          "normalTexture":  {
+                                                "scale":  1,
+                                                "index":  4
+                                            }
+                      },
+                      {
+                          "pbrMetallicRoughness":  {
+                                                       "roughnessFactor":  1,
+                                                       "baseColorTexture":  {
+                                                                                "index":  6
+                                                                            },
+                                                       "metallicFactor":  0,
+                                                       "metallicRoughnessTexture":  {
+                                                                                        "index":  8
+                                                                                    }
+                                                   },
+                          "name":  "worn_leather",
+                          "occlusionTexture":  {
+                                                   "strength":  1,
+                                                   "index":  8
+                                               },
+                          "normalTexture":  {
+                                                "scale":  1,
+                                                "index":  7
+                                            }
+                      },
+                      {
+                          "pbrMetallicRoughness":  {
+                                                       "roughnessFactor":  1,
+                                                       "baseColorTexture":  {
+                                                                                "index":  9
+                                                                            },
+                                                       "metallicFactor":  0,
+                                                       "metallicRoughnessTexture":  {
+                                                                                        "index":  11
+                                                                                    }
+                                                   },
+                          "name":  "woven_cloth",
+                          "occlusionTexture":  {
+                                                   "strength":  1,
+                                                   "index":  11
+                                               },
+                          "normalTexture":  {
+                                                "scale":  1,
+                                                "index":  10
+                                            }
+                      },
+                      {
+                          "pbrMetallicRoughness":  {
+                                                       "roughnessFactor":  1,
+                                                       "baseColorTexture":  {
+                                                                                "index":  12
+                                                                            },
+                                                       "metallicFactor":  0,
+                                                       "metallicRoughnessTexture":  {
+                                                                                        "index":  14
+                                                                                    }
+                                                   },
+                          "name":  "dungeon_stone",
+                          "occlusionTexture":  {
+                                                   "strength":  1,
+                                                   "index":  14
+                                               },
+                          "normalTexture":  {
+                                                "scale":  1,
+                                                "index":  13
+                                            }
+                      },
+                      {
+                          "pbrMetallicRoughness":  {
+                                                       "roughnessFactor":  1,
+                                                       "baseColorTexture":  {
+                                                                                "index":  15
+                                                                            },
+                                                       "metallicFactor":  0,
+                                                       "metallicRoughnessTexture":  {
+                                                                                        "index":  17
+                                                                                    }
+                                                   },
+                          "name":  "aged_wood",
+                          "occlusionTexture":  {
+                                                   "strength":  1,
+                                                   "index":  17
+                                               },
+                          "normalTexture":  {
+                                                "scale":  1,
+                                                "index":  16
+                                            }
+                      },
+                      {
+                          "pbrMetallicRoughness":  {
+                                                       "roughnessFactor":  1,
+                                                       "baseColorTexture":  {
+                                                                                "index":  18
+                                                                            },
+                                                       "metallicFactor":  0,
+                                                       "metallicRoughnessTexture":  {
+                                                                                        "index":  20
+                                                                                    }
+                                                   },
+                          "name":  "human_skin",
+                          "occlusionTexture":  {
+                                                   "strength":  1,
+                                                   "index":  20
+                                               },
+                          "normalTexture":  {
+                                                "scale":  1,
+                                                "index":  19
+                                            }
+                      },
+                      {
+                          "pbrMetallicRoughness":  {
+                                                       "roughnessFactor":  1,
+                                                       "baseColorTexture":  {
+                                                                                "index":  21
+                                                                            },
+                                                       "metallicFactor":  0,
+                                                       "metallicRoughnessTexture":  {
+                                                                                        "index":  23
+                                                                                    }
+                                                   },
+                          "name":  "aged_bone",
+                          "occlusionTexture":  {
+                                                   "strength":  1,
+                                                   "index":  23
+                                               },
+                          "normalTexture":  {
+                                                "scale":  1,
+                                                "index":  22
+                                            }
+                      },
+                      {
+                          "pbrMetallicRoughness":  {
+                                                       "roughnessFactor":  1,
+                                                       "baseColorTexture":  {
+                                                                                "index":  24
+                                                                            },
+                                                       "metallicFactor":  1,
+                                                       "metallicRoughnessTexture":  {
+                                                                                        "index":  26
+                                                                                    }
+                                                   },
+                          "name":  "dark_chitin",
+                          "occlusionTexture":  {
+                                                   "strength":  1,
+                                                   "index":  26
+                                               },
+                          "normalTexture":  {
+                                                "scale":  1,
+                                                "index":  25
+                                            }
+                      },
+                      {
+                          "pbrMetallicRoughness":  {
+                                                       "roughnessFactor":  1,
+                                                       "baseColorTexture":  {
+                                                                                "index":  27
+                                                                            },
+                                                       "metallicFactor":  1,
+                                                       "metallicRoughnessTexture":  {
+                                                                                        "index":  29
+                                                                                    }
+                                                   },
+                          "name":  "dark_obsidian",
+                          "occlusionTexture":  {
+                                                   "strength":  1,
+                                                   "index":  29
+                                               },
+                          "normalTexture":  {
+                                                "scale":  1,
+                                                "index":  28
+                                            }
+                      },
+                      {
+                          "pbrMetallicRoughness":  {
+                                                       "roughnessFactor":  1,
+                                                       "baseColorTexture":  {
+                                                                                "index":  30
+                                                                            },
+                                                       "metallicFactor":  0,
+                                                       "metallicRoughnessTexture":  {
+                                                                                        "index":  32
+                                                                                    }
+                                                   },
+                          "name":  "hair_fur",
+                          "occlusionTexture":  {
+                                                   "strength":  1,
+                                                   "index":  32
+                                               },
+                          "normalTexture":  {
+                                                "scale":  1,
+                                                "index":  31
+                                            }
+                      },
+                      {
+                          "pbrMetallicRoughness":  {
+                                                       "roughnessFactor":  1,
+                                                       "baseColorTexture":  {
+                                                                                "index":  33
+                                                                            },
+                                                       "metallicFactor":  0,
+                                                       "metallicRoughnessTexture":  {
+                                                                                        "index":  35
+                                                                                    }
+                                                   },
+                          "name":  "mossy_flagstone",
+                          "occlusionTexture":  {
+                                                   "strength":  1,
+                                                   "index":  35
+                                               },
+                          "normalTexture":  {
+                                                "scale":  1,
+                                                "index":  34
+                                            }
+                      }
+                  ]
+}

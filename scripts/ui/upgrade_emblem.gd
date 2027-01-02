@@ -200,5 +200,28 @@ func _draw() -> void:
 			draw_circle(c + Vector2(r * 0.24, -r * 0.22), r * 0.09, bright_col)
 			draw_circle(c + Vector2(-r * 0.08, r * 0.04), r * 0.10, bright_col)
 
+		"element_void":
+			# Dark singularity core + orbiting magenta-violet rift rings
+			draw_circle(c, r * 0.42, Color(0.55, 0.12, 0.88, 0.65))
+			draw_circle(c, r * 0.25, Color(0.04, 0.01, 0.10, 1.0))
+			draw_arc(c, r * 0.46, _time * 1.4, _time * 1.4 + PI * 1.2, 16, bright_col, 2.8, true)
+			draw_arc(c, r * 0.30, -_time * 1.8, -_time * 1.8 + PI * 1.1, 14, main_col, 2.2, true)
+
+		"elemental_boost":
+			# 5-point elemental resonance star (Fire, Frost, Lightning, Poison, Void)
+			var cols: Array = [
+				Color(1.0, 0.44, 0.12, 1.0),
+				Color(0.55, 0.94, 1.0, 1.0),
+				Color(0.62, 0.24, 1.0, 1.0),
+				Color(0.36, 0.98, 0.24, 1.0),
+				Color(0.78, 0.18, 1.0, 1.0),
+			]
+			for i in range(5):
+				var ang: float = _time * 0.6 + float(i) * (TAU / 5.0) - PI * 0.5
+				var pos: Vector2 = c + Vector2(cos(ang), sin(ang)) * (r * 0.42)
+				draw_line(c, pos, cols[i], 2.2, true)
+				draw_circle(pos, r * 0.14, cols[i])
+			draw_circle(c, r * 0.18, bright_col)
+
 		_:
 			draw_circle(c, r * 0.35, main_col)

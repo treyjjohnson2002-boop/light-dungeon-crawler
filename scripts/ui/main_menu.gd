@@ -5,8 +5,10 @@ extends Control
 ## - Slim translucent right-side drawer opens on demand for Starter Shop, Cosmetics, and Trophies.
 
 @onready var cave_viewport_container: SubViewportContainer = $CaveViewportContainer
+@onready var cave_viewport: SubViewport = $CaveViewportContainer/CaveViewport
 @onready var cave_scene: MenuCaveScene = $CaveViewportContainer/CaveViewport/MenuCaveScene
 @onready var trophy_viewport_container: SubViewportContainer = $TrophyViewportContainer
+@onready var trophy_viewport: SubViewport = $TrophyViewportContainer/TrophyViewport
 @onready var trophy_hall_scene: MenuTrophyHallScene = $TrophyViewportContainer/TrophyViewport/MenuTrophyHallScene
 
 @onready var treasury_label: Label = $TopBar/HeaderVBox/TreasuryLabel
@@ -58,6 +60,20 @@ func _ready() -> void:
 	GameState.clear_mobile_inputs()
 	GameState.carried_run_state = {}
 
+	if GameState.is_mobile_platform():
+		# iOS Safari WebGL2 (Metal ANGLE) can black out SubViewports when 4x MSAA + FXAA
+		# offscreen FBOs are active alongside dense cabin furniture & upgrades.
+		var root_vp: Viewport = get_viewport()
+		if root_vp:
+			root_vp.msaa_3d = Viewport.MSAA_DISABLED
+			root_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
+			root_vp.use_hdr_2d = false
+		for svp in [cave_viewport, trophy_viewport]:
+			if svp:
+				svp.msaa_3d = SubViewport.MSAA_DISABLED
+				svp.screen_space_aa = SubViewport.SCREEN_SPACE_AA_DISABLED
+				svp.use_hdr_2d = false
+
 	_setup_mobile_menu_controls()
 	_setup_menu_spunk_ui()
 	_setup_cabin_explore_ui()
@@ -90,6 +106,9 @@ func _ready() -> void:
 	side_drawer.visible = false
 	_apply_mobile_safe_areas()
 	_refresh_all()
+	if GameState.return_to_cabin_on_menu:
+		GameState.return_to_cabin_on_menu = false
+		call_deferred("_enter_cabin_explore_mode")
 
 
 func _exit_tree() -> void:
@@ -107,6 +126,10 @@ func _setup_cabin_explore_ui() -> void:
 	_cabin_overlay.pause_dungeon_requested.connect(_on_cabin_dungeon_launch_requested)
 	_cabin_overlay.pause_stash_requested.connect(_on_cabin_stash_requested)
 	_cabin_overlay.pause_cosmetics_requested.connect(_on_cabin_cosmetics_requested)
+	_cabin_overlay.training_grounds_requested.connect(func() -> void:
+		_exit_cabin_explore_mode()
+		_launch_training_grounds()
+	)
 	_cabin_overlay.quit_requested.connect(_on_quit_pressed)
 	_cabin_overlay.shop_closed.connect(_on_cabin_modal_closed)
 	_cabin_overlay.armory_closed.connect(_on_cabin_modal_closed)
@@ -135,8 +158,6 @@ func _setup_cabin_explore_ui() -> void:
 
 
 func _on_cabin_progress_changed() -> void:
-	if trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
-		trophy_hall_scene.refresh_cabin_visuals()
 	if _cabin_overlay != null and _cabin_overlay.is_shop_open():
 		_cabin_overlay.refresh_shop()
 	_update_scene_caption()
@@ -584,6 +605,16 @@ func _setup_menu_spunk_ui() -> void:
 	for q_btn in [camera_mode_button, _touch_mode_button, _audio_mode_button, quit_button]:
 		if q_btn:
 			_style_menu_button(q_btn, Color(0.78, 0.68, 0.44, 0.85), false, 11)
+	if quick_actions_row and quick_actions_row.get_node_or_null("TrainingGroundsBtn") == null:
+		var tg_btn: Button = Button.new()
+		tg_btn.name = "TrainingGroundsBtn"
+		tg_btn.text = "⚔ Dummies"
+		tg_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tg_btn.custom_minimum_size = Vector2(0, 34)
+		tg_btn.pressed.connect(_launch_training_grounds)
+		_style_menu_button(tg_btn, Color(0.84, 0.44, 1.0, 0.92), false, 11)
+		quick_actions_row.add_child(tg_btn)
+		quick_actions_row.move_child(tg_btn, 0)
 	if reset_progress_button:
 		_style_menu_button(reset_progress_button, Color(0.96, 0.42, 0.36, 0.85), false, 11)
 
@@ -652,11 +683,15 @@ func _apply_background_mode(show_trophies: bool) -> void:
 	_showing_trophy_bg = show_trophies
 	if cave_viewport_container:
 		cave_viewport_container.visible = not show_trophies
+	if cave_viewport:
+		cave_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED if show_trophies else SubViewport.UPDATE_ALWAYS
 	if trophy_viewport_container:
 		trophy_viewport_container.visible = show_trophies
+	if trophy_viewport:
+		trophy_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if show_trophies else SubViewport.UPDATE_DISABLED
 	if show_trophies and trophy_hall_scene != null and is_instance_valid(trophy_hall_scene):
 		trophy_hall_scene.refresh_trophies()
-		trophy_hall_scene.refresh_cabin_visuals()
+		trophy_hall_scene.request_refresh_cabin_visuals()
 		trophy_hall_scene.focus_trophy(_focused_trophy_id)
 	SoundManager.set_ambient_theme(("cabin_interior" if show_trophies else "menu_cave"), false)
 	_update_scene_caption()
@@ -674,7 +709,7 @@ func _update_scene_caption() -> void:
 			GameState.get_placed_furniture_count(),
 		]
 	else:
-		scene_caption_label.text = "Preparing at the Whispering Cave Mouth..."
+		scene_caption_label.text = "Camped in the Ruined Castle Alley — The Four Fortresses Loom Ahead..."
 
 
 func _refresh_all() -> void:
@@ -753,6 +788,7 @@ func _refresh_hero_preview() -> void:
 			GameState.equipped_aura
 		)
 
+	var cls_name: String = str(GameState.get_hero_class_def()["name"])
 	var cape_name: String = str(GameState.get_cape_cosmetic()["name"])
 	var aura_name: String = str(GameState.get_aura_cosmetic()["name"])
 	var starters_txt: String = "%d Pot" % (1 + extra_potions)
@@ -765,7 +801,7 @@ func _refresh_hero_preview() -> void:
 	if not preview_relic.is_empty():
 		starters_txt += ", " + str(preview_relic["name"])
 
-	loadout_summary_label.text = "%s  |  %s  |  %s" % [cape_name, aura_name, starters_txt]
+	loadout_summary_label.text = "%s  |  %s  |  %s  |  %s" % [cls_name, cape_name, aura_name, starters_txt]
 
 
 func _refresh_difficulty_buttons() -> void:
@@ -785,8 +821,7 @@ func _refresh_difficulty_buttons() -> void:
 		btn.disabled = not is_unlocked
 		btn.tooltip_text = "Tier %d: %s — %s" % [t_num, t_name, str(tier_info["summary"])]
 		if is_unlocked:
-			var short_name: String = t_name.left(4) if t_name.length() > 7 else t_name
-			btn.text = ("★ " + short_name) if is_selected else short_name
+			btn.text = ("★ " + t_name) if is_selected else t_name
 			btn.add_theme_color_override("font_color", tier_info["color"])
 			var chosen: int = t_num
 			btn.pressed.connect(func() -> void: _on_difficulty_clicked(chosen))
@@ -797,7 +832,7 @@ func _refresh_difficulty_buttons() -> void:
 
 func _refresh_tab_buttons() -> void:
 	starter_tab_btn.text = "Shop"
-	cosmetics_tab_btn.text = "Cosmetics"
+	cosmetics_tab_btn.text = "Hero & Class"
 	trophy_tab_btn.text = "Trophies"
 	if settings_tab_btn:
 		settings_tab_btn.text = "Settings"
@@ -833,8 +868,8 @@ func _refresh_shop() -> void:
 		shop_hint_label.text = "Permanent bag upgrades & run starter gear:"
 		_populate_starter_shop()
 	elif _active_tab == "cosmetics":
-		drawer_title_label.text = "Hero Cosmetics"
-		shop_hint_label.text = "Customize your knight's cloak, crest & aura:"
+		drawer_title_label.text = "Hero & Class"
+		shop_hint_label.text = "Pick your class, eyes, hair, headgear, cloak & aura:"
 		_populate_cosmetics_shop()
 	elif _active_tab == "settings":
 		drawer_title_label.text = "Settings"
@@ -961,6 +996,11 @@ func _populate_settings_tab() -> void:
 				SoundManager.play_sfx("ui_click", 0.75, 1.06, 0.03)
 	)
 	_add_settings_slider(
+		"Background Music", 0.0, 1.0, 0.05, GameState.music_volume,
+		func(v: float) -> void: GameState.set_music_volume(v, false),
+		func(v: float) -> void: GameState.set_music_volume(v, true)
+	)
+	_add_settings_slider(
 		"Ambient Environment", 0.0, 1.0, 0.05, GameState.ambient_volume,
 		func(v: float) -> void: GameState.set_ambient_volume(v, false),
 		func(v: float) -> void: GameState.set_ambient_volume(v, true)
@@ -1077,7 +1117,100 @@ func _populate_starter_shop() -> void:
 		shop_list.add_child(btn)
 
 
+func _add_option_pill_grid(title: String, items: Array, active_id: String, on_select: Callable) -> void:
+	_add_settings_section_header(title, Color(0.95, 0.86, 0.56, 1.0))
+	var grid: GridContainer = GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	shop_list.add_child(grid)
+	for entry in items:
+		var oid: String = str(entry["id"])
+		var is_sel: bool = (oid == active_id)
+		var b: Button = Button.new()
+		b.text = str(entry["name"])
+		b.custom_minimum_size = Vector2(0, 30)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_style_menu_button(b, Color(1.0, 0.84, 0.36, 1.0), is_sel, 11)
+		var chosen: String = oid
+		b.pressed.connect(func() -> void:
+			SoundManager.play_sfx("ui_click", 0.68, 1.06, 0.03)
+			on_select.call(chosen)
+		)
+		grid.add_child(b)
+
+
+func _add_color_swatch_row(title: String, items: Array, active_id: String, on_select: Callable) -> void:
+	_add_settings_section_header(title, Color(0.78, 0.88, 1.0, 1.0))
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	shop_list.add_child(row)
+	for entry in items:
+		var cid: String = str(entry["id"])
+		var col: Color = entry["color"]
+		var is_sel: bool = (cid == active_id)
+		var b: Button = Button.new()
+		b.custom_minimum_size = Vector2(34, 30)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.focus_mode = Control.FOCUS_NONE
+		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		b.tooltip_text = str(entry["name"])
+		b.text = "✓" if is_sel else ""
+		b.add_theme_font_size_override("font_size", 13)
+		b.add_theme_color_override("font_color", Color(0.08, 0.08, 0.12, 1.0) if col.get_luminance() > 0.55 else Color(1.0, 1.0, 1.0, 1.0))
+		var sb: StyleBoxFlat = StyleBoxFlat.new()
+		sb.bg_color = col
+		sb.border_width_left = 3 if is_sel else 1
+		sb.border_width_top = 3 if is_sel else 1
+		sb.border_width_right = 3 if is_sel else 1
+		sb.border_width_bottom = 3 if is_sel else 1
+		sb.border_color = Color(1.0, 0.90, 0.38, 1.0) if is_sel else Color(0.15, 0.14, 0.22, 0.85)
+		sb.corner_radius_top_left = 8
+		sb.corner_radius_top_right = 8
+		sb.corner_radius_bottom_left = 8
+		sb.corner_radius_bottom_right = 8
+		var sb_hov: StyleBoxFlat = sb.duplicate()
+		sb_hov.border_color = Color(1.0, 1.0, 1.0, 0.95)
+		b.add_theme_stylebox_override("normal", sb)
+		b.add_theme_stylebox_override("hover", sb_hov)
+		b.add_theme_stylebox_override("pressed", sb_hov)
+		var chosen: String = cid
+		b.pressed.connect(func() -> void:
+			SoundManager.play_sfx("ui_click", 0.68, 1.08, 0.03)
+			on_select.call(chosen)
+		)
+		row.add_child(b)
+
+
 func _populate_cosmetics_shop() -> void:
+	# 1. Hero Class selector
+	_add_settings_section_header("Hero Class", Color(1.0, 0.84, 0.42, 1.0))
+	for cls_entry in GameState.HERO_CLASSES:
+		var cls_id: String = str(cls_entry["id"])
+		var is_active: bool = (GameState.hero_class == cls_id)
+		var accent: Color = cls_entry["accent"]
+		var btn: Button = _make_drawer_button(46)
+		var tag: String = "[ACTIVE ✓]" if is_active else "[SELECT]"
+		btn.text = "%s %s — %s\n%s" % [tag, str(cls_entry["name"]), str(cls_entry["title"]), str(cls_entry["summary"])]
+		btn.add_theme_color_override("font_color", accent.lerp(Color.WHITE, 0.32) if is_active else Color(0.88, 0.90, 0.96, 1.0))
+		if is_active:
+			_style_menu_button(btn, accent, true, 12)
+		var chosen_cls: String = cls_id
+		btn.pressed.connect(func() -> void:
+			var res: Dictionary = GameState.set_hero_class(chosen_cls)
+			SoundManager.play_sfx("ui_click", 0.72, 1.06, 0.03)
+			_show_feedback(str(res.get("message", "")), accent.lerp(Color.WHITE, 0.25))
+		)
+		shop_list.add_child(btn)
+
+	# 2. Customizable Look: Headgear, Hair Style, Skin Tone, Hair Color, Eye Color
+	_add_option_pill_grid("Headgear", GameState.HERO_HEADGEAR_STYLES, GameState.hero_headgear, GameState.set_hero_headgear)
+	_add_option_pill_grid("Hair Style", GameState.HERO_HAIR_STYLES, GameState.hero_hair_style, GameState.set_hero_hair_style)
+	_add_color_swatch_row("Eye Color", GameState.HERO_EYE_COLORS, GameState.hero_eye_color, GameState.set_hero_eye_color)
+	_add_color_swatch_row("Hair Color", GameState.HERO_HAIR_COLORS, GameState.hero_hair_color, GameState.set_hero_hair_color)
+	_add_color_swatch_row("Skin Tone", GameState.HERO_SKIN_TONES, GameState.hero_skin_tone, GameState.set_hero_skin_tone)
+
+	# 3. Cloaks & Crests
 	var cape_hdr: Label = Label.new()
 	cape_hdr.text = "— Cloaks & Crests —"
 	cape_hdr.add_theme_font_size_override("font_size", 12)
@@ -1359,6 +1492,14 @@ func _on_play_pressed() -> void:
 
 
 func _launch_selected_dungeon() -> void:
+	GameState.training_grounds_active = false
+	SoundManager.play_sfx("ui_click", 0.76, 1.08, 0.02)
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://scenes/loading_screen.tscn")
+
+
+func _launch_training_grounds() -> void:
+	GameState.training_grounds_active = true
 	SoundManager.play_sfx("ui_click", 0.76, 1.08, 0.02)
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/loading_screen.tscn")

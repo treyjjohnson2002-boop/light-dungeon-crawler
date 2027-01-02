@@ -38,11 +38,15 @@ var _poison_timer: float = 0.0
 var _poison_dps: int = 6
 var _poison_tick_accum: float = 0.0
 var _shock_timer: float = 0.0
+var _void_timer: float = 0.0
+var _void_dps: int = 7
+var _void_tick_accum: float = 0.0
 var _death_timer: float = 0.0
 var _body_material: StandardMaterial3D
 var _leg_pivot_l: Node3D
 var _leg_pivot_r: Node3D
 var _cape_pivot: Node3D
+var _skinned_rig: SkinnedModelRig = null
 var _status_vfx_node: Node3D = null
 var _status_vfx_elem: String = ""
 var _avoid_sign: float = 1.0
@@ -50,12 +54,16 @@ var _avoid_commit_timer: float = 0.0
 var _stuck_check_timer: float = 0.0
 var _stuck_flank_timer: float = 0.0
 var _last_progress_pos: Vector3 = Vector3.ZERO
+var _voice_cooldown: float = 0.0
+var _has_aggro_barked: bool = false
+var _prev_enemy_step_idx: int = -1
 
 
 func _ready() -> void:
 	add_to_group("enemies")
 	_avoid_sign = 1.0 if randf() < 0.5 else -1.0
 	_last_progress_pos = global_position
+	_voice_cooldown = randf_range(2.2, 5.2)
 	_apply_variant_config()
 	_upgrade_visual_model()
 	RealismPass.enhance_enemy(self)
@@ -68,10 +76,20 @@ func _ready() -> void:
 	health.health_changed.connect(_on_health_changed)
 	health.damaged.connect(_on_damaged)
 	health.died.connect(_on_died)
+	if has_signal("phase_changed"):
+		connect("phase_changed", _on_boss_phase_changed)
 
 	if hp_label:
 		hp_label.visible = show_hp_label
 	_on_enemy_ready()
+	# Run RealismPass a second time after _on_enemy_ready() so bosses & custom enemies
+	# that construct their 3D visual hierarchy inside _on_enemy_ready() also receive
+	# full 2K PBR, SSS, chitin clearcoat, obsidian, and bone shaders!
+	RealismPass.enhance_enemy(self)
+	# Auto-mount a drop-in rigged .glb model if one exists in assets/models/enemies/ or bosses/
+	var model_cat: String = "bosses" if is_boss else "enemies"
+	var model_key: String = trophy_category if not trophy_category.is_empty() else name.to_lower()
+	_skinned_rig = SkinnedModelRig.try_attach(visual, model_cat, model_key, variant_id, 3.2 if is_boss else 1.85, model_key)
 	_update_hp_label()
 
 
@@ -101,6 +119,7 @@ func _physics_process(delta: float) -> void:
 
 	var target: Node3D = GameState.get_nearest_player(global_position)
 	_tick_ai(delta, target)
+	_tick_enemy_voice(delta, target)
 
 	if _knockback_velocity.length_squared() > 0.01:
 		velocity.x += _knockback_velocity.x
@@ -116,12 +135,81 @@ func _physics_process(delta: float) -> void:
 	_update_walk_motion(delta)
 
 
+func get_sound_profile() -> String:
+	match trophy_category:
+		"rusher", "boss_skeleton":
+			return "bone"
+		"spider", "boss_spider", "boss_serpent":
+			return "chitin"
+		"arcane_golem", "boss_warden", "boss_forge_titan", "boss_frost_monarch", "boss_briar_archon", "boss_storm_chimera":
+			return "stone"
+		"void_wraith", "shadow_assassin", "boss_void_reaper", "boss_cultist_god":
+			return "void"
+		"goblin_sapper":
+			return "goblin"
+		"ember_hound":
+			return "hound"
+		"cultist", "plague_alchemist":
+			return "cultist"
+		"brute":
+			return "brute"
+	var lower_name: String = enemy_name.to_lower()
+	if "skeleton" in lower_name or "bone" in lower_name:
+		return "bone"
+	if "spider" in lower_name or "weaver" in lower_name or "widow" in lower_name or "serpent" in lower_name:
+		return "chitin"
+	if "goblin" in lower_name:
+		return "goblin"
+	if "hound" in lower_name:
+		return "hound"
+	if "cultist" in lower_name or "warlock" in lower_name or "alchemist" in lower_name:
+		return "cultist"
+	if "void" in lower_name or "wraith" in lower_name or "shadow" in lower_name:
+		return "void"
+	if "golem" in lower_name or "titan" in lower_name or "colossus" in lower_name:
+		return "stone"
+	return "brute"
+
+
+func _tick_enemy_voice(delta: float, target: Node3D) -> void:
+	if target == null or health.is_dead:
+		return
+	var dist: float = global_position.distance_to(target.global_position)
+	var aggro_range: float = 22.0 if is_boss else 14.5
+	if not _has_aggro_barked and dist <= aggro_range:
+		_has_aggro_barked = true
+		_voice_cooldown = randf_range(4.4, 8.0)
+		if is_boss:
+			SoundManager.play_sfx_at("boss_roar", global_position, 0.90, 0.92, 0.05, 1.4)
+		else:
+			SoundManager.play_enemy_voice(get_sound_profile(), global_position, false, 0.90)
+		return
+	if _has_aggro_barked and dist <= (24.0 if is_boss else 16.5):
+		_voice_cooldown -= delta
+		if _voice_cooldown <= 0.0:
+			_voice_cooldown = randf_range(5.4, 9.8)
+			SoundManager.play_enemy_voice(get_sound_profile(), global_position, is_boss, 0.84 if is_boss else 0.72)
+
+
+func _on_boss_phase_changed(new_phase: int) -> void:
+	if new_phase >= 2:
+		SoundManager.play_sfx_at("boss_roar", global_position, 1.0, 0.92, 0.04, 0.25)
+		SoundManager.play_enemy_voice(get_sound_profile(), global_position, true, 1.05)
+
+
 func _update_walk_motion(delta: float) -> void:
 	if visual == null:
 		return
 	var horiz_speed: float = Vector2(velocity.x, velocity.z).length()
+	if _skinned_rig != null and is_instance_valid(_skinned_rig):
+		_skinned_rig.tick_locomotion(delta, horiz_speed, horiz_speed > move_speed * 1.15, not is_on_floor())
+		return
 	if horiz_speed > 0.3:
 		_walk_phase += delta * clampf(horiz_speed * 2.1, 5.5, 13.5)
+		var step_idx: int = int(floor(_walk_phase / PI))
+		if step_idx != _prev_enemy_step_idx and is_on_floor():
+			_prev_enemy_step_idx = step_idx
+			SoundManager.play_enemy_step(get_sound_profile(), global_position, is_boss)
 		visual.position.y = lerpf(visual.position.y, absf(sin(_walk_phase)) * 0.055, 12.0 * delta)
 		if _leg_pivot_l and _leg_pivot_r:
 			var stride: float = sin(_walk_phase) * 0.5
@@ -248,6 +336,8 @@ func get_speed_multiplier() -> float:
 		return 0.48
 	if _shock_timer > 0.0:
 		return 0.74
+	if _void_timer > 0.0:
+		return 0.82
 	return 1.0
 
 
@@ -289,6 +379,13 @@ func apply_elemental_effect(elem_type: String, duration: float, tick_damage: int
 			if not was_poisoned:
 				_poison_tick_accum = 0.0
 				GameState.log_event("%s poisoned with acid!" % enemy_name)
+		"void":
+			var was_voided: bool = _void_timer > 0.0
+			_void_timer = maxf(_void_timer, maxf(3.0, duration))
+			_void_dps = maxi(_void_dps, tick_damage if tick_damage > 0 else 7)
+			if not was_voided:
+				_void_tick_accum = 0.0
+				GameState.log_event("%s afflicted by Void Rift!" % enemy_name)
 		_:
 			return
 	_refresh_status_visual()
@@ -358,6 +455,15 @@ func _tick_status(delta: float) -> void:
 		if _poison_timer <= 0.0:
 			status_changed = true
 
+	if _void_timer > 0.0 and not health.is_dead:
+		_void_timer = maxf(0.0, _void_timer - delta)
+		_void_tick_accum += delta
+		if _void_tick_accum >= 0.65:
+			_void_tick_accum -= 0.65
+			health.take_dot_damage(maxi(1, int(round(_void_dps * 0.65))), 1)
+		if _void_timer <= 0.0:
+			status_changed = true
+
 	if status_changed:
 		_refresh_status_visual()
 		_sync_status_vfx()
@@ -365,6 +471,8 @@ func _tick_status(delta: float) -> void:
 
 
 func _get_dominant_status_element() -> String:
+	if _void_timer > 0.0:
+		return "void"
 	if _poison_timer > 0.0:
 		return "poison"
 	if _burn_timer > 0.0:
@@ -400,6 +508,10 @@ func _refresh_status_visual() -> void:
 		_body_material.emission_enabled = true
 		_body_material.emission = Color(1.0, 0.92, 0.82)
 		_body_material.emission_energy_multiplier = 2.0
+	elif _void_timer > 0.0:
+		_body_material.emission_enabled = true
+		_body_material.emission = Color(0.72, 0.16, 0.98)
+		_body_material.emission_energy_multiplier = 1.25
 	elif _poison_timer > 0.0:
 		_body_material.emission_enabled = true
 		_body_material.emission = Color(0.32, 0.98, 0.22)
@@ -432,6 +544,8 @@ func _update_hp_label() -> void:
 		hp_label.text = ""
 		return
 	var tags: Array = []
+	if _void_timer > 0.0:
+		tags.append("VOID")
 	if _burn_timer > 0.0:
 		tags.append("BURN")
 	if _poison_timer > 0.0:
@@ -462,19 +576,41 @@ func _on_health_changed(_current: int, _max_hp: int) -> void:
 
 
 func _on_damaged(amount: int, knockback: Vector3, _source_id: int) -> void:
-	_knockback_velocity = knockback * knockback_resistance
+	_knockback_velocity = knockback * knockback_resistance * 0.45
 	_hit_flash_timer = 0.13
+	if _skinned_rig != null and is_instance_valid(_skinned_rig) and not health.is_dead:
+		_skinned_rig.trigger_action("hit", 0.20)
 	_refresh_status_visual()
 	DamageNumber.spawn(self, amount, 2.4 if is_boss else 2.0)
+	if not health.is_dead:
+		SoundManager.play_enemy_hurt(get_sound_profile(), global_position, is_boss)
 	GameState.log_event("Hit %s for %d damage" % [enemy_name, amount])
 
 
+func apply_void_pull(pull_velocity: Vector3, delta: float) -> void:
+	if health.is_dead:
+		return
+	var pull_mult: float = (0.42 if is_boss else 1.0) * clampf(knockback_resistance, 0.35, 1.2)
+	var flat_pull: Vector3 = Vector3(pull_velocity.x, 0.0, pull_velocity.z) * pull_mult
+	_knockback_velocity = _knockback_velocity.lerp(flat_pull, clampf(12.0 * delta, 0.0, 1.0))
+
+
+func on_void_aura_hit(_amount: int, _closeness: float) -> void:
+	if health.is_dead:
+		return
+	_hit_flash_timer = maxf(_hit_flash_timer, 0.08)
+	_refresh_status_visual()
+
+
 func _on_died(_source_id: int) -> void:
+	if _skinned_rig != null and is_instance_valid(_skinned_rig):
+		_skinned_rig.trigger_action("death", 1.2)
 	_death_timer = 0.35
 	_chill_timer = 0.0
 	_burn_timer = 0.0
 	_poison_timer = 0.0
 	_shock_timer = 0.0
+	_void_timer = 0.0
 	if _status_vfx_node != null and is_instance_valid(_status_vfx_node):
 		_status_vfx_node.queue_free()
 		_status_vfx_node = null
@@ -494,11 +630,7 @@ func _on_died(_source_id: int) -> void:
 		GameState.log_event("%s defeated! +%d XP" % [enemy_name, xp_reward])
 	else:
 		GameState.log_event("%s defeated! (No XP — destroy the spawner!)" % enemy_name)
-	if is_boss:
-		SoundManager.play_sfx_at("boss_roar", global_position, 1.0, 0.78, 0.03, 0.2)
-		SoundManager.play_sfx_at("enemy_death", global_position, 1.0, 0.72, 0.04, 0.08)
-	else:
-		SoundManager.play_sfx_at("enemy_death", global_position, 0.80, 1.0, 0.12, 0.05)
+	SoundManager.play_enemy_death(get_sound_profile(), global_position, is_boss)
 	enemy_died.emit(self)
 
 

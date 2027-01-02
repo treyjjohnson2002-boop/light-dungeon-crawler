@@ -291,8 +291,9 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 			if _state_timer <= 0.0:
 				_state = State.CLEAVE_STRIKE
 				_state_timer = 0.26
-				cleave_mesh.visible = true
+				cleave_mesh.visible = false
 				cleave_hitbox.activate()
+				SoundManager.play_sfx_at("swing_heavy", global_position, 1.0, 0.78, 0.05)
 
 		State.CLEAVE_STRIKE:
 			_state_timer -= delta
@@ -319,7 +320,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 				_state = State.QUAKE_STRIKE
 				_state_timer = 0.22
 				telegraph_ring.visible = false
-				shockwave_mesh.visible = true
+				shockwave_mesh.visible = false
 				shockwave_mesh.scale = Vector3(0.45, 1.0, 0.45)
 				slam_hitbox.activate()
 				GameState.request_camera_shake(0.56, 0.34)
@@ -362,8 +363,9 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 				_state = State.WHIRLWIND_SPIN
 				_state_timer = 1.45
 				_whirl_shot_accum = 0.0
-				cleave_mesh.visible = true
+				cleave_mesh.visible = false
 				cleave_hitbox.activate()
+				SoundManager.play_sfx_at("swing_heavy", global_position, 0.94, 0.88, 0.05)
 
 		State.WHIRLWIND_SPIN:
 			_state_timer -= delta
@@ -375,6 +377,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 			if _whirl_shot_accum >= 0.34:
 				_whirl_shot_accum -= 0.34
 				cleave_hitbox.reset_hits()
+				SoundManager.play_sfx_at("swing_heavy", global_position, 0.82, 0.94, 0.07)
 				_fire_bone_shards(4, visual.rotation.y)
 			if _state_timer <= 0.0:
 				cleave_mesh.visible = false
@@ -418,7 +421,7 @@ func _pick_next_attack(dist: float, dir: Vector3) -> void:
 func _start_quake_windup() -> void:
 	_state = State.QUAKE_WINDUP
 	_state_timer = 0.90
-	telegraph_ring.visible = true
+	telegraph_ring.visible = false
 	telegraph_ring.scale = Vector3(0.3, 1.0, 0.3)
 
 
@@ -426,7 +429,7 @@ func _start_whirlwind_charge(dir: Vector3) -> void:
 	_state = State.WHIRLWIND_CHARGE
 	_state_timer = 0.58
 	_lunge_dir = dir
-	telegraph_ring.visible = true
+	telegraph_ring.visible = false
 	telegraph_ring.scale = Vector3(0.25, 1.0, 0.25)
 
 

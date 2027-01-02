@@ -18,11 +18,12 @@ const BOSS_SKELETON_SCENE: PackedScene = preload("res://scenes/enemies/boss_skel
 const BOSS_SCENE: PackedScene = preload("res://scenes/enemies/boss_warden.tscn")
 const BOSS_CULTIST_GOD_SCENE: PackedScene = preload("res://scenes/enemies/boss_cultist_god.tscn")
 const HAZARD_ORB_SCENE: PackedScene = preload("res://scenes/enemies/hazard_orb.tscn")
+const TRAINING_DUMMY_SCENE: PackedScene = preload("res://scenes/enemies/training_dummy.tscn")
 
 # Boss-milestone difficulty scaling: steps up at every boss fight (5 boss rooms total),
 # reaching +100% HP (2.0x), +35% damage, and +12% speed by the final boss (+20% HP / +7% DMG / +2.4% SPD per boss).
 const BOSS_PROGRESS_HP_BONUS: float = 1.15
-const BOSS_PROGRESS_DMG_BONUS: float = 0.35
+const BOSS_PROGRESS_DMG_BONUS: float = 0.72
 const BOSS_PROGRESS_SPD_BONUS: float = 0.12
 
 @export var arena_path: NodePath = NodePath("../Arena")
@@ -43,6 +44,7 @@ var _retiring_chunks: Array = [] # Array of {"node": DungeonRoomChunk, "timer": 
 var _active_hazards: Array = []
 var _active_enemies: Array = []
 var _active_nests: Array = []
+var _training_dummies: Array = []
 var _sealed_rooms: Dictionary = {}
 var _active_chest: RewardChest = null
 var _active_merchant: DungeonMerchant = null
@@ -53,12 +55,18 @@ var _floor_loop: int = 1
 var _zones_cleared_total: int = 0
 var _last_newly_unlocked_tier: int = 0
 var _room_cleared: bool = false
+var _current_round: int = 1
+var _total_rounds: int = 3
+var _round1_base_count: int = 4
+var _pending_round_timer: float = -1.0
+var _bosses_killed_this_run: int = 0
 var _pending_spawn_timer: float = -1.0
 var _pending_zone_data: Dictionary = {}
 var _zones: Array = []
 
 
 func _ready() -> void:
+	add_to_group("dungeon_manager")
 	_arena = get_node_or_null(arena_path) as Node3D
 	_world_env = get_node_or_null(world_env_path) as WorldEnvironment
 	_enemy_container = get_node_or_null(enemy_container_path) as Node3D
@@ -85,6 +93,12 @@ func _process(delta: float) -> void:
 			_pending_spawn_timer = -1.0
 			_spawn_zone_encounters(_pending_zone_data)
 
+	if _pending_round_timer > 0.0:
+		_pending_round_timer -= delta
+		if _pending_round_timer <= 0.0:
+			_pending_round_timer = -1.0
+			_spawn_next_round_wave()
+
 	if not _retiring_chunks.is_empty():
 		var remaining: Array = []
 		for entry in _retiring_chunks:
@@ -107,10 +121,34 @@ func _clear_legacy_arena_nodes() -> void:
 
 
 func _build_zone_definitions() -> void:
+	if GameState.training_grounds_active:
+		_zones = [
+			{
+				"name": "Proving Grounds — Weapon & Element Range",
+				"theme": "fortress",
+				"layout_style": "training_grounds",
+				"base_size": Vector2(36.0, 36.0),
+				"wall_height": 6.4,
+				"floor_color": Color(0.32, 0.30, 0.27, 1.0),
+				"wall_color": Color(0.38, 0.34, 0.30, 1.0),
+				"torch_color": Color(1.0, 0.80, 0.48, 1.0),
+				"torch_energy": 3.0,
+				"fog_color": Color(0.14, 0.16, 0.20, 1.0),
+				"pillar_color": Color(0.36, 0.32, 0.28, 1.0),
+				"pillar_glow": Color(1.0, 0.82, 0.36, 1.0),
+				"is_boss": false,
+				"is_training_grounds": true,
+				"pillars": [],
+				"hazards": [],
+				"enemies": [],
+			}
+		]
+		return
+
 	if GameState.selected_dungeon_id != "whispering_depths":
 		var custom_zones: Array = DungeonCatalogZones.build_zones(GameState.selected_dungeon_id)
 		if not custom_zones.is_empty():
-			_zones = custom_zones
+			_zones = _enforce_three_rooms_per_boss_and_randomize(custom_zones)
 			return
 
 	# 13-room 5-Act progressive journey:
@@ -538,6 +576,111 @@ func _build_zone_definitions() -> void:
 			],
 		},
 	]
+	_zones = _enforce_three_rooms_per_boss_and_randomize(_zones)
+
+
+## Enforces the rule: EVERY map has a Boss Room after every 3 non-boss rooms,
+## and EVERY boss besides the map's designated Final Boss is randomized!
+func _enforce_three_rooms_per_boss_and_randomize(raw_zones: Array) -> Array:
+	var non_boss: Array = []
+	var final_boss_zone: Dictionary = {}
+	for z in raw_zones:
+		if bool(z.get("is_boss", false)):
+			final_boss_zone = (z as Dictionary).duplicate(true)
+		else:
+			non_boss.append((z as Dictionary).duplicate(true))
+
+	if non_boss.is_empty() or final_boss_zone.is_empty():
+		return raw_zones
+
+	# Ensure non_boss count is a clean multiple of 3 (min 6 so every map has at least 1 randomized mid-boss + final boss)
+	var target_non_boss: int = maxi(6, int(ceil(float(non_boss.size()) / 3.0)) * 3)
+	if target_non_boss > 9:
+		target_non_boss = 9
+	while non_boss.size() < target_non_boss:
+		var clone_z: Dictionary = (non_boss[non_boss.size() - 1] as Dictionary).duplicate(true)
+		clone_z["name"] = str(clone_z["name"]) + " — Deep Wing"
+		non_boss.append(clone_z)
+	while non_boss.size() > target_non_boss:
+		non_boss.pop_back()
+
+	# Identify the map's designated final boss type so we never duplicate it as a mid-boss
+	var final_boss_type: String = "boss_cultist_god"
+	for e in final_boss_zone.get("enemies", []):
+		var et: String = str(e.get("type", ""))
+		if et.begins_with("boss_"):
+			final_boss_type = et
+			break
+
+	# Build shuffled pool of randomized mid-bosses (includes the 2 new bosses!)
+	var random_boss_pool: Array = [
+		{"type": "boss_spider", "theme_key": "spider", "name": "Broodmother Arachna", "room": "Ambush Lair: Brood Hollow", "col": Color(0.36, 0.98, 0.42, 1.0)},
+		{"type": "boss_serpent", "theme_key": "serpent", "name": "Ophidius the Abyssal Serpent", "room": "Sunken Basin: Serpent's Den", "col": Color(0.24, 0.94, 0.78, 1.0)},
+		{"type": "boss_skeleton", "theme_key": "skeleton", "name": "Lord Marrow, Bone Colossus", "room": "Ossuary Throne: Hall of Marrow", "col": Color(0.52, 0.88, 1.0, 1.0)},
+		{"type": "boss_warden", "theme_key": "warden", "name": "The Pillar Warden", "room": "Obsidian Keep: Warden's Bastion", "col": Color(1.0, 0.44, 0.18, 1.0)},
+		{"type": "boss_frost_monarch", "theme_key": "frost_monarch", "name": "Glacius, the Frost Sovereign", "room": "Rime Sanctum: Frost Throne", "col": Color(0.46, 0.94, 1.0, 1.0)},
+		{"type": "boss_forge_titan", "theme_key": "forge_titan", "name": "Ignis, the Forge Titan", "room": "Slag Arena: Crucible Heart", "col": Color(1.0, 0.46, 0.14, 1.0)},
+		{"type": "boss_briar_archon", "theme_key": "briar_archon", "name": "Sylvaris, the Briar Archon", "room": "Briar Sanctum: Archon's Grove", "col": Color(0.34, 0.98, 0.48, 1.0)},
+		{"type": "boss_void_reaper", "theme_key": "cultist_god", "name": "Malakor, the Void Reaper", "room": "Rift Chamber: Reaper's Abyss", "col": Color(0.76, 0.18, 1.0, 1.0)},
+		{"type": "boss_storm_chimera", "theme_key": "warden", "name": "Voltaris, the Storm Colossus", "room": "Tempest Arena: Storm Foundry", "col": Color(0.68, 0.34, 1.0, 1.0)},
+	]
+	var filtered_pool: Array = []
+	for b_info in random_boss_pool:
+		if str(b_info["type"]) != final_boss_type:
+			filtered_pool.append(b_info)
+	filtered_pool.shuffle()
+
+	var result: Array = []
+	var boss_idx: int = 0
+	var total_blocks: int = int(non_boss.size() / 3)
+	for blk in range(total_blocks):
+		for k in range(3):
+			result.append(non_boss[blk * 3 + k])
+		if blk == total_blocks - 1:
+			final_boss_zone["is_final_boss"] = true
+			final_boss_zone["boss_type"] = final_boss_type
+			result.append(final_boss_zone)
+		else:
+			var picked: Dictionary = filtered_pool[boss_idx % filtered_pool.size()]
+			boss_idx += 1
+			var base_theme: String = str(non_boss[blk * 3 + 2].get("theme", "fortress"))
+			var accent_c: Color = picked["col"]
+			result.append({
+				"name": str(picked["room"]),
+				"theme": base_theme,
+				"boss_theme": str(picked["theme_key"]),
+				"boss_name": str(picked["name"]),
+				"boss_type": str(picked["type"]),
+				"is_final_boss": false,
+				"base_size": Vector2(40.0, 38.0),
+				"wall_height": 8.0,
+				"floor_color": accent_c.darkened(0.76),
+				"wall_color": accent_c.darkened(0.68),
+				"torch_color": accent_c,
+				"torch_energy": 3.4,
+				"fog_color": accent_c.darkened(0.84),
+				"pillar_color": accent_c.darkened(0.66),
+				"pillar_glow": accent_c,
+				"phase2_torch": accent_c.lightened(0.18),
+				"phase2_glow": accent_c.lightened(0.22),
+				"is_boss": true,
+				"pillars": [
+					{"pos": Vector3(-10.2, 0.0, -5.8), "size": Vector3(2.0, 5.2, 2.0)},
+					{"pos": Vector3(10.2, 0.0, -5.8), "size": Vector3(2.0, 5.2, 2.0)},
+					{"pos": Vector3(-10.2, 0.0, 5.8), "size": Vector3(2.0, 5.2, 2.0)},
+					{"pos": Vector3(10.2, 0.0, 5.8), "size": Vector3(2.0, 5.2, 2.0)},
+				],
+				"phase2_pillars": [
+					{"pos": Vector3(-6.2, 0.0, -3.8), "size": Vector3(2.0, 5.4, 2.0)},
+					{"pos": Vector3(6.2, 0.0, -3.8), "size": Vector3(2.0, 5.4, 2.0)},
+					{"pos": Vector3(0.0, 0.0, 6.2), "size": Vector3(2.1, 5.0, 2.1)},
+				],
+				"hazards": [],
+				"enemies": [
+					{"type": str(picked["type"]), "pos": Vector3(0.0, 0.2, -7.8)},
+				],
+			})
+	return result
 
 
 func _start_fresh_run(zone_idx: int) -> void:
@@ -615,11 +758,17 @@ func _activate_current_chunk(instant_spawn: bool) -> void:
 	_active_chest = null
 	_active_merchant = null
 	_room_cleared = false
+	_pending_round_timer = -1.0
+	_current_round = 1
+	var is_training: bool = bool(zone.get("is_training_grounds", false))
+	var is_boss_room: bool = bool(zone.get("is_boss", false))
+	_total_rounds = 1 if is_training else (2 if is_boss_room else 3)
 	_sealed_rooms = (layout.get("sub_rooms", {}) as Dictionary).duplicate(true)
 	GameState.sealed_rooms_remaining = _sealed_rooms.size()
 
 	var hall_enemies: Array = layout.get("hall_enemies", [])
-	_total_zone_enemies = hall_enemies.size() + _count_sealed_enemies()
+	_round1_base_count = 0 if is_training else (maxi(3, mini(6, hall_enemies.size())) if not is_boss_room else 3)
+	_total_zone_enemies = 0 if is_training else (_round1_base_count + _count_sealed_enemies())
 
 	GameState.current_room_center = _current_chunk.global_position
 	GameState.current_room_half_size = _current_chunk.room_size * 0.5
@@ -627,7 +776,7 @@ func _activate_current_chunk(instant_spawn: bool) -> void:
 	GameState.current_wall_rects = _current_chunk.get_world_wall_rects()
 
 	_apply_environment_palette(zone)
-	SoundManager.set_ambient_theme(str(zone.get("theme", "cave")), bool(zone.get("is_boss", false)))
+	SoundManager.set_ambient_theme("trophy_hall" if is_training else str(zone.get("theme", "cave")), bool(zone.get("is_boss", false)))
 	GameState.report_boss_health("", 0, 1, 1, false)
 	GameState.report_zone_changed(_current_zone_index + 1, _zones.size(), zone_label, _total_zone_enemies)
 
@@ -636,7 +785,10 @@ func _activate_current_chunk(instant_spawn: bool) -> void:
 	var total_rooms: int = _zones.size()
 	if instant_spawn:
 		_spawn_zone_encounters(zone)
-		GameState.log_event("Entered Room 1/%d [%s]: %s — %s.%s" % [total_rooms, str(diff_info["name"]), zone_label, layout_tag, door_tip])
+		if is_training:
+			GameState.log_event("Welcome to the Proving Grounds! Press [T] to swap Weapons, Elements & Spell Rings freely.")
+		else:
+			GameState.log_event("Entered Room 1/%d [%s]: %s — %s.%s" % [total_rooms, str(diff_info["name"]), zone_label, layout_tag, door_tip])
 	else:
 		_pending_zone_data = zone
 		_pending_spawn_timer = 0.35
@@ -695,7 +847,9 @@ func _on_player_entered_preloaded_chunk(chunk: DungeonRoomChunk) -> void:
 
 func _apply_brightness() -> void:
 	if _world_env and _world_env.environment:
-		GameState.apply_brightness_to_environment(_world_env.environment, 1.08, 0.52)
+		if not GameState.is_mobile_platform():
+			RealismPass.configure_pc_ultra_environment(_world_env.environment, "dungeon")
+		GameState.apply_brightness_to_environment(_world_env.environment, 1.12, 0.76)
 	if GameState.is_mobile_platform():
 		var dir_light: DirectionalLight3D = get_parent().get_node_or_null("DirectionalLight3D") as DirectionalLight3D
 		if dir_light:
@@ -705,9 +859,17 @@ func _apply_brightness() -> void:
 
 func _apply_environment_palette(zone: Dictionary) -> void:
 	if _world_env and _world_env.environment:
-		var fog_col: Color = zone.get("fog_color", Color(0.1, 0.1, 0.16, 1.0))
+		var raw_fog: Color = zone.get("fog_color", Color(0.10, 0.11, 0.13, 1.0))
+		# Realistic atmospheric dungeon fog & neutral-slate ambient bounce lighting
+		var fog_col: Color = Color.from_hsv(raw_fog.h, clampf(raw_fog.s * 0.65, 0.0, 0.48), clampf(raw_fog.v * 1.12 + 0.04, 0.08, 0.36), 1.0)
 		_world_env.environment.fog_light_color = fog_col
-		_world_env.environment.background_color = fog_col.darkened(0.55)
+		_world_env.environment.background_color = fog_col.darkened(0.48)
+		var base_slate: Color = Color(0.36, 0.37, 0.41, 1.0)
+		_world_env.environment.ambient_light_color = base_slate.lerp(fog_col.lightened(0.45), 0.32)
+		if not GameState.is_mobile_platform():
+			var torch_c: Color = zone.get("torch_color", Color(1.0, 0.72, 0.38, 1.0))
+			_world_env.environment.volumetric_fog_albedo = Color(0.78, 0.80, 0.86, 1.0).lerp(torch_c, 0.18)
+			_world_env.environment.volumetric_fog_emission = fog_col.darkened(0.55)
 		_apply_brightness()
 
 
@@ -749,8 +911,11 @@ func _get_zone_difficulty_multipliers() -> Dictionary:
 			if i <= _current_zone_index:
 				boss_tier += 1
 	var boss_progress: float = clampf(float(boss_tier) / float(maxi(1, total_boss_rooms)), 0.0, 1.0)
+	var room_progress: float = clampf(float(_current_zone_index) / float(maxi(1, _zones.size() - 1)), 0.0, 1.0)
+	var diff_tier: int = int(diff.get("tier", 1))
+	var room_dmg_ramp: float = 1.0 + room_progress * (0.30 + float(diff_tier - 1) * 0.12)
 	var tier_hp: float = 1.0 + boss_progress * BOSS_PROGRESS_HP_BONUS
-	var tier_dmg: float = 1.0 + boss_progress * BOSS_PROGRESS_DMG_BONUS
+	var tier_dmg: float = (1.0 + boss_progress * BOSS_PROGRESS_DMG_BONUS) * room_dmg_ramp
 	var tier_spd: float = 1.0 + boss_progress * BOSS_PROGRESS_SPD_BONUS
 
 	# Tuned 1.60x baseline enemy & boss HP for tougher, more deliberate dungeon fights
@@ -763,6 +928,12 @@ func _get_zone_difficulty_multipliers() -> Dictionary:
 
 func _spawn_zone_encounters(zone: Dictionary) -> void:
 	if _enemy_container == null or _current_chunk == null:
+		return
+
+	if bool(zone.get("is_training_grounds", false)):
+		_room_cleared = true
+		_spawn_training_grounds_dummies()
+		GameState.round_changed.emit(1, 1, 0)
 		return
 
 	var mults: Dictionary = _get_zone_difficulty_multipliers()
@@ -783,7 +954,116 @@ func _spawn_zone_encounters(zone: Dictionary) -> void:
 		_active_hazards.append(orb)
 
 	var initial_enemies: Array = layout.get("hall_enemies", zone.get("enemies", []))
-	_spawn_enemy_specs(initial_enemies)
+	var is_boss_room: bool = bool(zone.get("is_boss", false))
+	if is_boss_room:
+		# Round 1/2 in Boss Room: Vanguard skirmish (3 enemies) -> Round 2/2: Boss + 4 Guards (strictly more!)
+		var vanguard: Array = _generate_round_wave_specs(3, zone)
+		_total_zone_enemies = vanguard.size()
+		_spawn_enemy_specs(vanguard)
+		GameState.round_changed.emit(_current_round, _total_rounds, vanguard.size())
+		GameState.log_event("ROUND 1/%d — Boss Vanguard (%d foes)! Defeat them to summon the Boss!" % [_total_rounds, vanguard.size()])
+	else:
+		# Round 1/3 in Non-Boss Room: spawn base wave, then escalate enemy count every round!
+		var wave1: Array = []
+		var limit1: int = mini(initial_enemies.size(), _round1_base_count)
+		for i in range(limit1):
+			wave1.append(initial_enemies[i])
+		while wave1.size() < _round1_base_count:
+			wave1.append(_generate_round_wave_specs(1, zone)[0])
+		_total_zone_enemies = wave1.size() + _count_sealed_enemies()
+		_spawn_enemy_specs(wave1)
+		GameState.round_changed.emit(_current_round, _total_rounds, wave1.size())
+		GameState.log_event("ROUND 1/%d — %d enemies incoming!" % [_total_rounds, wave1.size()])
+	_report_remaining_threats()
+
+
+func _generate_round_wave_specs(count: int, zone: Dictionary) -> Array:
+	var theme_id: String = str(zone.get("theme", "cave"))
+	var pool: Array = []
+	match theme_id:
+		"glacier":
+			pool = [
+				{"type": "rusher", "variant": "frostbone"},
+				{"type": "arcane_golem", "variant": "base"},
+				{"type": "shadow_assassin", "variant": "base"},
+				{"type": "cultist", "variant": "storm"},
+				{"type": "brute", "variant": "glacier"},
+				{"type": "void_wraith", "variant": "base"},
+			]
+		"volcano":
+			pool = [
+				{"type": "ember_hound", "variant": "base"},
+				{"type": "goblin_sapper", "variant": "base"},
+				{"type": "rusher", "variant": "ashen"},
+				{"type": "spider", "variant": "cinder"},
+				{"type": "brute", "variant": "stormforged"},
+				{"type": "void_wraith", "variant": "base"},
+			]
+		"sanctum":
+			pool = [
+				{"type": "plague_alchemist", "variant": "base"},
+				{"type": "spider", "variant": "venomfang"},
+				{"type": "goblin_sapper", "variant": "base"},
+				{"type": "shadow_assassin", "variant": "base"},
+				{"type": "arcane_golem", "variant": "base"},
+				{"type": "cultist", "variant": "plague"},
+			]
+		_:
+			pool = [
+				{"type": "rusher", "variant": "base"},
+				{"type": "goblin_sapper", "variant": "base"},
+				{"type": "ember_hound", "variant": "base"},
+				{"type": "shadow_assassin", "variant": "base"},
+				{"type": "plague_alchemist", "variant": "base"},
+				{"type": "arcane_golem", "variant": "base"},
+				{"type": "void_wraith", "variant": "base"},
+				{"type": "cultist", "variant": "storm"},
+				{"type": "spider", "variant": "venomfang"},
+				{"type": "brute", "variant": "base"},
+			]
+
+	var half_w: float = (_current_chunk.room_size.x * 0.5 - 3.6) if _current_chunk else 10.0
+	var half_d: float = (_current_chunk.room_size.y * 0.5 - 4.2) if _current_chunk else 10.0
+	var out: Array = []
+	for i in range(count):
+		var pick: Dictionary = pool[randi() % pool.size()]
+		var px: float = randf_range(-half_w * 0.72, half_w * 0.72)
+		var pz: float = randf_range(-half_d * 0.78, half_d * 0.15)
+		out.append({
+			"type": str(pick["type"]),
+			"variant": str(pick["variant"]),
+			"pos": Vector3(px, 0.2, pz),
+		})
+	return out
+
+
+func _spawn_next_round_wave() -> void:
+	if _current_chunk == null or _room_cleared:
+		return
+	var zone: Dictionary = _current_chunk.zone_data
+	var is_boss_room: bool = bool(zone.get("is_boss", false))
+	_current_round += 1
+	SoundManager.play_sfx("gate_slide", 0.78, 1.08, 0.04)
+
+	if is_boss_room:
+		# Round 2/2: Spawn the Boss + 4 escalating guards (5 total > 3 from Round 1)
+		var boss_specs: Array = (zone.get("enemies", []) as Array).duplicate(true)
+		var guards: Array = _generate_round_wave_specs(4, zone)
+		boss_specs.append_array(guards)
+		_total_zone_enemies = boss_specs.size()
+		_spawn_enemy_specs(boss_specs)
+		GameState.round_changed.emit(_current_round, _total_rounds, boss_specs.size())
+		var b_name: String = str(zone.get("boss_name", "Dungeon Boss"))
+		SoundManager.play_sfx("boss_roar", 0.96, 0.96, 0.04)
+		GameState.log_event("ROUND %d/%d — %s ARRIVES WITH %d GUARDS!" % [_current_round, _total_rounds, b_name.to_upper(), guards.size()])
+	else:
+		# Each subsequent round increases enemy count by +2 (e.g. R1: 4, R2: 6, R3: 8)
+		var wave_count: int = _round1_base_count + (_current_round - 1) * 2
+		var wave_specs: Array = _generate_round_wave_specs(wave_count, zone)
+		_total_zone_enemies = wave_specs.size() + _count_sealed_enemies()
+		_spawn_enemy_specs(wave_specs)
+		GameState.round_changed.emit(_current_round, _total_rounds, wave_specs.size())
+		GameState.log_event("ROUND %d/%d — %d enemies surging into the room!" % [_current_round, _total_rounds, wave_specs.size()])
 	_report_remaining_threats()
 
 
@@ -879,6 +1159,22 @@ func _instantiate_enemy_by_type(enemy_type: String) -> Node:
 			return BossForgeTitan.new()
 		"boss_briar_archon":
 			return BossBriarArchon.new()
+		"boss_void_reaper":
+			return BossVoidReaper.new()
+		"boss_storm_chimera":
+			return BossStormChimera.new()
+		"void_wraith":
+			return VoidWraithEnemy.new()
+		"goblin_sapper":
+			return GoblinSapperEnemy.new()
+		"arcane_golem":
+			return ArcaneGolemEnemy.new()
+		"shadow_assassin":
+			return ShadowAssassinEnemy.new()
+		"plague_alchemist":
+			return PlagueAlchemistEnemy.new()
+		"ember_hound":
+			return EmberHoundEnemy.new()
 		_:
 			var scene: PackedScene = _scene_for_enemy_type(enemy_type)
 			return scene.instantiate() if scene != null else null
@@ -975,12 +1271,86 @@ func _on_enemy_died(enemy: EnemyBase) -> void:
 func _check_post_defeat() -> void:
 	_report_remaining_threats()
 	if _get_remaining_threats() <= 0:
+		if _current_round < _total_rounds:
+			if _pending_round_timer <= 0.0:
+				_pending_round_timer = 1.15
+				GameState.log_event("Round %d/%d cleared! Next wave incoming..." % [_current_round, _total_rounds])
+			return
 		if _sealed_rooms.is_empty():
 			if not _room_cleared:
 				_room_cleared = true
 				call_deferred("_on_room_cleared")
 		else:
 			GameState.log_event("Area clear! Open the remaining %d sealed room door(s) with E!" % _sealed_rooms.size())
+
+
+func _spawn_training_grounds_dummies() -> void:
+	_training_dummies.clear()
+	if _enemy_container == null or _current_chunk == null:
+		return
+	var origin: Vector3 = _current_chunk.global_position
+	var specs: Array = [
+		# 1. Center-North Heavy Armored Dummy (single-target combos, crits, armor mitigation)
+		{"name": "Armored Boss Dummy", "pos": Vector3(0.0, 0.2, -5.2), "hp": 2500, "def": 14, "armored": true},
+		# 2. West 4-Dummy Cluster (Void singularity pull + proximity DPS, Fire splash, Cleaves)
+		{"name": "Cluster Dummy N", "pos": Vector3(-8.4, 0.2, -5.2), "hp": 1200, "def": 0, "armored": false},
+		{"name": "Cluster Dummy W", "pos": Vector3(-11.0, 0.2, -2.6), "hp": 1200, "def": 0, "armored": false},
+		{"name": "Cluster Dummy E", "pos": Vector3(-5.8, 0.2, -2.6), "hp": 1200, "def": 0, "armored": false},
+		{"name": "Cluster Dummy S", "pos": Vector3(-8.4, 0.2, 0.0), "hp": 1200, "def": 0, "armored": false},
+		# 3. East 3-Dummy Range & Chain Line (Lightning chain jumps, Bow drop, Void slow drift)
+		{"name": "Range Dummy (Near)", "pos": Vector3(8.4, 0.2, 1.0), "hp": 1200, "def": 0, "armored": false},
+		{"name": "Range Dummy (Mid)", "pos": Vector3(8.4, 0.2, -3.6), "hp": 1200, "def": 0, "armored": false},
+		{"name": "Range Dummy (Far)", "pos": Vector3(8.4, 0.2, -8.2), "hp": 1200, "def": 0, "armored": false},
+	]
+	for spec in specs:
+		var dummy: TrainingDummy = TRAINING_DUMMY_SCENE.instantiate() as TrainingDummy
+		if dummy == null:
+			continue
+		_enemy_container.add_child(dummy)
+		dummy.global_position = origin + (spec["pos"] as Vector3)
+		dummy._spawn_position = dummy.global_position
+		dummy.configure_dummy(str(spec["name"]), int(spec["hp"]), int(spec["def"]), bool(spec["armored"]))
+		_training_dummies.append(dummy)
+
+	# Visual bay banners & floor rings so each testing station is crystal clear
+	var bays: Array = [
+		{"pos": Vector3(0.0, 3.6, -5.2), "ring": Vector3(0.0, 0.05, -5.2), "rad": 2.4, "text": "ARMORED TARGET\nSingle-Target · Crits · Armor", "col": Color(1.0, 0.84, 0.42, 1.0)},
+		{"pos": Vector3(-8.4, 3.8, -2.6), "ring": Vector3(-8.4, 0.05, -2.6), "rad": 4.2, "text": "AOE & VOID PULL CLUSTER\nPull Gravity · Proximity DPS · Splash", "col": Color(0.84, 0.46, 1.0, 1.0)},
+		{"pos": Vector3(8.4, 3.8, -3.6), "ring": Vector3(8.4, 0.05, -3.6), "rad": 2.2, "text": "CHAIN & RANGE LINE\nLightning Arcs · Bow Drop · Projectile Speed", "col": Color(0.46, 0.92, 1.0, 1.0)},
+	]
+	for bay in bays:
+		var lbl: Label3D = Label3D.new()
+		lbl.text = str(bay["text"])
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.font_size = 34
+		lbl.outline_size = 8
+		lbl.modulate = bay["col"]
+		lbl.position = bay["pos"]
+		_current_chunk.add_child(lbl)
+
+		var ring_m: TorusMesh = TorusMesh.new()
+		var r_val: float = float(bay["rad"])
+		ring_m.inner_radius = maxf(0.2, r_val - 0.10)
+		ring_m.outer_radius = r_val
+		ring_m.rings = 28
+		ring_m.ring_segments = 6
+		var r_mat: StandardMaterial3D = StandardMaterial3D.new()
+		r_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		r_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		var bc: Color = bay["col"]
+		r_mat.albedo_color = Color(bc.r, bc.g, bc.b, 0.42)
+		var r_mi: MeshInstance3D = MeshInstance3D.new()
+		r_mi.mesh = ring_m
+		r_mi.material_override = r_mat
+		r_mi.position = bay["ring"]
+		_current_chunk.add_child(r_mi)
+
+
+func reset_training_dummies() -> void:
+	for d in _training_dummies:
+		if is_instance_valid(d) and d.has_method("reset_dummy"):
+			d.reset_dummy()
+	GameState.log_event("All Training Dummies reset to full HP & original positions!")
 
 
 func _get_room_loot_parent() -> Node:
@@ -1013,24 +1383,30 @@ func _spawn_enemy_loot(enemy: EnemyBase) -> void:
 
 	if is_deep:
 		gear_pool = [
-			"crimson_fang", "obsidian_waraxe", "voidglass_twinblade", "astral_warbow",
-			"voidlord_archstaff", "elder_rift_wand", "knight_plate", "ember_cuirass",
+			"knight_plate", "ember_cuirass",
 			"elemental_ward_ring", "soulfire_locket", "berserker_armband", "marrow_sigil",
 		]
+		gear_pool.append_array(InventoryComponent.get_weapons_by_rarity("epic"))
+		if tier >= 2 or randf() < 0.35:
+			gear_pool.append_array(InventoryComponent.get_weapons_by_rarity("legendary"))
 	elif is_mid:
 		gear_pool = [
-			"crimson_fang", "frostbone_battleaxe", "venomfang_daggers", "serpentwood_longbow",
-			"pyre_conduit_staff", "glacier_wand", "knight_plate", "cinder_mail", "glacier_plate",
+			"knight_plate", "cinder_mail", "glacier_plate",
 			"ember_signet", "stormcoil_ring", "venomloop_ring", "serpent_torc",
 			"hearthstone_amulet", "storm_cuffs", "venom_bangle", "guardian_charm",
 		]
+		gear_pool.append_array(InventoryComponent.get_weapons_by_rarity("rare"))
+		if randf() < 0.35:
+			gear_pool.append_array(InventoryComponent.get_weapons_by_rarity("epic"))
 	else:
 		gear_pool = [
-			"tempered_blade", "cleaver_hatchet", "shadow_dirk", "hunters_shortbow",
-			"oak_spellstaff", "sparkwood_wand", "crypt_brigandine",
+			"crypt_brigandine",
 			"apprentice_ring", "ember_signet", "fang_pendant", "iron_bracers",
 			"venom_bangle", "grounded_talisman",
 		]
+		gear_pool.append_array(InventoryComponent.get_weapons_by_rarity("common"))
+		if randf() < 0.32:
+			gear_pool.append_array(InventoryComponent.get_weapons_by_rarity("rare"))
 
 	if enemy is BruteEnemy:
 		gold_min = 16
@@ -1260,6 +1636,14 @@ func _on_room_cleared() -> void:
 	var is_last_zone: bool = _current_zone_index >= _zones.size() - 1
 	var was_boss_room: bool = bool(current_zone.get("is_boss", false))
 	var total_rooms: int = _zones.size()
+	if was_boss_room:
+		_bosses_killed_this_run += 1
+		var b_id: String = str(current_zone.get("boss_type", "boss_warden"))
+		var b_nm: String = str(current_zone.get("boss_name", "Dungeon Boss"))
+		var b_mats: Dictionary = GameState.grant_boss_kill_materials(b_id)
+		if not b_mats.is_empty():
+			GameState.log_event("Boss Spoils: +%s" % GameState.format_material_yield(b_mats))
+		GameState.boss_cutscene_requested.emit(b_id, b_nm, _bosses_killed_this_run, is_last_zone, GameState.selected_dungeon_id)
 
 	if is_last_zone:
 		_last_newly_unlocked_tier = GameState.record_run_completed()
@@ -1280,11 +1664,15 @@ func _on_room_cleared() -> void:
 		GameState.report_room_cleared(_current_zone_index + 1, str(current_zone["name"]), portal_label)
 		GameState.report_victory(_zones_cleared_total)
 
+		var unlocked_map_msg: String = ""
+		if not GameState.last_unlocked_dungeon_id.is_empty():
+			var next_map_name: String = str(GameState.get_dungeon_def(GameState.last_unlocked_dungeon_id).get("name", ""))
+			unlocked_map_msg = "  NEW MAP UNLOCKED: %s!" % next_map_name
 		if _last_newly_unlocked_tier > 0:
 			var unlocked_name: String = str(GameState.get_difficulty_info(_last_newly_unlocked_tier)["name"])
-			GameState.log_event("RUN %d COMPLETE (+%dg Bounty)! Unlocked %s! Open the chest or return to Main Menu!" % [_floor_loop, conquest_bounty, unlocked_name])
+			GameState.log_event("RUN %d COMPLETE (+%dg Bounty)! Unlocked %s!%s Open the chest or return to Main Menu!" % [_floor_loop, conquest_bounty, unlocked_name, unlocked_map_msg])
 		else:
-			GameState.log_event("RUN %d COMPLETE (+%dg Bounty)! Open the chest, keep going (Run %d), or claim Victory!" % [_floor_loop, conquest_bounty, _floor_loop + 1])
+			GameState.log_event("RUN %d COMPLETE (+%dg Bounty)!%s Open the chest, keep going (Run %d), or claim Victory!" % [_floor_loop, conquest_bounty, unlocked_map_msg, _floor_loop + 1])
 	else:
 		var next_zone: Dictionary = _zones[_current_zone_index + 1]
 		var next_name: String = str(next_zone["name"])
@@ -1344,6 +1732,7 @@ func _on_victory_menu_requested() -> void:
 		"cleared_tier": int(diff_info["tier"]),
 		"cleared_tier_name": str(diff_info["name"]),
 		"newly_unlocked_tier": _last_newly_unlocked_tier,
+		"newly_unlocked_dungeon_id": GameState.last_unlocked_dungeon_id,
 		"zones_cleared": _zones_cleared_total,
 		"floor_loop": _floor_loop,
 		"runs_in_streak": maxi(1, GameState.runs_won_this_session),

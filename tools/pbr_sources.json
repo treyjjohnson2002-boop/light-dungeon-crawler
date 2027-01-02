@@ -1,0 +1,148 @@
+{
+  "materials": [
+    {
+      "id": "forged_steel",
+      "tier": "hero",
+      "source": "assets/textures/pbr/forged_steel/albedo.png",
+      "normal_strength": 2.4,
+      "roughness_base": 0.30,
+      "roughness_spread": 0.24,
+      "metallic_base": 0.90,
+      "metallic_crevice_drop": 0.26,
+      "ao_strength": 1.15,
+      "neutralize_albedo": true
+    },
+    {
+      "id": "aged_gold",
+      "tier": "hero",
+      "source": "assets/textures/pbr/aged_gold/albedo.png",
+      "normal_strength": 2.2,
+      "roughness_base": 0.25,
+      "roughness_spread": 0.22,
+      "metallic_base": 0.94,
+      "metallic_crevice_drop": 0.30,
+      "ao_strength": 1.2,
+      "neutralize_albedo": false
+    },
+    {
+      "id": "worn_leather",
+      "tier": "hero",
+      "source": "assets/textures/pbr/worn_leather/albedo.png",
+      "normal_strength": 2.8,
+      "roughness_base": 0.64,
+      "roughness_spread": 0.24,
+      "metallic_base": 0.0,
+      "metallic_crevice_drop": 0.0,
+      "ao_strength": 1.35,
+      "neutralize_albedo": false
+    },
+    {
+      "id": "woven_cloth",
+      "tier": "hero",
+      "source": "assets/textures/pbr/woven_cloth/albedo.png",
+      "normal_strength": 3.0,
+      "roughness_base": 0.84,
+      "roughness_spread": 0.16,
+      "metallic_base": 0.0,
+      "metallic_crevice_drop": 0.0,
+      "ao_strength": 1.4,
+      "neutralize_albedo": true
+    },
+    {
+      "id": "dungeon_stone",
+      "tier": "prop",
+      "source": "assets/textures/pbr/dungeon_stone/albedo.png",
+      "normal_strength": 2.3,
+      "roughness_base": 0.82,
+      "roughness_spread": 0.20,
+      "metallic_base": 0.0,
+      "metallic_crevice_drop": 0.0,
+      "ao_strength": 1.55,
+      "neutralize_albedo": true
+    },
+    {
+      "id": "aged_wood",
+      "tier": "prop",
+      "source": "assets/textures/pbr/aged_wood/albedo.png",
+      "normal_strength": 2.1,
+      "roughness_base": 0.76,
+      "roughness_spread": 0.18,
+      "metallic_base": 0.0,
+      "metallic_crevice_drop": 0.0,
+      "ao_strength": 1.4,
+      "neutralize_albedo": false
+    },
+    {
+      "id": "human_skin",
+      "tier": "hero",
+      "source": "C:/Users/tjnkr/.gemini/antigravity/brain/db1d37b7-8912-4bde-8e6a-418f6de42576/human_skin_albedo_1798858517721.jpg",
+      "normal_strength": 0.85,
+      "roughness_base": 0.48,
+      "roughness_spread": 0.14,
+      "metallic_base": 0.0,
+      "metallic_crevice_drop": 0.0,
+      "ao_strength": 0.65,
+      "neutralize_albedo": true
+    },
+    {
+      "id": "aged_bone",
+      "tier": "hero",
+      "source": "C:/Users/tjnkr/.gemini/antigravity/brain/db1d37b7-8912-4bde-8e6a-418f6de42576/aged_bone_albedo_1798858519950.jpg",
+      "normal_strength": 2.4,
+      "roughness_base": 0.58,
+      "roughness_spread": 0.22,
+      "metallic_base": 0.0,
+      "metallic_crevice_drop": 0.0,
+      "ao_strength": 1.45,
+      "neutralize_albedo": true
+    },
+    {
+      "id": "dark_chitin",
+      "tier": "hero",
+      "source": "C:/Users/tjnkr/.gemini/antigravity/brain/db1d37b7-8912-4bde-8e6a-418f6de42576/dark_chitin_albedo_v2_1798858526975.jpg",
+      "normal_strength": 2.6,
+      "roughness_base": 0.30,
+      "roughness_spread": 0.20,
+      "metallic_base": 0.14,
+      "metallic_crevice_drop": 0.10,
+      "ao_strength": 1.35,
+      "neutralize_albedo": false
+    },
+    {
+      "id": "dark_obsidian",
+      "tier": "hero",
+      "source": "C:/Users/tjnkr/.gemini/antigravity/brain/db1d37b7-8912-4bde-8e6a-418f6de42576/dark_obsidian_albedo_1798858519356.jpg",
+      "normal_strength": 2.5,
+      "roughness_base": 0.42,
+      "roughness_spread": 0.28,
+      "metallic_base": 0.18,
+      "metallic_crevice_drop": 0.14,
+      "ao_strength": 1.50,
+      "neutralize_albedo": true
+    },
+    {
+      "id": "hair_fur",
+      "tier": "hero",
+      "source": "C:/Users/tjnkr/.gemini/antigravity/brain/db1d37b7-8912-4bde-8e6a-418f6de42576/hair_fur_albedo_1798858520048.jpg",
+      "normal_strength": 2.4,
+      "roughness_base": 0.62,
+      "roughness_spread": 0.20,
+      "metallic_base": 0.0,
+      "metallic_crevice_drop": 0.0,
+      "ao_strength": 1.30,
+      "neutralize_albedo": true
+    },
+    {
+      "id": "mossy_flagstone",
+      "tier": "prop",
+      "source": "C:/Users/tjnkr/.gemini/antigravity/brain/db1d37b7-8912-4bde-8e6a-418f6de42576/mossy_flagstone_albedo_1798858519066.jpg",
+      "normal_strength": 2.4,
+      "roughness_base": 0.78,
+      "roughness_spread": 0.24,
+      "metallic_base": 0.0,
+      "metallic_crevice_drop": 0.0,
+      "ao_strength": 1.60,
+      "neutralize_albedo": true
+    }
+  ]
+}

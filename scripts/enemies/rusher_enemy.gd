@@ -141,13 +141,15 @@ func _start_windup(dir: Vector3) -> void:
 	_state = State.WINDUP
 	_state_timer = windup_duration
 	_lunge_dir = dir
+	SoundManager.play_enemy_windup("melee", global_position, false)
 
 
 func _start_lunge() -> void:
 	_state = State.LUNGE
 	_state_timer = lunge_duration
-	slash_mesh.visible = true
+	slash_mesh.visible = false
 	attack_hitbox.activate()
+	SoundManager.play_sfx_at("swing_sword", global_position, 0.74, 1.04, 0.08)
 	_refresh_status_visual()
 
 

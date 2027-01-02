@@ -144,15 +144,16 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 func _start_windup() -> void:
 	_state = State.WINDUP
 	_state_timer = windup_duration
-	telegraph_ring.visible = true
+	telegraph_ring.visible = false
 	telegraph_ring.scale = Vector3(0.35, 1.0, 0.35)
+	SoundManager.play_enemy_windup("heavy", global_position, false)
 
 
 func _trigger_slam() -> void:
 	_state = State.SLAM
 	_state_timer = slam_active_duration
 	telegraph_ring.visible = false
-	shockwave_mesh.visible = true
+	shockwave_mesh.visible = false
 	shockwave_mesh.scale = Vector3(0.5, 1.0, 0.5)
 	slam_hitbox.activate()
 	GameState.request_camera_shake(0.32, 0.22)

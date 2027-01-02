@@ -15,20 +15,30 @@ static func clear_cache() -> void:
 static func make_mat(
 	albedo: Color,
 	metallic: float = 0.0,
-	roughness: float = 0.72,
+	roughness: float = 0.58,
 	emission_col: Color = Color(0, 0, 0, 0),
 	emission_energy: float = 0.0,
 	transparent: bool = false
 ) -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = albedo
-	mat.metallic = metallic
-	mat.roughness = roughness
+	# Grounded realistic PBR material (Burley diffuse + GGX specular, natural saturation)
+	var pbr_albedo: Color = Color.from_hsv(
+		albedo.h,
+		clampf(albedo.s * 0.86, 0.0, 0.84),
+		clampf(albedo.v * 0.96, 0.04, 0.96),
+		albedo.a
+	)
+	mat.albedo_color = pbr_albedo
+	mat.metallic = clampf(metallic, 0.0, 0.94)
+	mat.roughness = clampf(roughness, 0.22, 0.90)
+	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
+	mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+	mat.rim_enabled = false
 	mat.vertex_color_use_as_albedo = true
 	if emission_energy > 0.0:
 		mat.emission_enabled = true
 		mat.emission = emission_col
-		mat.emission_energy_multiplier = emission_energy
+		mat.emission_energy_multiplier = minf(emission_energy, 1.85)
 	if transparent:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	return mat
@@ -82,8 +92,24 @@ static func add_detail(
 	return mi
 
 
+static func _uv_for(p: Vector3, n: Vector3) -> Vector2:
+	var ax: float = absf(n.x)
+	var ay: float = absf(n.y)
+	var az: float = absf(n.z)
+	if ay >= ax and ay >= az:
+		return Vector2(p.x, p.z)
+	if ax >= az:
+		return Vector2(p.z, p.y)
+	return Vector2(p.x, p.y)
+
+
+static func _commit_mesh(st: SurfaceTool) -> ArrayMesh:
+	st.generate_tangents()
+	return st.commit()
+
+
 ## Adds a single flat-shaded triangle with guaranteed clockwise front-face winding
-## facing in the general direction of out_hint.
+## facing in the general direction of out_hint, with clean UVs for tangent generation.
 static func _add_tri(
 	st: SurfaceTool,
 	a: Vector3,
@@ -108,23 +134,67 @@ static func _add_tri(
 		n = -n
 	n = n.normalized()
 
-	# Stylized Runehaven facet light response: top facets bright, undersides subtly shaded.
-	var facet_light: float = clampf(0.87 + n.y * 0.16 + absf(n.x) * 0.03, 0.68, 1.08)
-	var ca: float = clampf(shade_a * facet_light, 0.52, 1.12)
-	var cb: float = clampf(shade_b * facet_light, 0.52, 1.12)
-	var cc: float = clampf(shade_c * facet_light, 0.52, 1.12)
+	# Subtle neutral PBR ambient-occlusion vertex shading (let real PBR lights & normals shape form)
+	var ao_bias: float = clampf(0.95 + n.y * 0.07, 0.86, 1.04)
+	var ca: float = clampf(lerpf(1.0, shade_a, 0.48) * ao_bias, 0.78, 1.04)
+	var cb: float = clampf(lerpf(1.0, shade_b, 0.48) * ao_bias, 0.78, 1.04)
+	var cc: float = clampf(lerpf(1.0, shade_c, 0.48) * ao_bias, 0.78, 1.04)
 
 	st.set_normal(n)
+	st.set_uv(_uv_for(a, n))
 	st.set_color(Color(ca, ca, ca, 1.0))
 	st.add_vertex(a)
 
 	st.set_normal(n)
+	st.set_uv(_uv_for(b, n))
 	st.set_color(Color(cb, cb, cb, 1.0))
 	st.add_vertex(b)
 
 	st.set_normal(n)
+	st.set_uv(_uv_for(c, n))
 	st.set_color(Color(cc, cc, cc, 1.0))
 	st.add_vertex(c)
+
+
+static func _add_smooth_tri(
+	st: SurfaceTool,
+	a: Vector3,
+	b: Vector3,
+	c: Vector3,
+	na: Vector3,
+	nb: Vector3,
+	nc: Vector3,
+	out_hint: Vector3,
+	shade_a: float = 1.0,
+	shade_b: float = 1.0,
+	shade_c: float = 1.0
+) -> void:
+	var fn: Vector3 = (c - a).cross(b - a)
+	if fn.length_squared() < 1e-10:
+		return
+	if fn.dot(out_hint) < 0.0:
+		var tmp_v: Vector3 = b
+		b = c
+		c = tmp_v
+		var tmp_n: Vector3 = nb
+		nb = nc
+		nc = tmp_n
+		var tmp_s: float = shade_b
+		shade_b = shade_c
+		shade_c = tmp_s
+
+	var uv_n: Vector3 = fn.normalized()
+	var verts: Array = [a, b, c]
+	var norms: Array = [na.normalized(), nb.normalized(), nc.normalized()]
+	var shades: Array = [shade_a, shade_b, shade_c]
+	for vi in range(3):
+		var vn: Vector3 = norms[vi]
+		var fl: float = clampf(0.95 + vn.y * 0.06, 0.86, 1.03)
+		var cv: float = clampf(lerpf(1.0, float(shades[vi]), 0.48) * fl, 0.80, 1.04)
+		st.set_normal(vn)
+		st.set_uv(_uv_for(verts[vi], uv_n))
+		st.set_color(Color(cv, cv, cv, 1.0))
+		st.add_vertex(verts[vi])
 
 
 static func _add_quad(
@@ -162,7 +232,12 @@ static func lathe(
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
+	var is_mob: bool = GameState.is_mobile_platform()
+	var eff_sides: int = (clampi(sides * 2, 10, 16) if is_mob else clampi(sides * 4, 28, 44)) if sides >= 5 else sides
+	var use_smooth: bool = sides >= 5
+
 	var ring_pts: Array = []
+	var ring_norms: Array = []
 	var ring_shades: Array = []
 	var ring_ys: Array = []
 	var ring_rads: Array = []
@@ -185,22 +260,46 @@ static func lathe(
 
 		var pts: Array = []
 		var twist: float = phase_offset + float(r_idx) * twist_per_ring
-		for s in range(sides):
-			var ang: float = (TAU * float(s) / float(sides)) + twist
+		for s in range(eff_sides):
+			var ang: float = (TAU * float(s) / float(eff_sides)) + twist
 			pts.append(Vector3(cos(ang) * rad * scale_x, yy, sin(ang) * rad * scale_z))
 		ring_pts.append(pts)
+
+	# Precompute smooth radial+slope normals for curved lathe surfaces
+	var inv_sx: float = 1.0 / maxf(scale_x, 0.05)
+	var inv_sz: float = 1.0 / maxf(scale_z, 0.05)
+	for r_idx in range(rings.size()):
+		var i_prev: int = maxi(0, r_idx - 1)
+		var i_next: int = mini(rings.size() - 1, r_idx + 1)
+		var dr: float = float(ring_rads[i_next]) - float(ring_rads[i_prev])
+		var dy: float = float(ring_ys[i_next]) - float(ring_ys[i_prev])
+		var slope_len: float = maxf(sqrt(dr * dr + dy * dy), 0.0001)
+		var nr: float = dy / slope_len
+		var ny: float = -dr / slope_len
+		if nr < 0.0:
+			nr = -nr
+			ny = -ny
+		var twist: float = phase_offset + float(r_idx) * twist_per_ring
+		var n_arr: Array = []
+		for s in range(eff_sides):
+			var ang: float = (TAU * float(s) / float(eff_sides)) + twist
+			var vn: Vector3 = Vector3(cos(ang) * nr * inv_sx, ny, sin(ang) * nr * inv_sz)
+			n_arr.append(vn.normalized() if vn.length_squared() > 1e-6 else Vector3.UP)
+		ring_norms.append(n_arr)
 
 	for r_idx in range(rings.size() - 1):
 		var bot: Array = ring_pts[r_idx]
 		var top: Array = ring_pts[r_idx + 1]
+		var nb_arr: Array = ring_norms[r_idx]
+		var nt_arr: Array = ring_norms[r_idx + 1]
 		var s_bot: float = ring_shades[r_idx]
 		var s_top: float = ring_shades[r_idx + 1]
 		var y_mid: float = (ring_ys[r_idx] + ring_ys[r_idx + 1]) * 0.5
 		var r_bot: float = ring_rads[r_idx]
 		var r_top: float = ring_rads[r_idx + 1]
 
-		for s in range(sides):
-			var sn: int = (s + 1) % sides
+		for s in range(eff_sides):
+			var sn: int = (s + 1) % eff_sides
 			var b0: Vector3 = bot[s]
 			var b1: Vector3 = bot[sn]
 			var t0: Vector3 = top[s]
@@ -211,19 +310,32 @@ static func lathe(
 			if out_dir.length_squared() < 1e-6:
 				out_dir = Vector3.UP if r_top < r_bot else Vector3.DOWN
 
-			if r_bot < 0.0005 and r_top >= 0.0005:
-				_add_tri(st, b0, t1, t0, out_dir, s_bot, s_top, s_top)
-			elif r_top < 0.0005 and r_bot >= 0.0005:
-				_add_tri(st, b0, b1, t0, out_dir, s_bot, s_bot, s_top)
+			if use_smooth:
+				var nb0: Vector3 = nb_arr[s]
+				var nb1: Vector3 = nb_arr[sn]
+				var nt0: Vector3 = nt_arr[s]
+				var nt1: Vector3 = nt_arr[sn]
+				if r_bot < 0.0005 and r_top >= 0.0005:
+					_add_smooth_tri(st, b0, t1, t0, Vector3.DOWN, nt1, nt0, out_dir, s_bot, s_top, s_top)
+				elif r_top < 0.0005 and r_bot >= 0.0005:
+					_add_smooth_tri(st, b0, b1, t0, nb0, nb1, Vector3.UP, out_dir, s_bot, s_bot, s_top)
+				else:
+					_add_smooth_tri(st, b0, b1, t1, nb0, nb1, nt1, out_dir, s_bot, s_bot, s_top)
+					_add_smooth_tri(st, b0, t1, t0, nb0, nt1, nt0, out_dir, s_bot, s_top, s_top)
 			else:
-				_add_quad(st, b0, b1, t1, t0, out_dir, s_bot, s_bot, s_top, s_top)
+				if r_bot < 0.0005 and r_top >= 0.0005:
+					_add_tri(st, b0, t1, t0, out_dir, s_bot, s_top, s_top)
+				elif r_top < 0.0005 and r_bot >= 0.0005:
+					_add_tri(st, b0, b1, t0, out_dir, s_bot, s_bot, s_top)
+				else:
+					_add_quad(st, b0, b1, t1, t0, out_dir, s_bot, s_bot, s_top, s_top)
 
 	if cap_bottom and rings.size() > 0 and ring_rads[0] > 0.001:
 		var c_bot: Vector3 = Vector3(0.0, ring_ys[0], 0.0)
 		var pts_b: Array = ring_pts[0]
 		var sh_b: float = ring_shades[0]
-		for s in range(sides):
-			var sn: int = (s + 1) % sides
+		for s in range(eff_sides):
+			var sn: int = (s + 1) % eff_sides
 			_add_tri(st, c_bot, pts_b[s], pts_b[sn], Vector3.DOWN, sh_b * 0.85, sh_b, sh_b)
 
 	if cap_top and rings.size() > 0 and ring_rads[rings.size() - 1] > 0.001:
@@ -231,17 +343,17 @@ static func lathe(
 		var c_top: Vector3 = Vector3(0.0, ring_ys[last], 0.0)
 		var pts_t: Array = ring_pts[last]
 		var sh_t: float = ring_shades[last]
-		for s in range(sides):
-			var sn: int = (s + 1) % sides
+		for s in range(eff_sides):
+			var sn: int = (s + 1) % eff_sides
 			_add_tri(st, c_top, pts_t[sn], pts_t[s], Vector3.UP, sh_t * 1.04, sh_t, sh_t)
 
-	var mesh: ArrayMesh = st.commit()
+	var mesh: ArrayMesh = _commit_mesh(st)
 	_mesh_cache[cache_key] = mesh
 	return mesh
 
 
-## Builds a chamfered/beveled tapered low-poly armor block (ideal for chestplates,
-## helmets, monolith golems, boots, crossguards, chests, and architectural props).
+## Builds a smoothly chamfered/beveled tapered armor & architectural block with
+## rounded corner bevels and smooth specular normals (eliminates harsh blocky facets).
 static func beveled_block(
 	cache_key: String,
 	size: Vector3,
@@ -262,23 +374,24 @@ static func beveled_block(
 	var hz: float = size.z * 0.5
 	var b: float = clampf(bevel, 0.005, minf(hx, minf(hy, hz)) * 0.45)
 
-	# 4 vertical cross-section rectangles: bottom cap, lower rim, upper rim, top cap
+	# 4 vertical cross-section rings with smooth rounded bevel normals
 	var layers: Array = [
-		{"y": -hy, "sx": maxf(0.01, hx * bot_scale.x - b), "sz": maxf(0.01, hz * bot_scale.y - b), "sh": bot_shade * 0.9},
-		{"y": -hy + b, "sx": hx * bot_scale.x, "sz": hz * bot_scale.y, "sh": bot_shade},
-		{"y": hy - b, "sx": hx * top_scale.x, "sz": hz * top_scale.y, "sh": top_shade},
-		{"y": hy, "sx": maxf(0.01, hx * top_scale.x - b), "sz": maxf(0.01, hz * top_scale.y - b), "sh": top_shade * 1.04},
+		{"y": -hy, "sx": maxf(0.01, hx * bot_scale.x - b), "sz": maxf(0.01, hz * bot_scale.y - b), "sh": bot_shade * 0.9, "ny": -0.78},
+		{"y": -hy + b, "sx": hx * bot_scale.x, "sz": hz * bot_scale.y, "sh": bot_shade, "ny": -0.18},
+		{"y": hy - b, "sx": hx * top_scale.x, "sz": hz * top_scale.y, "sh": top_shade, "ny": 0.18},
+		{"y": hy, "sx": maxf(0.01, hx * top_scale.x - b), "sz": maxf(0.01, hz * top_scale.y - b), "sh": top_shade * 1.04, "ny": 0.78},
 	]
 
 	var rings: Array = []
+	var ring_norms: Array = []
 	for layer in layers:
 		var sx: float = float(layer["sx"])
 		var sz: float = float(layer["sz"])
 		var yy: float = float(layer["y"])
-		# 8-point chamfered octagon per layer for crisp corner bevels
-		var cx: float = maxf(0.005, sx - b * 0.55)
-		var cz: float = maxf(0.005, sz - b * 0.55)
-		rings.append([
+		var ny: float = float(layer["ny"])
+		var cx: float = maxf(0.005, sx - b * 0.58)
+		var cz: float = maxf(0.005, sz - b * 0.58)
+		var pts: Array = [
 			Vector3(cx, yy, sz),
 			Vector3(sx, yy, cz),
 			Vector3(sx, yy, -cz),
@@ -287,11 +400,28 @@ static func beveled_block(
 			Vector3(-sx, yy, -cz),
 			Vector3(-sx, yy, cz),
 			Vector3(-cx, yy, sz),
-		])
+		]
+		var dirs_xz: Array = [
+			Vector3(0.32, ny, 0.95),
+			Vector3(0.95, ny, 0.32),
+			Vector3(0.95, ny, -0.32),
+			Vector3(0.32, ny, -0.95),
+			Vector3(-0.32, ny, -0.95),
+			Vector3(-0.95, ny, -0.32),
+			Vector3(-0.95, ny, 0.32),
+			Vector3(-0.32, ny, 0.95),
+		]
+		var norms: Array = []
+		for d in dirs_xz:
+			norms.append((d as Vector3).normalized())
+		rings.append(pts)
+		ring_norms.append(norms)
 
 	for li in range(layers.size() - 1):
 		var r0: Array = rings[li]
 		var r1: Array = rings[li + 1]
+		var n0: Array = ring_norms[li]
+		var n1: Array = ring_norms[li + 1]
 		var sh0: float = float(layers[li]["sh"])
 		var sh1: float = float(layers[li + 1]["sh"])
 		var y_mid: float = (float(layers[li]["y"]) + float(layers[li + 1]["y"])) * 0.5
@@ -302,7 +432,8 @@ static func beveled_block(
 			var q0: Vector3 = r1[i]
 			var q1: Vector3 = r1[j]
 			var out_v: Vector3 = (p0 + p1 + q0 + q1) * 0.25 - Vector3(0.0, y_mid, 0.0)
-			_add_quad(st, p0, p1, q1, q0, out_v, sh0, sh0, sh1, sh1)
+			_add_smooth_tri(st, p0, p1, q1, n0[i], n0[j], n1[j], out_v, sh0, sh0, sh1)
+			_add_smooth_tri(st, p0, q1, q0, n0[i], n1[j], n1[i], out_v, sh0, sh1, sh1)
 
 	# Bottom & top octagonal caps
 	var bot_c: Vector3 = Vector3(0.0, -hy, 0.0)
@@ -314,13 +445,13 @@ static func beveled_block(
 		_add_tri(st, bot_c, rings[0][i], rings[0][j], Vector3.DOWN, bot_sh, bot_sh, bot_sh)
 		_add_tri(st, top_c, rings[3][j], rings[3][i], Vector3.UP, top_sh, top_sh, top_sh)
 
-	var mesh: ArrayMesh = st.commit()
+	var mesh: ArrayMesh = _commit_mesh(st)
 	_mesh_cache[cache_key] = mesh
 	return mesh
 
 
-## Builds a faceted diamond-cross-section sword / falchion / greatsword blade pointing along -Z
-## centered around Z=0 so existing WeaponPivot offsets stay aligned.
+## Builds a forged medieval blade with sculpted central spine/fuller ridge and
+## beveled cutting edges pointing along -Z centered around Z=0.
 static func sword_blade(
 	cache_key: String,
 	length: float,
@@ -343,55 +474,121 @@ static func sword_blade(
 
 	var w0: float = width * 0.5 * base_flare
 	var t0: float = thickness * 0.5 * 1.15
-	var w1: float = width * 0.5 * 0.86
-	var t1: float = thickness * 0.5 * 0.85
+	var w1: float = width * 0.5 * 0.84
+	var t1: float = thickness * 0.5 * 0.82
 
 	var mid_x: float = curve_x * 0.45
 	var tip_x: float = curve_x
 
-	# 4-point diamond cross section at base and shoulder
+	# 6-point hexagonal fuller/bevel cross section (flat fuller spine + keen edge bevels)
 	var b_pts: Array = [
-		Vector3(0.0, t0, z_base),
+		Vector3(w0 * 0.26, t0, z_base),
 		Vector3(w0, 0.0, z_base),
-		Vector3(0.0, -t0, z_base),
+		Vector3(w0 * 0.26, -t0, z_base),
+		Vector3(-w0 * 0.26, -t0, z_base),
 		Vector3(-w0, 0.0, z_base),
+		Vector3(-w0 * 0.26, t0, z_base),
 	]
 	var m_pts: Array = [
-		Vector3(mid_x, t1, z_mid),
+		Vector3(mid_x + w1 * 0.22, t1, z_mid),
 		Vector3(mid_x + w1, 0.0, z_mid),
-		Vector3(mid_x, -t1, z_mid),
+		Vector3(mid_x + w1 * 0.22, -t1, z_mid),
+		Vector3(mid_x - w1 * 0.22, -t1, z_mid),
 		Vector3(mid_x - w1, 0.0, z_mid),
+		Vector3(mid_x - w1 * 0.22, t1, z_mid),
 	]
 	var tip_pt: Vector3 = Vector3(tip_x, 0.0, z_tip)
 
-	# Blade body facets
-	for i in range(4):
-		var j: int = (i + 1) % 4
+	for i in range(6):
+		var j: int = (i + 1) % 6
 		var p0: Vector3 = b_pts[i]
 		var p1: Vector3 = b_pts[j]
 		var q0: Vector3 = m_pts[i]
 		var q1: Vector3 = m_pts[j]
 		var mid_axis: Vector3 = Vector3(mid_x * 0.5, 0.0, (z_base + z_mid) * 0.5)
 		var out_v: Vector3 = (p0 + p1 + q0 + q1) * 0.25 - mid_axis
-		_add_quad(st, p0, p1, q1, q0, out_v, 0.90, 0.90, 1.04, 1.04)
+		_add_quad(st, p0, p1, q1, q0, out_v, 0.92, 0.92, 1.04, 1.04)
 
-		# Tapered sharp faceted tip
 		var tip_axis: Vector3 = Vector3((mid_x + tip_x) * 0.5, 0.0, (z_mid + z_tip) * 0.5)
 		var out_tip: Vector3 = (q0 + q1 + tip_pt) / 3.0 - tip_axis
-		_add_tri(st, q0, q1, tip_pt, out_tip, 1.02, 1.02, 1.12)
+		_add_tri(st, q0, q1, tip_pt, out_tip, 1.02, 1.02, 1.10)
 
-	# Base cap
 	var b_center: Vector3 = Vector3(0.0, 0.0, z_base)
-	for i in range(4):
-		var j: int = (i + 1) % 4
+	for i in range(6):
+		var j: int = (i + 1) % 6
 		_add_tri(st, b_center, b_pts[i], b_pts[j], Vector3.BACK, 0.8, 0.85, 0.85)
 
-	var mesh: ArrayMesh = st.commit()
+	var mesh: ArrayMesh = _commit_mesh(st)
 	_mesh_cache[cache_key] = mesh
 	return mesh
 
 
-## Builds an arched low-poly knight/boss shoulder pauldron.
+## Builds a high-resolution smooth anatomical ellipsoid (ideal for heads, eyeballs,
+## deltoids, muscles, joints, and organic creature anatomy) with analytical smooth normals.
+static func sculpted_sphere(
+	cache_key: String,
+	rx: float,
+	ry: float,
+	rz: float,
+	lat_rings: int = 10,
+	lon_segs: int = 18
+) -> ArrayMesh:
+	if _mesh_cache.has(cache_key):
+		return _mesh_cache[cache_key]
+
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var is_mob: bool = GameState.is_mobile_platform()
+	var rings_v: int = clampi(lat_rings, 8, 14) if is_mob else clampi(lat_rings * 2, 14, 28)
+	var segs_u: int = clampi(lon_segs, 12, 20) if is_mob else clampi(lon_segs * 2, 24, 44)
+	var inv_rx: float = 1.0 / maxf(rx, 0.001)
+	var inv_ry: float = 1.0 / maxf(ry, 0.001)
+	var inv_rz: float = 1.0 / maxf(rz, 0.001)
+
+	var grid_p: Array = []
+	var grid_n: Array = []
+	for r in range(rings_v + 1):
+		var phi: float = PI * float(r) / float(rings_v) # 0 (top) to PI (bottom)
+		var sp: float = sin(phi)
+		var cp: float = cos(phi)
+		var row_p: Array = []
+		var row_n: Array = []
+		for s in range(segs_u):
+			var th: float = TAU * float(s) / float(segs_u)
+			var ct: float = cos(th)
+			var st_a: float = sin(th)
+			var p: Vector3 = Vector3(sp * ct * rx, cp * ry, sp * st_a * rz)
+			var n: Vector3 = Vector3(sp * ct * inv_rx, cp * inv_ry, sp * st_a * inv_rz).normalized()
+			row_p.append(p)
+			row_n.append(n)
+		grid_p.append(row_p)
+		grid_n.append(row_n)
+
+	for r in range(rings_v):
+		var sh0: float = lerpf(1.03, 0.86, float(r) / float(rings_v))
+		var sh1: float = lerpf(1.03, 0.86, float(r + 1) / float(rings_v))
+		for s in range(segs_u):
+			var sn: int = (s + 1) % segs_u
+			var p00: Vector3 = grid_p[r][s]
+			var p01: Vector3 = grid_p[r][sn]
+			var p10: Vector3 = grid_p[r + 1][s]
+			var p11: Vector3 = grid_p[r + 1][sn]
+			var n00: Vector3 = grid_n[r][s]
+			var n01: Vector3 = grid_n[r][sn]
+			var n10: Vector3 = grid_n[r + 1][s]
+			var n11: Vector3 = grid_n[r + 1][sn]
+			if r > 0:
+				_add_smooth_tri(st, p00, p01, p11, n00, n01, n11, (p00 + p01 + p11) / 3.0, sh0, sh0, sh1)
+			if r < rings_v - 1:
+				_add_smooth_tri(st, p00, p11, p10, n00, n11, n10, (p00 + p11 + p10) / 3.0, sh0, sh1, sh1)
+
+	var mesh: ArrayMesh = _commit_mesh(st)
+	_mesh_cache[cache_key] = mesh
+	return mesh
+
+
+## Builds a smoothly contoured medieval shoulder pauldron with curved bevels.
 static func pauldron(
 	cache_key: String,
 	width: float,
@@ -409,62 +606,63 @@ static func pauldron(
 	var hh: float = height * 0.5
 	var hd: float = depth * 0.5
 
-	# Sculpted arched shell: 3 cross-sections along X (inner, crown, outer rim)
-	var xs: Array = [-hw, 0.0, hw]
-	var top_ys: Array = [hh * 0.72, hh, hh * 0.35 - arch_drop]
-	var bot_ys: Array = [-hh * 0.45, -hh * 0.12, -hh * 0.85]
-	var z_scales: Array = [0.82, 1.0, 0.92]
-
+	# Smooth 9-section arched forged shell along X with 20-point rounded cross-section
+	var secs: int = 9
+	var segs: int = 20
 	var rings: Array = []
-	for k in range(3):
-		var xk: float = xs[k]
-		var ty: float = top_ys[k]
-		var by: float = bot_ys[k]
-		var my: float = (ty + by) * 0.5 + hh * 0.14
-		var zd: float = hd * z_scales[k]
-		var zc: float = zd * 0.55
-		rings.append([
-			Vector3(xk, ty, zc),
-			Vector3(xk, my, zd),
-			Vector3(xk, by, zc),
-			Vector3(xk, by, -zc),
-			Vector3(xk, my, -zd),
-			Vector3(xk, ty, -zc),
-		])
+	var norms: Array = []
+	var centers: Array = []
 
-	for k in range(2):
-		var r0: Array = rings[k]
-		var r1: Array = rings[k + 1]
-		var sh0: float = 1.04 if k == 0 else 1.06
-		var sh1: float = 1.06 if k == 0 else 0.88
-		var mid_x: float = (xs[k] + xs[k + 1]) * 0.5
-		for i in range(6):
-			var j: int = (i + 1) % 6
-			var out_v: Vector3 = (r0[i] + r0[j] + r1[i] + r1[j]) * 0.25 - Vector3(mid_x, -hh * 0.2, 0.0)
-			_add_quad(st, r0[i], r0[j], r1[j], r1[i], out_v, sh0, sh0, sh1, sh1)
+	for k in range(secs):
+		var u: float = float(k) / float(secs - 1) # 0..1 across width
+		var xk: float = lerpf(-hw, hw, u)
+		var dome: float = sin(u * PI)
+		var cy: float = lerpf(hh * 0.14, -hh * 0.22 - arch_drop, u) + dome * hh * 0.28
+		var ry: float = maxf(0.02, hh * (0.48 + dome * 0.30))
+		var rz: float = maxf(0.02, hd * (0.78 + dome * 0.24))
+		centers.append(Vector3(xk, cy, 0.0))
+		var r_pts: Array = []
+		var r_n: Array = []
+		for i in range(segs):
+			var ang: float = TAU * float(i) / float(segs)
+			var ca: float = cos(ang)
+			var sa: float = sin(ang)
+			var p: Vector3 = Vector3(xk, cy + sa * ry, ca * rz)
+			var n: Vector3 = Vector3((u - 0.5) * 0.45, sa / ry, ca / rz).normalized()
+			r_pts.append(p)
+			r_n.append(n)
+		rings.append(r_pts)
+		norms.append(r_n)
 
-	# End caps
-	var c0: Vector3 = Vector3(xs[0], 0.0, 0.0)
-	var c2: Vector3 = Vector3(xs[2], -hh * 0.25, 0.0)
-	for i in range(6):
-		var j: int = (i + 1) % 6
-		_add_tri(st, c0, rings[0][i], rings[0][j], Vector3.LEFT, 0.88, 0.92, 0.92)
-		_add_tri(st, c2, rings[2][j], rings[2][i], Vector3.RIGHT, 0.84, 0.88, 0.88)
+	for k in range(secs - 1):
+		var sh0: float = lerpf(1.03, 0.90, float(k) / float(secs - 1))
+		var sh1: float = lerpf(1.03, 0.90, float(k + 1) / float(secs - 1))
+		var c_mid: Vector3 = (centers[k] + centers[k + 1]) * 0.5
+		for i in range(segs):
+			var j: int = (i + 1) % segs
+			var out_v: Vector3 = (rings[k][i] + rings[k][j] + rings[k + 1][i] + rings[k + 1][j]) * 0.25 - c_mid
+			_add_smooth_tri(st, rings[k][i], rings[k][j], rings[k + 1][j], norms[k][i], norms[k][j], norms[k + 1][j], out_v, sh0, sh0, sh1)
+			_add_smooth_tri(st, rings[k][i], rings[k + 1][j], rings[k + 1][i], norms[k][i], norms[k + 1][j], norms[k + 1][i], out_v, sh0, sh1, sh1)
 
-	var mesh: ArrayMesh = st.commit()
+	for i in range(segs):
+		var j: int = (i + 1) % segs
+		_add_tri(st, centers[0], rings[0][i], rings[0][j], Vector3.LEFT, 0.90, 0.92, 0.92)
+		_add_tri(st, centers[secs - 1], rings[secs - 1][j], rings[secs - 1][i], Vector3.RIGHT, 0.86, 0.88, 0.88)
+
+	var mesh: ArrayMesh = _commit_mesh(st)
 	_mesh_cache[cache_key] = mesh
 	return mesh
 
 
-## Builds a flared, subtly curved, hem-notched low-poly cape centered around Y=0.
+## Builds a high-res smoothly draped, pleated woven cloth cape centered around Y=0.
 static func cape(
 	cache_key: String,
 	top_w: float,
 	bottom_w: float,
 	length: float,
-	thickness: float = 0.055,
+	thickness: float = 0.045,
 	billow_z: float = 0.08,
-	notch_depth: float = 0.09
+	notch_depth: float = 0.07
 ) -> ArrayMesh:
 	if _mesh_cache.has(cache_key):
 		return _mesh_cache[cache_key]
@@ -473,70 +671,57 @@ static func cape(
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 	var half_l: float = length * 0.5
-	var ht: float = thickness * 0.5
-	# 4 rows top-to-bottom, 3 columns left-center-right
-	var rows: int = 4
+	var ht: float = thickness * 0.42
+	var rows: int = 14
+	var cols: int = 11
 	var front_grid: Array = []
 	var back_grid: Array = []
+	var front_norms: Array = []
+	var back_norms: Array = []
 
 	for r in range(rows):
 		var t: float = float(r) / float(rows - 1)
 		var yy: float = lerpf(half_l, -half_l, t)
 		var hw: float = lerpf(top_w * 0.5, bottom_w * 0.5, t)
 		var zb: float = sin(t * PI * 0.85) * billow_z
-		var center_y: float = yy + (notch_depth if r == rows - 1 else 0.0)
-		var f_row: Array = [
-			Vector3(-hw, yy, zb - ht),
-			Vector3(0.0, center_y, zb + 0.04 - ht),
-			Vector3(hw, yy, zb - ht),
-		]
-		var b_row: Array = [
-			Vector3(-hw, yy, zb + ht),
-			Vector3(0.0, center_y, zb + 0.04 + ht),
-			Vector3(hw, yy, zb + ht),
-		]
+		var f_row: Array = []
+		var b_row: Array = []
+		var fn_row: Array = []
+		var bn_row: Array = []
+		for c in range(cols):
+			var u: float = float(c) / float(cols - 1) * 2.0 - 1.0 # -1..+1
+			var xx: float = u * hw
+			var pleat: float = cos(u * PI * 2.5) * 0.024 * t + (1.0 - u * u) * 0.036
+			var dpleat_du: float = (-sin(u * PI * 2.5) * PI * 2.5 * 0.024 * t - 2.0 * u * 0.036) / maxf(hw, 0.05)
+			var dzb_dy: float = -cos(t * PI * 0.85) * (PI * 0.85 * billow_z) / maxf(length, 0.1)
+			var hem_y: float = yy + (notch_depth * (1.0 - absf(u)) if r == rows - 1 else 0.0)
+			f_row.append(Vector3(xx, hem_y, zb + pleat - ht))
+			b_row.append(Vector3(xx, hem_y, zb + pleat + ht))
+			var bn: Vector3 = Vector3(-dpleat_du, -dzb_dy, 1.0).normalized()
+			bn_row.append(bn)
+			fn_row.append(-bn)
 		front_grid.append(f_row)
 		back_grid.append(b_row)
+		front_norms.append(fn_row)
+		back_norms.append(bn_row)
 
 	for r in range(rows - 1):
-		var sh0: float = lerpf(1.04, 0.82, float(r) / float(rows - 1))
-		var sh1: float = lerpf(1.04, 0.82, float(r + 1) / float(rows - 1))
-		for c in range(2):
-			# Back face (+Z outward)
-			_add_quad(
-				st,
-				back_grid[r][c], back_grid[r][c + 1],
-				back_grid[r + 1][c + 1], back_grid[r + 1][c],
-				Vector3.BACK, sh0, sh0, sh1, sh1
-			)
-			# Front/inner face (-Z outward)
-			_add_quad(
-				st,
-				front_grid[r][c + 1], front_grid[r][c],
-				front_grid[r + 1][c], front_grid[r + 1][c + 1],
-				Vector3.FORWARD, sh0 * 0.88, sh0 * 0.88, sh1 * 0.88, sh1 * 0.88
-			)
-		# Left & right rim edges
-		_add_quad(
-			st,
-			front_grid[r][0], back_grid[r][0],
-			back_grid[r + 1][0], front_grid[r + 1][0],
-			Vector3.LEFT, sh0, sh0, sh1, sh1
-		)
-		_add_quad(
-			st,
-			back_grid[r][2], front_grid[r][2],
-			front_grid[r + 1][2], back_grid[r + 1][2],
-			Vector3.RIGHT, sh0, sh0, sh1, sh1
-		)
+		var sh0: float = lerpf(1.02, 0.88, float(r) / float(rows - 1))
+		var sh1: float = lerpf(1.02, 0.88, float(r + 1) / float(rows - 1))
+		for c in range(cols - 1):
+			_add_smooth_tri(st, back_grid[r][c], back_grid[r][c + 1], back_grid[r + 1][c + 1], back_norms[r][c], back_norms[r][c + 1], back_norms[r + 1][c + 1], Vector3.BACK, sh0, sh0, sh1)
+			_add_smooth_tri(st, back_grid[r][c], back_grid[r + 1][c + 1], back_grid[r + 1][c], back_norms[r][c], back_norms[r + 1][c + 1], back_norms[r + 1][c], Vector3.BACK, sh0, sh1, sh1)
+			_add_smooth_tri(st, front_grid[r][c + 1], front_grid[r][c], front_grid[r + 1][c], front_norms[r][c + 1], front_norms[r][c], front_norms[r + 1][c], Vector3.FORWARD, sh0 * 0.92, sh0 * 0.92, sh1 * 0.92)
+			_add_smooth_tri(st, front_grid[r][c + 1], front_grid[r + 1][c], front_grid[r + 1][c + 1], front_norms[r][c + 1], front_norms[r + 1][c], front_norms[r + 1][c + 1], Vector3.FORWARD, sh0 * 0.92, sh1 * 0.92, sh1 * 0.92)
+		_add_quad(st, front_grid[r][0], back_grid[r][0], back_grid[r + 1][0], front_grid[r + 1][0], Vector3.LEFT, sh0, sh0, sh1, sh1)
+		_add_quad(st, back_grid[r][cols - 1], front_grid[r][cols - 1], front_grid[r + 1][cols - 1], back_grid[r + 1][cols - 1], Vector3.RIGHT, sh0, sh0, sh1, sh1)
 
-	# Top & bottom rim caps
-	for c in range(2):
-		_add_quad(st, front_grid[0][c], front_grid[0][c + 1], back_grid[0][c + 1], back_grid[0][c], Vector3.UP, 1.05, 1.05, 1.05, 1.05)
+	for c in range(cols - 1):
+		_add_quad(st, front_grid[0][c], front_grid[0][c + 1], back_grid[0][c + 1], back_grid[0][c], Vector3.UP, 1.03, 1.03, 1.03, 1.03)
 		var lr: int = rows - 1
-		_add_quad(st, back_grid[lr][c], back_grid[lr][c + 1], front_grid[lr][c + 1], front_grid[lr][c], Vector3.DOWN, 0.8, 0.8, 0.8, 0.8)
+		_add_quad(st, back_grid[lr][c], back_grid[lr][c + 1], front_grid[lr][c + 1], front_grid[lr][c], Vector3.DOWN, 0.84, 0.84, 0.84, 0.84)
 
-	var mesh: ArrayMesh = st.commit()
+	var mesh: ArrayMesh = _commit_mesh(st)
 	_mesh_cache[cache_key] = mesh
 	return mesh
 
@@ -576,20 +761,24 @@ static func curved_horn(
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
+	var is_mob: bool = GameState.is_mobile_platform()
+	var eff_segs: int = maxi(segments * 2, 8) if is_mob else maxi(segments * 3, 14)
+	var eff_sides: int = clampi(sides * 2, 8, 12) if is_mob else clampi(sides * 3, 16, 24)
 	var centers: Array = []
 	var rings: Array = []
-	for s in range(segments + 1):
-		var t: float = float(s) / float(segments)
+	var ring_norms: Array = []
+	for s in range(eff_segs + 1):
+		var t: float = float(s) / float(eff_segs)
 		var center: Vector3 = Vector3(0.0, t * length, 0.0) + curve_offset * (t * t)
 		centers.append(center)
 
-	for s in range(segments + 1):
-		var t: float = float(s) / float(segments)
+	for s in range(eff_segs + 1):
+		var t: float = float(s) / float(eff_segs)
 		var rad: float = lerpf(base_r, tip_r, t)
 		var tangent: Vector3
 		if s == 0:
 			tangent = (centers[1] - centers[0]).normalized()
-		elif s == segments:
+		elif s == eff_segs:
 			tangent = (centers[s] - centers[s - 1]).normalized()
 		else:
 			tangent = (centers[s + 1] - centers[s - 1]).normalized()
@@ -599,36 +788,43 @@ static func curved_horn(
 		var v: Vector3 = tangent.cross(u).normalized()
 
 		var pts: Array = []
-		for i in range(sides):
-			var ang: float = TAU * float(i) / float(sides)
-			pts.append(centers[s] + (u * cos(ang) + v * sin(ang)) * rad)
+		var norms: Array = []
+		for i in range(eff_sides):
+			var ang: float = TAU * float(i) / float(eff_sides)
+			var r_dir: Vector3 = (u * cos(ang) + v * sin(ang)).normalized()
+			pts.append(centers[s] + r_dir * rad)
+			norms.append(r_dir)
 		rings.append(pts)
+		ring_norms.append(norms)
 
-	for s in range(segments):
+	for s in range(eff_segs):
 		var r0: Array = rings[s]
 		var r1: Array = rings[s + 1]
+		var n0: Array = ring_norms[s]
+		var n1: Array = ring_norms[s + 1]
 		var c_mid: Vector3 = (centers[s] + centers[s + 1]) * 0.5
-		var sh0: float = lerpf(0.86, 1.06, float(s) / float(segments))
-		var sh1: float = lerpf(0.86, 1.06, float(s + 1) / float(segments))
-		for i in range(sides):
-			var j: int = (i + 1) % sides
+		var sh0: float = lerpf(0.88, 1.04, float(s) / float(eff_segs))
+		var sh1: float = lerpf(0.88, 1.04, float(s + 1) / float(eff_segs))
+		for i in range(eff_sides):
+			var j: int = (i + 1) % eff_sides
 			var out_v: Vector3 = (r0[i] + r0[j] + r1[i] + r1[j]) * 0.25 - c_mid
-			_add_quad(st, r0[i], r0[j], r1[j], r1[i], out_v, sh0, sh0, sh1, sh1)
+			_add_smooth_tri(st, r0[i], r0[j], r1[j], n0[i], n0[j], n1[j], out_v, sh0, sh0, sh1)
+			_add_smooth_tri(st, r0[i], r1[j], r1[i], n0[i], n1[j], n1[i], out_v, sh0, sh1, sh1)
 
 	# Tip & base caps
-	var last_c: Vector3 = centers[segments]
-	var tip_dir: Vector3 = (centers[segments] - centers[segments - 1]).normalized()
-	for i in range(sides):
-		var j: int = (i + 1) % sides
-		_add_tri(st, centers[0], rings[0][i], rings[0][j], Vector3.DOWN, 0.8, 0.85, 0.85)
-		_add_tri(st, last_c + tip_dir * (tip_r * 1.1), rings[segments][j], rings[segments][i], tip_dir, 1.08, 1.02, 1.02)
+	var last_c: Vector3 = centers[eff_segs]
+	var tip_dir: Vector3 = (centers[eff_segs] - centers[eff_segs - 1]).normalized()
+	for i in range(eff_sides):
+		var j: int = (i + 1) % eff_sides
+		_add_tri(st, centers[0], rings[0][i], rings[0][j], Vector3.DOWN, 0.85, 0.88, 0.88)
+		_add_tri(st, last_c + tip_dir * (tip_r * 1.1), rings[eff_segs][j], rings[eff_segs][i], tip_dir, 1.04, 1.0, 1.0)
 
-	var mesh: ArrayMesh = st.commit()
+	var mesh: ArrayMesh = _commit_mesh(st)
 	_mesh_cache[cache_key] = mesh
 	return mesh
 
 
-## Builds a faceted medieval kite shield facing -Z.
+## Builds a smoothly curved domed medieval kite shield facing -Z.
 static func shield(cache_key: String, width: float, height: float, thickness: float = 0.08) -> ArrayMesh:
 	if _mesh_cache.has(cache_key):
 		return _mesh_cache[cache_key]
@@ -642,20 +838,32 @@ static func shield(cache_key: String, width: float, height: float, thickness: fl
 
 	var rim_2d: Array = [
 		Vector2(0.0, hh),
+		Vector2(hw * 0.52, hh * 0.94),
 		Vector2(hw * 0.92, hh * 0.78),
-		Vector2(hw, hh * 0.12),
-		Vector2(hw * 0.68, -hh * 0.52),
+		Vector2(hw, hh * 0.44),
+		Vector2(hw, hh * 0.10),
+		Vector2(hw * 0.88, -hh * 0.24),
+		Vector2(hw * 0.66, -hh * 0.54),
+		Vector2(hw * 0.36, -hh * 0.80),
 		Vector2(0.0, -hh),
-		Vector2(-hw * 0.68, -hh * 0.52),
-		Vector2(-hw, hh * 0.12),
+		Vector2(-hw * 0.36, -hh * 0.80),
+		Vector2(-hw * 0.66, -hh * 0.54),
+		Vector2(-hw * 0.88, -hh * 0.24),
+		Vector2(-hw, hh * 0.10),
+		Vector2(-hw, hh * 0.44),
 		Vector2(-hw * 0.92, hh * 0.78),
+		Vector2(-hw * 0.52, hh * 0.94),
 	]
 
 	var front_rim: Array = []
 	var back_rim: Array = []
+	var front_norms: Array = []
 	for p in rim_2d:
-		front_rim.append(Vector3(p.x, p.y, -ht))
-		back_rim.append(Vector3(p.x, p.y, ht))
+		var arch_z: float = (p.x / maxf(hw, 0.01))
+		arch_z = arch_z * arch_z * thickness * 0.65
+		front_rim.append(Vector3(p.x, p.y, -ht + arch_z))
+		back_rim.append(Vector3(p.x, p.y, ht + arch_z))
+		front_norms.append(Vector3(p.x * 0.45 / maxf(hw, 0.01), p.y * 0.22 / maxf(hh, 0.01), -1.0).normalized())
 
 	var boss_front: Vector3 = Vector3(0.0, hh * 0.08, -ht - thickness * 0.85)
 	var boss_back: Vector3 = Vector3(0.0, hh * 0.08, ht + thickness * 0.25)
@@ -663,12 +871,12 @@ static func shield(cache_key: String, width: float, height: float, thickness: fl
 	var n_pts: int = rim_2d.size()
 	for i in range(n_pts):
 		var j: int = (i + 1) % n_pts
-		_add_tri(st, boss_front, front_rim[i], front_rim[j], Vector3.FORWARD, 1.08, 0.94, 0.94)
+		_add_smooth_tri(st, boss_front, front_rim[i], front_rim[j], Vector3.FORWARD, front_norms[i], front_norms[j], Vector3.FORWARD, 1.06, 0.94, 0.94)
 		_add_tri(st, boss_back, back_rim[j], back_rim[i], Vector3.BACK, 0.82, 0.78, 0.78)
 		var out_edge: Vector3 = Vector3(rim_2d[i].x + rim_2d[j].x, rim_2d[i].y + rim_2d[j].y, 0.0)
 		_add_quad(st, front_rim[i], front_rim[j], back_rim[j], back_rim[i], out_edge, 0.92, 0.92, 0.84, 0.84)
 
-	var mesh: ArrayMesh = st.commit()
+	var mesh: ArrayMesh = _commit_mesh(st)
 	_mesh_cache[cache_key] = mesh
 	return mesh
 
@@ -715,7 +923,7 @@ static func chest_lid(cache_key: String, width: float, height: float, depth: flo
 	_add_tri(st, lc, left_pts[prof.size() - 1], left_pts[0], Vector3.LEFT, 0.85, 0.85, 0.85)
 	_add_tri(st, rc, right_pts[0], right_pts[prof.size() - 1], Vector3.RIGHT, 0.85, 0.85, 0.85)
 
-	var mesh: ArrayMesh = st.commit()
+	var mesh: ArrayMesh = _commit_mesh(st)
 	_mesh_cache[cache_key] = mesh
 	return mesh
 
@@ -739,7 +947,7 @@ static func arch_ring(
 
 	var half_w: float = span * 0.5
 	var hd: float = depth * 0.5
-	var segs: int = maxi(4, segments)
+	var segs: int = maxi(12, segments * 2) if GameState.is_mobile_platform() else maxi(24, segments * 3)
 
 	var in_f: Array = []
 	var in_b: Array = []
@@ -783,6 +991,181 @@ static func arch_ring(
 	_add_quad(st, in_b[0], out_b[0], out_f[0], in_f[0], Vector3.DOWN, 0.82, 0.82, 0.82, 0.82)
 	_add_quad(st, in_f[segs], out_f[segs], out_b[segs], in_b[segs], Vector3.DOWN, 0.82, 0.82, 0.82, 0.82)
 
-	var mesh: ArrayMesh = st.commit()
+	var mesh: ArrayMesh = _commit_mesh(st)
+	_mesh_cache[cache_key] = mesh
+	return mesh
+
+
+## Builds an organic, irregular 3D boulder / cliff crag / natural rock outcrop with
+## multi-octave 3D displacement so maps never look like rigid 90-degree boxes.
+static func organic_rock(
+	cache_key: String,
+	size: Vector3,
+	seed_id: int = 1,
+	crag_amp: float = 0.24,
+	lat_rings: int = 10,
+	lon_segs: int = 16,
+	flatten_bottom: bool = false
+) -> ArrayMesh:
+	if _mesh_cache.has(cache_key):
+		return _mesh_cache[cache_key]
+
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var rx: float = maxf(0.05, size.x * 0.5)
+	var ry: float = maxf(0.05, size.y * 0.5)
+	var rz: float = maxf(0.05, size.z * 0.5)
+	var is_mob: bool = GameState.is_mobile_platform()
+	var rings_v: int = clampi(int(round(float(lat_rings) * 0.7)), 6, 10) if is_mob else clampi(lat_rings, 8, 22)
+	var segs_u: int = clampi(int(round(float(lon_segs) * 0.7)), 8, 14) if is_mob else clampi(lon_segs, 12, 32)
+	var ph: float = float(seed_id) * 1.713
+
+	var grid_p: Array = []
+	for r in range(rings_v + 1):
+		var phi: float = PI * float(r) / float(rings_v)
+		var sp: float = sin(phi)
+		var cp: float = cos(phi)
+		var row: Array = []
+		for s in range(segs_u):
+			var th: float = TAU * float(s) / float(segs_u)
+			var dx: float = sp * cos(th)
+			var dy: float = cp
+			var dz: float = sp * sin(th)
+			# Multi-octave rock strata + natural cleavage planes (zero sterile symmetry)
+			var n1: float = sin(dx * 2.9 + ph) * cos(dy * 3.1 - ph * 0.7) * sin(dz * 2.7 + ph * 1.3)
+			var n2: float = sin(dx * 6.3 - dz * 5.1 + ph * 2.1) * cos(dy * 5.7 + ph) * 0.48
+			var n3: float = cos((dx + dy - dz) * 8.4 + ph * 0.5) * 0.22
+			var disp: float = 1.0 + clampf((n1 + n2 + n3) * crag_amp, -0.34, 0.36)
+			# Subtle superellipsoid squaring so rock planes feel chiseled & geological
+			var px: float = signf(dx) * pow(absf(dx), 0.86) * rx * disp
+			var py: float = signf(dy) * pow(absf(dy), 0.88) * ry * disp
+			var pz: float = signf(dz) * pow(absf(dz), 0.86) * rz * disp
+			if flatten_bottom and py < -ry * 0.62:
+				py = lerpf(py, -ry * 0.82, 0.72)
+			row.append(Vector3(px, py, pz))
+		grid_p.append(row)
+
+	# Compute vertex normals from neighboring surface tangents for crisp organic shading
+	var grid_n: Array = []
+	for r in range(rings_v + 1):
+		var nrow: Array = []
+		var r_prev: int = maxi(0, r - 1)
+		var r_next: int = mini(rings_v, r + 1)
+		for s in range(segs_u):
+			var s_prev: int = (s - 1 + segs_u) % segs_u
+			var s_next: int = (s + 1) % segs_u
+			var p_cur: Vector3 = grid_p[r][s]
+			var du: Vector3 = (grid_p[r][s_next] as Vector3) - (grid_p[r][s_prev] as Vector3)
+			var dv: Vector3 = (grid_p[r_next][s] as Vector3) - (grid_p[r_prev][s] as Vector3)
+			var n_est: Vector3 = dv.cross(du)
+			if n_est.length_squared() < 1e-8 or n_est.dot(p_cur) < 0.0:
+				n_est = p_cur
+			nrow.append(n_est.normalized() if n_est.length_squared() > 1e-8 else Vector3.UP)
+		grid_n.append(nrow)
+
+	for r in range(rings_v):
+		var sh0: float = lerpf(1.04, 0.80, float(r) / float(rings_v))
+		var sh1: float = lerpf(1.04, 0.80, float(r + 1) / float(rings_v))
+		for s in range(segs_u):
+			var sn: int = (s + 1) % segs_u
+			var p00: Vector3 = grid_p[r][s]
+			var p01: Vector3 = grid_p[r][sn]
+			var p10: Vector3 = grid_p[r + 1][s]
+			var p11: Vector3 = grid_p[r + 1][sn]
+			var n00: Vector3 = grid_n[r][s]
+			var n01: Vector3 = grid_n[r][sn]
+			var n10: Vector3 = grid_n[r + 1][s]
+			var n11: Vector3 = grid_n[r + 1][sn]
+			if r > 0:
+				_add_smooth_tri(st, p00, p01, p11, n00, n01, n11, (p00 + p01 + p11) / 3.0, sh0, sh0, sh1)
+			if r < rings_v - 1:
+				_add_smooth_tri(st, p00, p11, p10, n00, n11, n10, (p00 + p11 + p10) / 3.0, sh0, sh1, sh1)
+
+	var mesh: ArrayMesh = _commit_mesh(st)
+	_mesh_cache[cache_key] = mesh
+	return mesh
+
+
+## Builds a big, hand-chiseled 3D medieval stone block (pillowed front face, rounded
+## worn corners, irregular chiseled edges — never a sterile 90-degree cube).
+static func rough_hewn_stone(
+	cache_key: String,
+	size: Vector3,
+	seed_id: int = 1,
+	irregularity: float = 0.12
+) -> ArrayMesh:
+	if _mesh_cache.has(cache_key):
+		return _mesh_cache[cache_key]
+
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var rx: float = maxf(0.04, size.x * 0.5)
+	var ry: float = maxf(0.04, size.y * 0.5)
+	var rz: float = maxf(0.04, size.z * 0.5)
+	var is_mob: bool = GameState.is_mobile_platform()
+	var rings_v: int = 5 if is_mob else 8
+	var segs_u: int = 8 if is_mob else 14
+	var ph: float = float(seed_id) * 2.317
+
+	var grid_p: Array = []
+	for r in range(rings_v + 1):
+		var phi: float = PI * float(r) / float(rings_v)
+		var sp: float = sin(phi)
+		var cp: float = cos(phi)
+		var row: Array = []
+		for s in range(segs_u):
+			var th: float = TAU * float(s) / float(segs_u)
+			var dx: float = sp * cos(th)
+			var dy: float = cp
+			var dz: float = sp * sin(th)
+			# Superellipsoid power 0.42 produces pillowed hand-hewn stone blocks with rounded edges
+			var sx: float = signf(dx) * pow(absf(dx), 0.42)
+			var sy: float = signf(dy) * pow(absf(dy), 0.44)
+			var sz: float = signf(dz) * pow(absf(dz), 0.42)
+			# Hand-chiseled organic asymmetry along edges and faces
+			var chip: float = sin(dx * 3.8 + ph) * cos(dy * 4.2 - ph) * sin(dz * 3.5 + ph * 1.6)
+			var edge_wear: float = cos((dx - dz) * 6.2 + ph * 0.8) * 0.42
+			var scale_j: float = 1.0 + clampf((chip + edge_wear) * irregularity, -0.18, 0.18)
+			row.append(Vector3(sx * rx * scale_j, sy * ry * scale_j, sz * rz * scale_j))
+		grid_p.append(row)
+
+	var grid_n: Array = []
+	for r in range(rings_v + 1):
+		var nrow: Array = []
+		var r_prev: int = maxi(0, r - 1)
+		var r_next: int = mini(rings_v, r + 1)
+		for s in range(segs_u):
+			var s_prev: int = (s - 1 + segs_u) % segs_u
+			var s_next: int = (s + 1) % segs_u
+			var p_cur: Vector3 = grid_p[r][s]
+			var du: Vector3 = (grid_p[r][s_next] as Vector3) - (grid_p[r][s_prev] as Vector3)
+			var dv: Vector3 = (grid_p[r_next][s] as Vector3) - (grid_p[r_prev][s] as Vector3)
+			var n_est: Vector3 = dv.cross(du)
+			if n_est.length_squared() < 1e-8 or n_est.dot(p_cur) < 0.0:
+				n_est = p_cur
+			nrow.append(n_est.normalized() if n_est.length_squared() > 1e-8 else Vector3.UP)
+		grid_n.append(nrow)
+
+	for r in range(rings_v):
+		var sh0: float = lerpf(1.03, 0.84, float(r) / float(rings_v))
+		var sh1: float = lerpf(1.03, 0.84, float(r + 1) / float(rings_v))
+		for s in range(segs_u):
+			var sn: int = (s + 1) % segs_u
+			var p00: Vector3 = grid_p[r][s]
+			var p01: Vector3 = grid_p[r][sn]
+			var p10: Vector3 = grid_p[r + 1][s]
+			var p11: Vector3 = grid_p[r + 1][sn]
+			var n00: Vector3 = grid_n[r][s]
+			var n01: Vector3 = grid_n[r][sn]
+			var n10: Vector3 = grid_n[r + 1][s]
+			var n11: Vector3 = grid_n[r + 1][sn]
+			if r > 0:
+				_add_smooth_tri(st, p00, p01, p11, n00, n01, n11, (p00 + p01 + p11) / 3.0, sh0, sh0, sh1)
+			if r < rings_v - 1:
+				_add_smooth_tri(st, p00, p11, p10, n00, n11, n10, (p00 + p11 + p10) / 3.0, sh0, sh1, sh1)
+
+	var mesh: ArrayMesh = _commit_mesh(st)
 	_mesh_cache[cache_key] = mesh
 	return mesh

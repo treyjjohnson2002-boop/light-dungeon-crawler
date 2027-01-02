@@ -22,6 +22,20 @@ func _ready() -> void:
 		var dir_light: DirectionalLight3D = get_node_or_null("DirectionalLight3D") as DirectionalLight3D
 		if dir_light:
 			dir_light.shadow_enabled = false
+	else:
+		# PC Forward+ Ultra-Realism boot configuration (AgX, IBL Sky, SSAO, SSIL, SSR, Volumetric Fog)
+		var world_env: WorldEnvironment = get_node_or_null("WorldEnvironment") as WorldEnvironment
+		if world_env and world_env.environment:
+			RealismPass.configure_pc_ultra_environment(world_env.environment, "dungeon")
+			GameState.apply_brightness_to_environment(world_env.environment, 1.12, 0.76)
+		var dir_light: DirectionalLight3D = get_node_or_null("DirectionalLight3D") as DirectionalLight3D
+		if dir_light:
+			dir_light.shadow_enabled = true
+			dir_light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+			dir_light.directional_shadow_blend_splits = true
+			dir_light.shadow_blur = 1.6
+			dir_light.shadow_bias = 0.04
+			dir_light.shadow_normal_bias = 1.35
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -317,8 +317,10 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 					_head_pivot.position.z = -0.55
 				_state = State.LUNGE_STRIKE
 				_state_timer = 0.30
-				strike_mesh.visible = true
+				strike_mesh.visible = false
 				lunge_hitbox.activate()
+				SoundManager.play_sfx_at("enemy_bite_snap", global_position, 0.96, 0.74, 0.05)
+				SoundManager.play_sfx_at("dash_whoosh", global_position, 0.80, 0.86, 0.05)
 
 		State.LUNGE_STRIKE:
 			_state_timer -= delta
@@ -344,7 +346,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 				_state = State.SWEEP_STRIKE
 				_state_timer = 0.24
 				telegraph_ring.visible = false
-				shockwave_mesh.visible = true
+				shockwave_mesh.visible = false
 				shockwave_mesh.scale = Vector3(0.45, 1.0, 0.45)
 				sweep_hitbox.activate()
 				GameState.request_camera_shake(0.48, 0.28)
@@ -422,14 +424,14 @@ func _pick_next_attack(dist: float, dir: Vector3) -> void:
 func _start_sweep_windup() -> void:
 	_state = State.SWEEP_WINDUP
 	_state_timer = 0.80
-	telegraph_ring.visible = true
+	telegraph_ring.visible = false
 	telegraph_ring.scale = Vector3(0.3, 1.0, 0.3)
 
 
 func _start_vortex_charge() -> void:
 	_state = State.VORTEX_CHARGE
 	_state_timer = 0.72
-	telegraph_ring.visible = true
+	telegraph_ring.visible = false
 	telegraph_ring.scale = Vector3(0.25, 1.0, 0.25)
 
 

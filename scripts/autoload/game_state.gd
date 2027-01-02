@@ -12,6 +12,8 @@ signal player_leveled_up(peer_id: int, new_level: int)
 signal player_element_changed(peer_id: int, element_id: String, label: String, color: Color)
 signal combat_event(message: String)
 signal zone_changed(zone_index: int, total_zones: int, zone_name: String, enemies_remaining: int)
+signal round_changed(current_round: int, total_rounds: int, enemy_count: int)
+signal boss_cutscene_requested(boss_id: String, boss_name: String, boss_index: int, is_final_boss: bool, dungeon_id: String)
 signal enemies_remaining_changed(remaining: int, total: int)
 signal room_cleared(zone_index: int, zone_name: String, next_zone_name: String)
 signal boss_health_changed(boss_name: String, current: int, max_hp: int, phase: int, is_visible: bool, status_note: String)
@@ -48,44 +50,48 @@ const DIFFICULTY_TIERS: Array = [
 		"name": "Adventurer",
 		"color": Color(0.62, 0.92, 1.0, 1.0),
 		"hp_mult": 1.0,
-		"damage_mult": 1.0,
+		"damage_mult": 1.15,
+		"armor_pen": 0.0,
 		"speed_mult": 1.0,
 		"reward_mult": 1.0,
 		"gear_bonus": 0.0,
-		"summary": "Standard dungeon challenge (1.0x Enemy HP & DMG)",
+		"summary": "Standard dungeon challenge (1.0x Enemy HP, 1.15x DMG)",
 	},
 	{
 		"tier": 2,
 		"name": "Veteran",
 		"color": Color(0.45, 0.95, 0.55, 1.0),
 		"hp_mult": 1.45,
-		"damage_mult": 1.25,
+		"damage_mult": 1.65,
+		"armor_pen": 0.12,
 		"speed_mult": 1.1,
 		"reward_mult": 1.35,
 		"gear_bonus": 0.12,
-		"summary": "1.45x HP, 1.25x DMG, +10% Speed | +35% Gold/XP & better gear",
+		"summary": "1.45x HP, 1.65x DMG, 12% Armor Pierce | +35% Gold/XP & better gear",
 	},
 	{
 		"tier": 3,
 		"name": "Nightmare",
 		"color": Color(0.86, 0.48, 1.0, 1.0),
 		"hp_mult": 2.0,
-		"damage_mult": 1.55,
+		"damage_mult": 2.35,
+		"armor_pen": 0.25,
 		"speed_mult": 1.18,
 		"reward_mult": 1.75,
 		"gear_bonus": 0.24,
-		"summary": "2.0x HP, 1.55x DMG, +18% Speed | +75% Gold/XP & Epic drops",
+		"summary": "2.0x HP, 2.35x DMG, 25% Armor Pierce | +75% Gold/XP & Epic drops",
 	},
 	{
 		"tier": 4,
 		"name": "Torment",
 		"color": Color(1.0, 0.42, 0.22, 1.0),
 		"hp_mult": 2.75,
-		"damage_mult": 1.95,
+		"damage_mult": 3.40,
+		"armor_pen": 0.42,
 		"speed_mult": 1.25,
 		"reward_mult": 2.25,
 		"gear_bonus": 0.35,
-		"summary": "2.75x HP, 1.95x DMG, +25% Speed | 2.25x Gold/XP & max loot",
+		"summary": "2.75x HP, 3.40x DMG, 42% Armor Pierce | 2.25x Gold/XP & max loot",
 	},
 ]
 
@@ -283,6 +289,165 @@ const AURA_COSMETICS: Array = [
 	},
 ]
 
+const HERO_CLASSES: Array = [
+	{
+		"id": "warrior",
+		"name": "Warrior",
+		"title": "Iron Vanguard",
+		"accent": Color(0.92, 0.42, 0.28, 1.0),
+		"trim": Color(0.86, 0.72, 0.34, 1.0),
+		"default_headgear": "knight_helm",
+		"starter_weapon": "iron_shortsword",
+		"hp_bonus": 25,
+		"mana_bonus": 0.0,
+		"mana_regen_bonus": 0.0,
+		"stamina_bonus": 10.0,
+		"melee_bonus": 4,
+		"ranged_bonus": 0,
+		"defense_bonus": 2,
+		"speed_bonus": 0.0,
+		"attack_speed_bonus": 0.0,
+		"crit_bonus": 0.0,
+		"spell_cdr_bonus": 0.0,
+		"lifesteal_bonus": 0,
+		"summary": "+25 HP, +4 Melee, +2 DEF | Starts with Sword",
+	},
+	{
+		"id": "mage",
+		"name": "Mage",
+		"title": "Arcane Weaver",
+		"accent": Color(0.46, 0.62, 1.0, 1.0),
+		"trim": Color(0.96, 0.80, 0.32, 1.0),
+		"default_headgear": "wizard_hat",
+		"starter_weapon": "oak_spellstaff",
+		"hp_bonus": -5,
+		"mana_bonus": 45.0,
+		"mana_regen_bonus": 5.0,
+		"stamina_bonus": 0.0,
+		"melee_bonus": 0,
+		"ranged_bonus": 6,
+		"defense_bonus": 0,
+		"speed_bonus": 0.15,
+		"attack_speed_bonus": 0.0,
+		"crit_bonus": 0.04,
+		"spell_cdr_bonus": 0.12,
+		"lifesteal_bonus": 0,
+		"summary": "+45 MP, +5 MP/s, +6 Spell, +12% CDR | Starts with Staff",
+	},
+	{
+		"id": "ranger",
+		"name": "Ranger",
+		"title": "Wilds Sharpshooter",
+		"accent": Color(0.36, 0.86, 0.48, 1.0),
+		"trim": Color(0.76, 0.58, 0.30, 1.0),
+		"default_headgear": "ranger_hood",
+		"starter_weapon": "hunters_shortbow",
+		"hp_bonus": 5,
+		"mana_bonus": 10.0,
+		"mana_regen_bonus": 1.0,
+		"stamina_bonus": 22.0,
+		"melee_bonus": 0,
+		"ranged_bonus": 4,
+		"defense_bonus": 0,
+		"speed_bonus": 0.65,
+		"attack_speed_bonus": 0.06,
+		"crit_bonus": 0.08,
+		"spell_cdr_bonus": 0.0,
+		"lifesteal_bonus": 0,
+		"summary": "+0.65 Spd, +22 Stamina, +8% Crit, +4 Ranged | Starts with Bow",
+	},
+	{
+		"id": "rogue",
+		"name": "Rogue",
+		"title": "Shadow Stalker",
+		"accent": Color(0.78, 0.40, 1.0, 1.0),
+		"trim": Color(0.68, 0.72, 0.82, 1.0),
+		"default_headgear": "ranger_hood",
+		"starter_weapon": "shadow_dirk",
+		"hp_bonus": 0,
+		"mana_bonus": 10.0,
+		"mana_regen_bonus": 1.0,
+		"stamina_bonus": 18.0,
+		"melee_bonus": 3,
+		"ranged_bonus": 0,
+		"defense_bonus": 0,
+		"speed_bonus": 0.85,
+		"attack_speed_bonus": 0.14,
+		"crit_bonus": 0.12,
+		"spell_cdr_bonus": 0.0,
+		"lifesteal_bonus": 0,
+		"summary": "+0.85 Spd, +14% Atk Spd, +12% Crit, +3 Melee | Starts with Dagger",
+	},
+	{
+		"id": "paladin",
+		"name": "Paladin",
+		"title": "Radiant Templar",
+		"accent": Color(1.0, 0.84, 0.34, 1.0),
+		"trim": Color(1.0, 0.94, 0.70, 1.0),
+		"default_headgear": "crown",
+		"starter_weapon": "iron_shortsword",
+		"hp_bonus": 30,
+		"mana_bonus": 20.0,
+		"mana_regen_bonus": 2.0,
+		"stamina_bonus": 0.0,
+		"melee_bonus": 2,
+		"ranged_bonus": 2,
+		"defense_bonus": 3,
+		"speed_bonus": 0.0,
+		"attack_speed_bonus": 0.0,
+		"crit_bonus": 0.0,
+		"spell_cdr_bonus": 0.05,
+		"lifesteal_bonus": 3,
+		"summary": "+30 HP, +20 MP, +3 DEF, +3 Kill Heal | Starts with Sword",
+	},
+]
+
+const HERO_HEADGEAR_STYLES: Array = [
+	{"id": "class_default", "name": "Class Default"},
+	{"id": "open_face", "name": "No Helm (Hair)"},
+	{"id": "knight_helm", "name": "Knight Helm"},
+	{"id": "wizard_hat", "name": "Wizard Hat"},
+	{"id": "ranger_hood", "name": "Ranger Hood"},
+	{"id": "crown", "name": "Royal Crown"},
+]
+
+const HERO_HAIR_STYLES: Array = [
+	{"id": "spiky", "name": "Spiky"},
+	{"id": "long", "name": "Flowing"},
+	{"id": "ponytail", "name": "Ponytail"},
+	{"id": "short", "name": "Short Crop"},
+	{"id": "none", "name": "None"},
+]
+
+const HERO_SKIN_TONES: Array = [
+	{"id": "fair", "name": "Fair", "color": Color(0.95, 0.79, 0.67, 1.0)},
+	{"id": "warm", "name": "Warm Tan", "color": Color(0.86, 0.66, 0.50, 1.0)},
+	{"id": "bronze", "name": "Bronze", "color": Color(0.68, 0.46, 0.32, 1.0)},
+	{"id": "deep", "name": "Deep", "color": Color(0.42, 0.27, 0.19, 1.0)},
+	{"id": "elf", "name": "Moon Pale", "color": Color(0.88, 0.87, 0.94, 1.0)},
+	{"id": "ash", "name": "Dusk Ash", "color": Color(0.56, 0.54, 0.66, 1.0)},
+]
+
+const HERO_HAIR_COLORS: Array = [
+	{"id": "chestnut", "name": "Chestnut", "color": Color(0.36, 0.21, 0.12, 1.0)},
+	{"id": "blonde", "name": "Gold", "color": Color(0.90, 0.74, 0.32, 1.0)},
+	{"id": "raven", "name": "Raven", "color": Color(0.14, 0.14, 0.18, 1.0)},
+	{"id": "crimson", "name": "Flame", "color": Color(0.76, 0.22, 0.16, 1.0)},
+	{"id": "silver", "name": "Silver", "color": Color(0.84, 0.87, 0.93, 1.0)},
+	{"id": "arcane", "name": "Arcane", "color": Color(0.28, 0.48, 0.94, 1.0)},
+	{"id": "emerald", "name": "Forest", "color": Color(0.20, 0.58, 0.34, 1.0)},
+]
+
+const HERO_EYE_COLORS: Array = [
+	{"id": "sky", "name": "Sky Blue", "color": Color(0.30, 0.76, 1.0, 1.0)},
+	{"id": "emerald", "name": "Emerald", "color": Color(0.28, 0.92, 0.48, 1.0)},
+	{"id": "amber", "name": "Amber", "color": Color(1.0, 0.78, 0.22, 1.0)},
+	{"id": "crimson", "name": "Crimson", "color": Color(1.0, 0.28, 0.26, 1.0)},
+	{"id": "violet", "name": "Violet", "color": Color(0.78, 0.42, 1.0, 1.0)},
+	{"id": "frost", "name": "Frost", "color": Color(0.68, 0.96, 1.0, 1.0)},
+	{"id": "obsidian", "name": "Dark", "color": Color(0.22, 0.24, 0.32, 1.0)},
+]
+
 const TROPHY_CATALOG: Array = [
 	{
 		"id": "boss_spider",
@@ -357,6 +522,24 @@ const TROPHY_CATALOG: Array = [
 		"description": "Ancient jade-armored treant archon commanding toxic thorns and spore pods.",
 	},
 	{
+		"id": "boss_void_reaper",
+		"name": "Malakor, the Void Reaper",
+		"trophy_name": "Abyssal Rift Scythe",
+		"act": "Randomized Boss",
+		"is_boss": true,
+		"color": Color(0.76, 0.18, 1.0, 1.0),
+		"description": "Spectral abyssal scythe-lord tearing open gravity singularities.",
+	},
+	{
+		"id": "boss_storm_chimera",
+		"name": "Voltaris, the Storm Colossus",
+		"trophy_name": "Tempest Tesla Crown",
+		"act": "Randomized Boss",
+		"is_boss": true,
+		"color": Color(0.68, 0.34, 1.0, 1.0),
+		"description": "Gilded bronze tempest golem powered by crackling storm coils.",
+	},
+	{
 		"id": "rusher",
 		"name": "Skeletons & Stalkers",
 		"trophy_name": "Shattered Skulls",
@@ -400,6 +583,60 @@ const TROPHY_CATALOG: Array = [
 		"is_boss": false,
 		"color": Color(0.72, 0.52, 1.0, 1.0),
 		"description": "Spider brood nests & Cultist Void Ritual Obelisks destroyed.",
+	},
+	{
+		"id": "void_wraith",
+		"name": "Void Wraiths",
+		"trophy_name": "Abyssal Lantern Shards",
+		"act": "Dungeon Foe",
+		"is_boss": false,
+		"color": Color(0.76, 0.22, 1.0, 1.0),
+		"description": "Phasing Void Wraiths banished.",
+	},
+	{
+		"id": "goblin_sapper",
+		"name": "Goblin Sappers",
+		"trophy_name": "Defused Powder Kegs",
+		"act": "Dungeon Foe",
+		"is_boss": false,
+		"color": Color(0.46, 0.92, 0.34, 1.0),
+		"description": "Explosive Goblin Sappers stopped before detonation.",
+	},
+	{
+		"id": "arcane_golem",
+		"name": "Crystal Golems",
+		"trophy_name": "Shattered Aether Cores",
+		"act": "Dungeon Foe",
+		"is_boss": false,
+		"color": Color(0.42, 0.90, 1.0, 1.0),
+		"description": "Faceted Crystal Golems dismantled.",
+	},
+	{
+		"id": "shadow_assassin",
+		"name": "Shadow Assassins",
+		"trophy_name": "Broken Twinblades",
+		"act": "Dungeon Foe",
+		"is_boss": false,
+		"color": Color(0.68, 0.24, 0.98, 1.0),
+		"description": "Agile Shadow Assassins defeated.",
+	},
+	{
+		"id": "plague_alchemist",
+		"name": "Plague Alchemists",
+		"trophy_name": "Cracked Venom Flasks",
+		"act": "Dungeon Foe",
+		"is_boss": false,
+		"color": Color(0.36, 0.98, 0.26, 1.0),
+		"description": "Corrosive Plague Alchemists vanquished.",
+	},
+	{
+		"id": "ember_hound",
+		"name": "Ember Hellhounds",
+		"trophy_name": "Scorched Hound Fangs",
+		"act": "Dungeon Foe",
+		"is_boss": false,
+		"color": Color(1.0, 0.46, 0.14, 1.0),
+		"description": "Magma-veined Ember Hellhounds slain.",
 	},
 ]
 
@@ -582,24 +819,24 @@ const DUNGEON_CATALOG: Array = [
 	{
 		"id": "whispering_depths",
 		"name": "Whispering Depths",
-		"rooms": 13,
+		"rooms": 12,
 		"shape": "Winding Caverns & Multi-Room Keeps",
 		"theme_label": "Cave → Ruins → Fortress → Citadel",
-		"bosses": "5 Bosses (Final: Azaroth)",
+		"bosses": "Boss Every 3 Rooms (Final: Azaroth)",
 		"final_boss_id": "boss_cultist_god",
 		"color": Color(0.84, 0.48, 1.0, 1.0),
-		"description": "The classic 5-Act 13-room descent ending at the Void Altar.",
+		"description": "A 12-room multi-act descent with round waves & randomized bosses ending at the Void Altar.",
 	},
 	{
 		"id": "frostpeak_gauntlet",
 		"name": "Frostpeak Gauntlet",
-		"rooms": 6,
+		"rooms": 8,
 		"shape": "Narrow Glacial Canyons & Ice Spires",
 		"theme_label": "Frozen Glacier",
-		"bosses": "Final: Glacius, the Frost Sovereign",
+		"bosses": "Boss Every 3 Rooms (Final: Glacius)",
 		"final_boss_id": "boss_frost_monarch",
 		"color": Color(0.42, 0.90, 1.0, 1.0),
-		"description": "A crisp 6-room glacial chasm push through frozen choke points to Glacius's throne.",
+		"description": "An 8-room glacial chasm push with round waves & a randomized mid-boss before Glacius's throne.",
 	},
 	{
 		"id": "obsidian_crucible",
@@ -607,28 +844,28 @@ const DUNGEON_CATALOG: Array = [
 		"rooms": 8,
 		"shape": "Cross-Shaped & Octagonal Forge Arenas",
 		"theme_label": "Volcanic Foundry",
-		"bosses": "Final: Ignis, the Forge Titan",
+		"bosses": "Boss Every 3 Rooms (Final: Ignis)",
 		"final_boss_id": "boss_forge_titan",
 		"color": Color(1.0, 0.48, 0.18, 1.0),
-		"description": "An 8-room molten basalt foundry with cross-shaped smelter arenas and magma hazards.",
+		"description": "An 8-room molten basalt foundry with round waves & a randomized mid-boss before Ignis.",
 	},
 	{
 		"id": "verdant_labyrinth",
 		"name": "Overgrown Labyrinth",
-		"rooms": 10,
-		"shape": "Interlocking Moss-Stone Temple Maze",
+		"rooms": 12,
+		"shape": "Open Doorless Moss-Stone Temple Maze",
 		"theme_label": "Ancient Briar Sanctum",
-		"bosses": "Final: Sylvaris, the Briar Archon",
+		"bosses": "Boss Every 3 Rooms (Final: Sylvaris)",
 		"final_boss_id": "boss_briar_archon",
 		"color": Color(0.36, 0.96, 0.52, 1.0),
-		"description": "A 10-room ancient jungle temple maze full of hidden corridors, spore pods & shrines.",
+		"description": "A 12-room doorless overgrown temple labyrinth with round waves & randomized bosses before Sylvaris.",
 	},
 ]
 
 const ARMORY_STAT_POINTS: int = 10
 const ARMORY_MAX_PER_STAT: int = 6
 const ARMORY_STAT_KEYS: Array = ["power", "haste", "vitality", "arcana", "agility"]
-const ARMORY_ELEMENTS: Array = ["none", "fire", "frost", "lightning", "poison"]
+const ARMORY_ELEMENTS: Array = ["none", "fire", "frost", "lightning", "poison", "void"]
 
 const ARMORY_WEAPON_TEMPLATES: Array = [
 	{
@@ -726,11 +963,148 @@ const ARMORY_WEAPON_TEMPLATES: Array = [
 const MAX_STASH_ITEMS: int = 60
 const STASH_SLOTS: Array = ["weapon", "armor", "ring", "necklace", "bracelet", "relic"]
 const FORGE_TIERS: Array = [
-	{"id": "tempered", "label": "Tempered (Rare)", "rarity": "rare", "iron": 8, "essence": 2, "gold": 40, "dmg_mult": 1.0, "stat_bonus": 1},
-	{"id": "masterwork", "label": "Masterwork (Epic)", "rarity": "epic", "iron": 16, "essence": 6, "gold": 110, "dmg_mult": 1.48, "stat_bonus": 2},
-	{"id": "mythic", "label": "Mythic (Legendary)", "rarity": "legendary", "iron": 28, "essence": 14, "gold": 240, "dmg_mult": 1.95, "stat_bonus": 3},
+	{"id": "tempered", "label": "Tempered (Rare)", "rarity": "rare", "iron": 6, "essence": 2, "gold": 40, "dmg_mult": 1.0, "stat_bonus": 1},
+	{"id": "masterwork", "label": "Masterwork (Epic)", "rarity": "epic", "iron": 12, "essence": 5, "gold": 110, "dmg_mult": 1.48, "stat_bonus": 2},
+	{"id": "mythic", "label": "Mythic (Legendary)", "rarity": "legendary", "iron": 20, "essence": 10, "gold": 240, "dmg_mult": 1.95, "stat_bonus": 3},
 ]
 const FORGE_TEMPERS: Array = ["balanced", "swift", "arcane", "fortified"]
+
+const ELEMENT_TO_GEM: Dictionary = {
+	"fire": "gem_fire",
+	"frost": "gem_frost",
+	"lightning": "gem_lightning",
+	"poison": "gem_poison",
+	"void": "gem_void",
+}
+
+const MATERIAL_CATALOG: Array = [
+	{
+		"id": "iron",
+		"name": "Forged Iron Ingots",
+		"short_name": "Iron",
+		"category": "core",
+		"element": "",
+		"color": Color(0.76, 0.82, 0.92, 1.0),
+		"source": "Salvaged from swords, axes, daggers, plate armor & bracers",
+	},
+	{
+		"id": "obsidian",
+		"name": "Obsidian Shards",
+		"short_name": "Obsidian",
+		"category": "core",
+		"element": "",
+		"color": Color(0.36, 0.30, 0.46, 1.0),
+		"source": "Salvaged from Epic/Legendary blades, dark armor & volcanic bosses",
+	},
+	{
+		"id": "leather",
+		"name": "Tanned Leather",
+		"short_name": "Leather",
+		"category": "core",
+		"element": "",
+		"color": Color(0.82, 0.56, 0.34, 1.0),
+		"source": "Salvaged from brigandine, leather armor, bracers, bows & grips",
+	},
+	{
+		"id": "wood",
+		"name": "Heartwood Timber",
+		"short_name": "Timber",
+		"category": "core",
+		"element": "",
+		"color": Color(0.72, 0.52, 0.28, 1.0),
+		"source": "Salvaged from bows, spellstaves, wands & axe hafts",
+	},
+	{
+		"id": "cloth",
+		"name": "Arcane Weave",
+		"short_name": "Cloth",
+		"category": "core",
+		"element": "",
+		"color": Color(0.54, 0.78, 1.0, 1.0),
+		"source": "Salvaged from robes, cloaks, vestments & armor linings",
+	},
+	{
+		"id": "bone",
+		"name": "Runed Bone",
+		"short_name": "Bone",
+		"category": "core",
+		"element": "",
+		"color": Color(0.90, 0.87, 0.76, 1.0),
+		"source": "Salvaged from fang/crypt gear, relics & skeletal/spider bosses",
+	},
+	{
+		"id": "silver",
+		"name": "Moonlit Silver",
+		"short_name": "Silver",
+		"category": "catalyst",
+		"element": "",
+		"color": Color(0.84, 0.92, 1.0, 1.0),
+		"source": "Salvaged from rings, necklaces, relics & Rare+ enchanted gear",
+	},
+	{
+		"id": "essence",
+		"name": "Aether Essence",
+		"short_name": "Essence",
+		"category": "catalyst",
+		"element": "",
+		"color": Color(0.46, 0.92, 1.0, 1.0),
+		"source": "Salvaged from Rare, Epic, Legendary & spell-infused gear",
+	},
+	{
+		"id": "void_dust",
+		"name": "Astral Void Dust",
+		"short_name": "Void Dust",
+		"category": "catalyst",
+		"element": "",
+		"color": Color(0.76, 0.40, 1.0, 1.0),
+		"source": "Salvaged from Epic/Legendary gear, astral relics & void bosses",
+	},
+	{
+		"id": "gem_fire",
+		"name": "Ember Ruby",
+		"short_name": "Ember Ruby",
+		"category": "gem",
+		"element": "fire",
+		"color": Color(1.0, 0.36, 0.16, 1.0),
+		"source": "Fire Gem — Salvaged from Fire gear & dropped by Ignis / Pillar Warden",
+	},
+	{
+		"id": "gem_frost",
+		"name": "Glacial Sapphire",
+		"short_name": "Glacial Sapphire",
+		"category": "gem",
+		"element": "frost",
+		"color": Color(0.38, 0.88, 1.0, 1.0),
+		"source": "Frost Gem — Salvaged from Frost gear & dropped by Glacius / Lord Marrow",
+	},
+	{
+		"id": "gem_lightning",
+		"name": "Storm Topaz",
+		"short_name": "Storm Topaz",
+		"category": "gem",
+		"element": "lightning",
+		"color": Color(1.0, 0.84, 0.26, 1.0),
+		"source": "Lightning Gem — Salvaged from Storm gear & dropped by Voltaris",
+	},
+	{
+		"id": "gem_poison",
+		"name": "Venom Emerald",
+		"short_name": "Venom Emerald",
+		"category": "gem",
+		"element": "poison",
+		"color": Color(0.32, 0.96, 0.42, 1.0),
+		"source": "Poison Gem — Salvaged from Venom/Plague gear & dropped by Arachna / Ophidius / Sylvaris",
+	},
+	{
+		"id": "gem_void",
+		"name": "Abyssal Amethyst",
+		"short_name": "Abyssal Amethyst",
+		"category": "gem",
+		"element": "void",
+		"color": Color(0.80, 0.32, 1.0, 1.0),
+		"source": "Void Gem — Salvaged from Void/Astral gear & dropped by Azaroth / Malakor",
+	},
+]
 
 var unlocked_achievements: Array = []
 
@@ -748,6 +1122,9 @@ var runs_completed: int = 0
 var current_run_loop: int = 1
 var runs_won_this_session: int = 0
 var carried_run_state: Dictionary = {}
+var persistent_progression: Dictionary = {}
+var persistent_player_upgrades: Dictionary = {}
+var story_chapters_seen: Array = []
 var last_victory_summary: Dictionary = {}
 
 # Persistent Main Menu Treasury, Starters, Backpack, Cosmetics & Kill Trophies
@@ -760,29 +1137,48 @@ var owned_capes: Array = ["crimson_royal"]
 var owned_auras: Array = ["none"]
 var equipped_cape: String = "crimson_royal"
 var equipped_aura: String = "none"
+var hero_class: String = "warrior"
+var hero_headgear: String = "class_default"
+var hero_hair_style: String = "spiky"
+var hero_skin_tone: String = "fair"
+var hero_hair_color: String = "chestnut"
+var hero_eye_color: String = "sky"
 var owned_cabin_furniture: Array = []
 var placed_cabin_furniture: Array = []
 var owned_cabin_upgrades: Array = []
 var selected_dungeon_id: String = "whispering_depths"
+var unlocked_dungeons: Array = ["whispering_depths"]
+var last_unlocked_dungeon_id: String = ""
+var training_grounds_active: bool = false
+var return_to_cabin_on_menu: bool = false
 var armory_weapon_configs: Dictionary = {}
 var equipped_armory_weapon: String = ""
 var stash_items: Array = []
 var stash_loadout: Dictionary = {"weapon": "", "armor": "", "ring": "", "necklace": "", "bracelet": "", "relic": ""}
 var stash_initialized: bool = false
 var _next_stash_uid: int = 1
+var materials: Dictionary = {}
 var forge_iron: int = 0
+var forge_leather: int = 0
+var forge_wood: int = 0
+var forge_cloth: int = 0
+var forge_gems: int = 0
 var forge_essence: int = 0
 var forged_weapons_db: Dictionary = {}
+var forged_wearables_db: Dictionary = {}
+var last_extraction_summary: String = ""
 var kill_counts: Dictionary = {}
 var touch_controls_mode: String = "auto" # "auto", "on", "off"
 var master_volume: float = 0.85
 var sfx_volume: float = 1.0
+var music_volume: float = 0.75
 var ambient_volume: float = 0.85
 var audio_muted: bool = false
 var camera_mouse_sensitivity: float = 1.0
 var camera_touch_sensitivity: float = 1.0
 var camera_fov: float = 74.0
 var brightness_level: float = 1.0
+var graphics_quality: String = "ultra" # "ultra", "high", "medium" (PC Forward+ default: ultra)
 
 # Runtime mobile / iPhone touch input state (populated by MobileTouchControls)
 var mobile_move_vector: Vector2 = Vector2.ZERO
@@ -802,6 +1198,7 @@ var _save_timer: float = 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_init_materials_dict()
 	_load_progress()
 	_ensure_starter_stash()
 
@@ -937,6 +1334,13 @@ func set_sfx_volume(value: float, save_now: bool = true) -> void:
 	audio_settings_changed.emit()
 
 
+func set_music_volume(value: float, save_now: bool = true) -> void:
+	music_volume = clampf(value, 0.0, 1.0)
+	if save_now:
+		_save_progress()
+	audio_settings_changed.emit()
+
+
 func set_ambient_volume(value: float, save_now: bool = true) -> void:
 	ambient_volume = clampf(value, 0.0, 1.0)
 	if save_now:
@@ -979,6 +1383,16 @@ func set_brightness_level(value: float, save_now: bool = true) -> void:
 	visual_settings_changed.emit()
 
 
+func set_graphics_quality(preset: String, save_now: bool = true) -> void:
+	var norm: String = preset if preset in ["ultra", "high", "medium"] else "ultra"
+	if graphics_quality == norm:
+		return
+	graphics_quality = norm
+	if save_now:
+		_save_progress()
+	visual_settings_changed.emit()
+
+
 func apply_brightness_to_environment(env: Environment, base_exposure: float, base_ambient_energy: float) -> void:
 	if env == null:
 		return
@@ -991,15 +1405,21 @@ func apply_brightness_to_environment(env: Environment, base_exposure: float, bas
 		env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 		env.tonemap_exposure = 1.0
 		env.adjustment_enabled = false
-		env.ambient_light_energy = base_ambient_energy * clampf(base_exposure, 0.9, 1.25) * lerpf(0.68, 1.62, t)
+		env.ssao_enabled = false
+		env.ssil_enabled = false
+		env.ssr_enabled = false
+		env.volumetric_fog_enabled = false
+		env.ambient_light_energy = base_ambient_energy * clampf(base_exposure, 0.9, 1.25) * lerpf(0.68, 1.62, t) * 0.41
 	else:
-		env.tonemap_exposure = base_exposure * b
-		env.ambient_light_energy = base_ambient_energy * lerpf(0.62, 1.55, t)
+		# PC Forward+ AgX cinematic exposure & grounded IBL ambient balance
+		env.tonemap_exposure = base_exposure * b * 0.84
+		env.ambient_light_energy = base_ambient_energy * lerpf(0.58, 1.48, t) * 0.48
 
 
 func reset_settings_to_defaults() -> void:
 	master_volume = 0.85
 	sfx_volume = 1.0
+	music_volume = 0.75
 	ambient_volume = 0.85
 	audio_muted = false
 	camera_mouse_sensitivity = 1.0
@@ -1112,6 +1532,7 @@ func record_run_completed() -> int:
 	if next_tier <= DIFFICULTY_TIERS.size() and next_tier > highest_unlocked_difficulty:
 		highest_unlocked_difficulty = next_tier
 		newly_unlocked = next_tier
+	last_unlocked_dungeon_id = unlock_next_dungeon(selected_dungeon_id)
 	_save_progress()
 	check_achievements(true)
 	meta_progress_changed.emit()
@@ -1148,19 +1569,33 @@ func reset_gold_and_shop() -> void:
 	owned_auras = ["none"]
 	equipped_cape = "crimson_royal"
 	equipped_aura = "none"
+	hero_class = "warrior"
+	hero_headgear = "class_default"
+	hero_hair_style = "spiky"
+	hero_skin_tone = "fair"
+	hero_hair_color = "chestnut"
+	hero_eye_color = "sky"
 	owned_cabin_furniture = []
 	placed_cabin_furniture = []
 	owned_cabin_upgrades = []
 	armory_weapon_configs = {}
 	equipped_armory_weapon = ""
-	forge_iron = 0
-	forge_essence = 0
+	unlocked_dungeons = ["whispering_depths"]
+	selected_dungeon_id = "whispering_depths"
+	last_unlocked_dungeon_id = ""
+	_init_materials_dict()
+	_sync_legacy_forge_vars()
 	forged_weapons_db = {}
+	forged_wearables_db = {}
+	last_extraction_summary = ""
 	stash_items = []
 	stash_loadout = {"weapon": "", "armor": "", "ring": "", "necklace": "", "bracelet": "", "relic": ""}
 	stash_initialized = false
 	_next_stash_uid = 1
 	unlocked_achievements.clear()
+	persistent_progression = {}
+	persistent_player_upgrades = {}
+	story_chapters_seen = []
 	_ensure_starter_stash()
 	_save_progress()
 	cabin_progress_changed.emit()
@@ -1185,6 +1620,47 @@ func get_active_run_rooms() -> int:
 	return int(get_selected_dungeon_def().get("rooms", TOTAL_RUN_ROOMS))
 
 
+func is_dungeon_unlocked(dungeon_id: String) -> bool:
+	if DUNGEON_CATALOG.is_empty():
+		return true
+	if dungeon_id == str(DUNGEON_CATALOG[0]["id"]):
+		return true
+	return unlocked_dungeons.has(dungeon_id)
+
+
+func get_dungeon_index(dungeon_id: String) -> int:
+	for i in range(DUNGEON_CATALOG.size()):
+		if str(DUNGEON_CATALOG[i]["id"]) == dungeon_id:
+			return i
+	return -1
+
+
+func get_dungeon_prereq_id(dungeon_id: String) -> String:
+	var idx: int = get_dungeon_index(dungeon_id)
+	if idx > 0:
+		return str(DUNGEON_CATALOG[idx - 1]["id"])
+	return ""
+
+
+func get_dungeon_prereq_name(dungeon_id: String) -> String:
+	var pid: String = get_dungeon_prereq_id(dungeon_id)
+	if pid.is_empty():
+		return ""
+	return str(get_dungeon_def(pid).get("name", pid))
+
+
+func unlock_next_dungeon(completed_dungeon_id: String = "") -> String:
+	var src_id: String = selected_dungeon_id if completed_dungeon_id.is_empty() else completed_dungeon_id
+	var idx: int = get_dungeon_index(src_id)
+	if idx < 0 or idx + 1 >= DUNGEON_CATALOG.size():
+		return ""
+	var next_id: String = str(DUNGEON_CATALOG[idx + 1]["id"])
+	if not unlocked_dungeons.has(next_id):
+		unlocked_dungeons.append(next_id)
+		return next_id
+	return ""
+
+
 func set_selected_dungeon(dungeon_id: String) -> Dictionary:
 	var found: Dictionary = {}
 	for entry in DUNGEON_CATALOG:
@@ -1192,6 +1668,8 @@ func set_selected_dungeon(dungeon_id: String) -> Dictionary:
 			found = entry
 			break
 	if found.is_empty():
+		return get_selected_dungeon_def()
+	if not is_dungeon_unlocked(dungeon_id):
 		return get_selected_dungeon_def()
 	selected_dungeon_id = dungeon_id
 	_save_progress()
@@ -1352,6 +1830,7 @@ func get_armory_weapon_def(weapon_id: String) -> Dictionary:
 		"frost": Color(0.46, 0.90, 1.0, 1.0),
 		"lightning": Color(0.84, 0.56, 1.0, 1.0),
 		"poison": Color(0.36, 0.98, 0.42, 1.0),
+		"void": Color(0.76, 0.34, 1.0, 1.0),
 	}
 	if elem_tint.has(elem):
 		col = col.lerp(elem_tint[elem], 0.62)
@@ -1373,7 +1852,7 @@ func get_armory_weapon_def(weapon_id: String) -> Dictionary:
 		parts.append("+%d DEF" % def_b)
 	if elem != "none":
 		if is_caster:
-			parts.append("+20%% %s Res" % elem.capitalize())
+			parts.append("%s Spells, +20%% %s Res" % [elem.capitalize(), elem.capitalize()])
 		else:
 			parts.append("%s Infused" % elem.capitalize())
 
@@ -1399,10 +1878,9 @@ func get_armory_weapon_def(weapon_id: String) -> Dictionary:
 		"sell_value": 0,
 	}
 	if elem != "none":
+		out["weapon_element"] = elem
 		if is_caster:
 			out["%s_res" % elem] = 20
-		else:
-			out["weapon_element"] = elem
 	return out
 
 
@@ -1572,11 +2050,139 @@ func unequip_stash_slot(slot: String) -> Dictionary:
 	return {"ok": true, "message": "Unequipped %s slot." % slot.capitalize()}
 
 
+func _init_materials_dict() -> void:
+	materials = {}
+	for entry in MATERIAL_CATALOG:
+		materials[str(entry["id"])] = 0
+
+
+func _sync_legacy_forge_vars() -> void:
+	forge_iron = get_material_count("iron")
+	forge_leather = get_material_count("leather")
+	forge_wood = get_material_count("wood")
+	forge_cloth = get_material_count("cloth")
+	forge_gems = get_total_gem_count()
+	forge_essence = get_material_count("essence")
+
+
+func get_material_def(mat_id: String) -> Dictionary:
+	for entry in MATERIAL_CATALOG:
+		if str(entry["id"]) == mat_id:
+			return entry
+	return {}
+
+
+func get_material_count(mat_id: String) -> int:
+	return maxi(0, int(materials.get(mat_id, 0)))
+
+
+func get_gem_for_element(element: String) -> String:
+	return str(ELEMENT_TO_GEM.get(element, ""))
+
+
+func get_total_gem_count() -> int:
+	var total: int = 0
+	for gem_id in ELEMENT_TO_GEM.values():
+		total += get_material_count(str(gem_id))
+	return total
+
+
+func add_material(mat_id: String, amount: int) -> void:
+	if amount <= 0 or get_material_def(mat_id).is_empty():
+		return
+	materials[mat_id] = get_material_count(mat_id) + amount
+	_sync_legacy_forge_vars()
+
+
+func add_materials(totals: Dictionary) -> void:
+	for mk in totals.keys():
+		var amt: int = int(totals[mk])
+		if amt > 0 and not get_material_def(str(mk)).is_empty():
+			materials[str(mk)] = get_material_count(str(mk)) + amt
+	_sync_legacy_forge_vars()
+
+
+func has_materials(cost: Dictionary) -> bool:
+	for mk in cost.keys():
+		var k: String = str(mk)
+		if k == "gold":
+			if banked_gold < int(cost[k]):
+				return false
+		else:
+			var req: int = int(cost[k])
+			if req > 0 and get_material_count(k) < req:
+				return false
+	return true
+
+
+func get_missing_material_message(cost: Dictionary) -> String:
+	for entry in MATERIAL_CATALOG:
+		var mid: String = str(entry["id"])
+		var req: int = int(cost.get(mid, 0))
+		if req > 0 and get_material_count(mid) < req:
+			return "Need %d %s (have %d)." % [req, str(entry["name"]), get_material_count(mid)]
+	var c_gold: int = int(cost.get("gold", 0))
+	if c_gold > 0 and banked_gold < c_gold:
+		return "Need %dg Gold (have %dg)." % [c_gold, banked_gold]
+	return ""
+
+
+func spend_materials(cost: Dictionary) -> bool:
+	if not has_materials(cost):
+		return false
+	for mk in cost.keys():
+		var k: String = str(mk)
+		var req: int = int(cost[k])
+		if req <= 0:
+			continue
+		if k == "gold":
+			banked_gold -= req
+		else:
+			materials[k] = maxi(0, get_material_count(k) - req)
+	_sync_legacy_forge_vars()
+	return true
+
+
+func grant_boss_kill_materials(boss_id: String) -> Dictionary:
+	var drop: Dictionary = {}
+	match boss_id:
+		"boss_spider":
+			drop = {"gem_poison": 2, "bone": 3, "cloth": 2}
+		"boss_serpent":
+			drop = {"gem_poison": 2, "silver": 2, "leather": 2}
+		"boss_skeleton":
+			drop = {"gem_frost": 2, "bone": 4, "iron": 2}
+		"boss_warden":
+			drop = {"gem_fire": 2, "obsidian": 3, "iron": 3}
+		"boss_frost_monarch":
+			drop = {"gem_frost": 3, "silver": 3, "essence": 2}
+		"boss_forge_titan":
+			drop = {"gem_fire": 3, "obsidian": 4, "iron": 3}
+		"boss_briar_archon":
+			drop = {"gem_poison": 3, "wood": 4, "essence": 2}
+		"boss_void_reaper":
+			drop = {"gem_void": 2, "void_dust": 3, "obsidian": 2}
+		"boss_storm_chimera":
+			drop = {"gem_lightning": 3, "silver": 2, "iron": 2}
+		"boss_cultist_god":
+			drop = {"gem_void": 3, "void_dust": 4, "essence": 3}
+		_:
+			drop = {"essence": 2, "silver": 2}
+	add_materials(drop)
+	_mark_progress_dirty()
+	cabin_progress_changed.emit()
+	meta_progress_changed.emit()
+	return drop
+
+
 func extract_inventory_to_stash(inv: Node) -> int:
 	if inv == null or not (inv is InventoryComponent):
 		return 0
 	var ic: InventoryComponent = inv as InventoryComponent
-	var added_count: int = 0
+	var salvaged_count: int = 0
+	var totals: Dictionary = {}
+	for entry in MATERIAL_CATALOG:
+		totals[str(entry["id"])] = 0
 	var sources: Array = [
 		ic.equipped_weapon,
 		ic.equipped_armor,
@@ -1601,27 +2207,191 @@ func extract_inventory_to_stash(inv: Node) -> int:
 		var item_id: String = str(entry.get("id", ""))
 		if item_id.is_empty():
 			continue
-		var uid: String = add_to_stash(item_id, false)
-		if not uid.is_empty():
-			entry["extracted"] = true
-			added_count += 1
-	if added_count > 0:
+		var def: Dictionary = InventoryComponent.get_item_def(item_id)
+		var yld: Dictionary = get_salvage_yield(def)
+		for mk in yld.keys():
+			totals[mk] = int(totals.get(mk, 0)) + int(yld.get(mk, 0))
+		entry["extracted"] = true
+		salvaged_count += 1
+	if salvaged_count > 0:
+		add_materials(totals)
+		last_extraction_summary = "Converted %d raid items into materials: %s" % [salvaged_count, format_material_yield(totals)]
+		log_event(last_extraction_summary)
 		_save_progress()
 		stash_changed.emit()
+		cabin_progress_changed.emit()
 		meta_progress_changed.emit()
-	return added_count
+	return salvaged_count
+
+
+func _detect_item_elements(def: Dictionary) -> Array:
+	var found: Array = []
+	var w_el: String = str(def.get("weapon_element", ""))
+	if ELEMENT_TO_GEM.has(w_el) and not found.has(w_el):
+		found.append(w_el)
+	for el in ELEMENT_TO_GEM.keys():
+		if int(def.get("%s_res" % el, 0)) > 0 and not found.has(el):
+			found.append(el)
+	var n_low: String = (str(def.get("name", "")) + " " + str(def.get("id", ""))).to_lower()
+	if not found.has("fire") and (n_low.contains("ember") or n_low.contains("pyre") or n_low.contains("cinder") or n_low.contains("fire") or n_low.contains("flame") or n_low.contains("hearth") or n_low.contains("crimson")):
+		found.append("fire")
+	if not found.has("frost") and (n_low.contains("frost") or n_low.contains("glacier") or n_low.contains("ice") or n_low.contains("rime") or n_low.contains("soulfire")):
+		found.append("frost")
+	if not found.has("lightning") and (n_low.contains("storm") or n_low.contains("spark") or n_low.contains("lightning") or n_low.contains("volt") or n_low.contains("thunder") or n_low.contains("grounded")):
+		found.append("lightning")
+	if not found.has("poison") and (n_low.contains("venom") or n_low.contains("plague") or n_low.contains("poison") or n_low.contains("briar") or n_low.contains("arachna") or n_low.contains("serpent") or n_low.contains("fang")):
+		found.append("poison")
+	if not found.has("void") and (n_low.contains("void") or n_low.contains("astral") or n_low.contains("shadow") or n_low.contains("rift") or n_low.contains("azaroth") or n_low.contains("celestial") or n_low.contains("prismatic")):
+		found.append("void")
+	return found
 
 
 func get_salvage_yield(def: Dictionary) -> Dictionary:
-	match str(def.get("rarity", "common")):
+	var rarity: String = str(def.get("rarity", "common"))
+	var r_mult: float = 1.0
+	var base_ess: int = 0
+	var base_silver: float = 0.0
+	var base_obsidian: float = 0.0
+	var base_void_dust: int = 0
+	match rarity:
 		"rare":
-			return {"iron": 6, "essence": 2}
+			r_mult = 1.8
+			base_ess = 2
+			base_silver = 1.0
 		"epic":
-			return {"iron": 11, "essence": 5}
+			r_mult = 3.0
+			base_ess = 4
+			base_silver = 2.0
+			base_obsidian = 1.5
+			base_void_dust = 1
 		"legendary":
-			return {"iron": 18, "essence": 10}
+			r_mult = 4.5
+			base_ess = 8
+			base_silver = 3.5
+			base_obsidian = 3.0
+			base_void_dust = 3
 		_:
-			return {"iron": 3, "essence": 0}
+			r_mult = 1.0
+			base_ess = 0
+
+	var itype: String = str(def.get("type", "weapon"))
+	var wclass: String = str(def.get("weapon_class", ""))
+	var n_low: String = (str(def.get("name", "")) + " " + str(def.get("id", ""))).to_lower()
+	var elems: Array = _detect_item_elements(def)
+	var has_elem: bool = not elems.is_empty()
+
+	var iron: float = 0.0
+	var obsidian: float = base_obsidian
+	var leather: float = 0.0
+	var wood: float = 0.0
+	var cloth: float = 0.0
+	var bone: float = 0.0
+	var silver: float = base_silver
+	var ess: int = base_ess + (1 if has_elem else 0)
+	var void_dust: int = base_void_dust + (1 if elems.has("void") else 0)
+	var gem_total: float = 0.0
+
+	if n_low.contains("obsidian") or n_low.contains("reaver") or n_low.contains("warden"):
+		obsidian += 2.0
+	if n_low.contains("bone") or n_low.contains("fang") or n_low.contains("crypt") or n_low.contains("marrow") or n_low.contains("carapace") or n_low.contains("serpent"):
+		bone += 2.0
+
+	if itype == "weapon":
+		match wclass:
+			"bow":
+				wood = 3.0
+				leather = 1.5
+			"staff":
+				wood = 2.5
+				silver += 1.0
+				gem_total = 1.5
+				ess += 1
+			"wand":
+				wood = 1.5
+				silver += 1.0
+				gem_total = 2.0
+				ess += 1
+			"axe":
+				iron = 3.0
+				wood = 1.5
+			"dagger":
+				iron = 2.0
+				leather = 1.5
+			_:
+				iron = 3.0
+				leather = 1.0
+	elif itype == "armor":
+		if n_low.contains("robe") or n_low.contains("cloak") or n_low.contains("vestment") or n_low.contains("mantle") or n_low.contains("shroud"):
+			cloth = 3.5
+			leather = 1.0
+		elif n_low.contains("leather") or n_low.contains("hide") or n_low.contains("brigandine") or n_low.contains("jerkin"):
+			leather = 3.0
+			iron = 1.5
+		else:
+			iron = 3.5
+			leather = 1.5
+			cloth = 0.5
+	elif itype == "bracelet":
+		iron = 2.0
+		leather = 2.0
+		silver += 0.8
+		gem_total = 1.0
+	elif itype in ["ring", "necklace", "relic"]:
+		silver += 2.0
+		iron = 1.0
+		gem_total = 2.2
+		ess += 1
+		if itype == "relic":
+			bone += 1.0
+	else:
+		iron = 2.0
+
+	if has_elem and gem_total < 1.0:
+		gem_total = 1.0
+
+	var out: Dictionary = {
+		"iron": int(round(iron * r_mult)),
+		"obsidian": int(round(obsidian * (1.0 + (r_mult - 1.0) * 0.4))),
+		"leather": int(round(leather * r_mult)),
+		"wood": int(round(wood * r_mult)),
+		"cloth": int(round(cloth * r_mult)),
+		"bone": int(round(bone * (1.0 + (r_mult - 1.0) * 0.45))),
+		"silver": int(round(silver * (1.0 + (r_mult - 1.0) * 0.45))),
+		"essence": ess,
+		"void_dust": void_dust,
+		"gem_fire": 0,
+		"gem_frost": 0,
+		"gem_lightning": 0,
+		"gem_poison": 0,
+		"gem_void": 0,
+	}
+
+	var total_gems_int: int = int(round(gem_total * (1.0 + (r_mult - 1.0) * 0.55)))
+	if total_gems_int > 0:
+		if not elems.is_empty():
+			var per_el: int = maxi(1, int(ceil(float(total_gems_int) / float(elems.size()))))
+			for el in elems:
+				var gid: String = get_gem_for_element(str(el))
+				if not gid.is_empty():
+					out[gid] = int(out.get(gid, 0)) + per_el
+		else:
+			# Deterministic gem assignment for non-elemental jewelry/staves so players steadily gain all gems
+			var gem_keys: Array = ["gem_fire", "gem_frost", "gem_lightning", "gem_poison", "gem_void"]
+			var h: int = absi(str(def.get("id", "gem")).hash())
+			var pick_key: String = str(gem_keys[h % gem_keys.size()])
+			out[pick_key] = total_gems_int
+
+	return out
+
+
+func format_material_yield(yld: Dictionary) -> String:
+	var parts: Array = []
+	for entry in MATERIAL_CATALOG:
+		var mid: String = str(entry["id"])
+		var qty: int = int(yld.get(mid, 0))
+		if qty > 0:
+			parts.append("%d %s" % [qty, str(entry["short_name"])])
+	return ", ".join(parts) if not parts.is_empty() else "0 Materials"
 
 
 func salvage_stash_item(uid: String) -> Dictionary:
@@ -1637,8 +2407,6 @@ func salvage_stash_item(uid: String) -> Dictionary:
 	var def: Dictionary = InventoryComponent.get_item_def(item_id)
 	var item_name: String = str(def.get("name", item_id))
 	var yield_d: Dictionary = get_salvage_yield(def)
-	var iron_gain: int = int(yield_d["iron"])
-	var ess_gain: int = int(yield_d["essence"])
 
 	stash_items.remove_at(idx)
 	for sl in STASH_SLOTS:
@@ -1652,18 +2420,26 @@ func salvage_stash_item(uid: String) -> Dictionary:
 				break
 		if not still_used:
 			forged_weapons_db.erase(item_id)
+	elif item_id.begins_with("forged_g_") and forged_wearables_db.has(item_id):
+		var still_used_g: bool = false
+		for rem in stash_items:
+			if str(rem.get("id", "")) == item_id:
+				still_used_g = true
+				break
+		if not still_used_g:
+			forged_wearables_db.erase(item_id)
 
-	forge_iron += iron_gain
-	forge_essence += ess_gain
+	add_materials(yield_d)
 	_save_progress()
 	stash_changed.emit()
 	cabin_progress_changed.emit()
 	meta_progress_changed.emit()
 	return {
 		"ok": true,
-		"iron": iron_gain,
-		"essence": ess_gain,
-		"message": "Broke down %s: +%d Ingots, +%d Essence!" % [item_name, iron_gain, ess_gain],
+		"yield": yield_d,
+		"iron": int(yield_d.get("iron", 0)),
+		"essence": int(yield_d.get("essence", 0)),
+		"message": "Salvaged %s: +%s!" % [item_name, format_material_yield(yield_d)],
 	}
 
 
@@ -1674,14 +2450,43 @@ func get_forge_tier_def(tier_id: String) -> Dictionary:
 	return FORGE_TIERS[0]
 
 
-func get_forge_recipe_cost(tier_id: String, element: String) -> Dictionary:
+func get_forge_recipe_cost(tier_id: String, element: String, weapon_class: String = "sword") -> Dictionary:
 	var t: Dictionary = get_forge_tier_def(tier_id)
-	var extra_ess: int = 2 if (element != "none" and not element.is_empty()) else 0
-	return {
-		"iron": int(t.get("iron", 8)),
-		"essence": int(t.get("essence", 2)) + extra_ess,
+	var rarity: String = str(t.get("rarity", "rare"))
+	var tier_num: int = 1 if rarity == "rare" else (2 if rarity == "epic" else 3)
+	var base_iron: int = int(t.get("iron", 6))
+	var cost: Dictionary = {
+		"essence": int(t.get("essence", 2)),
 		"gold": int(t.get("gold", 40)),
 	}
+	match weapon_class:
+		"bow":
+			cost["wood"] = base_iron
+			cost["leather"] = maxi(2, int(round(float(base_iron) * 0.45)))
+		"staff":
+			cost["wood"] = maxi(4, int(round(float(base_iron) * 0.75)))
+			cost["silver"] = 2 * tier_num
+		"wand":
+			cost["wood"] = maxi(3, int(round(float(base_iron) * 0.55)))
+			cost["silver"] = 2 * tier_num
+			cost["essence"] = int(cost["essence"]) + 1
+		"axe":
+			cost["iron"] = base_iron
+			cost["wood"] = maxi(2, int(round(float(base_iron) * 0.4)))
+		"dagger":
+			cost["iron"] = maxi(4, int(round(float(base_iron) * 0.75)))
+			cost["leather"] = maxi(2, int(round(float(base_iron) * 0.45)))
+		_:
+			cost["iron"] = base_iron
+			cost["leather"] = maxi(2, int(round(float(base_iron) * 0.35)))
+	if tier_num >= 2:
+		cost["obsidian"] = 2 if tier_num == 2 else 5
+	if tier_num >= 3:
+		cost["void_dust"] = 3
+	var gem_id: String = get_gem_for_element(element)
+	if not gem_id.is_empty():
+		cost[gem_id] = 1 if tier_num == 1 else (2 if tier_num == 2 else 4)
+	return cost
 
 
 func build_forged_weapon_raw(
@@ -1777,6 +2582,7 @@ func build_forged_weapon_raw(
 		"frost": Color(0.46, 0.92, 1.0, 1.0),
 		"lightning": Color(0.84, 0.48, 1.0, 1.0),
 		"poison": Color(0.36, 0.96, 0.42, 1.0),
+		"void": Color(0.76, 0.34, 1.0, 1.0),
 	}
 	if el_tint.has(el):
 		base_col = base_col.lerp(el_tint[el], 0.65)
@@ -1798,7 +2604,7 @@ func build_forged_weapon_raw(
 		parts.append("+%d DEF" % def_b)
 	if el != "none":
 		if is_caster:
-			parts.append("+20%% %s Res" % el.capitalize())
+			parts.append("%s Spells, +20%% %s Res" % [el.capitalize(), el.capitalize()])
 		else:
 			parts.append("%s Infused" % el.capitalize())
 
@@ -1824,10 +2630,9 @@ func build_forged_weapon_raw(
 		"sell_value": 40 * tier_stat,
 	}
 	if el != "none":
+		raw["weapon_element"] = el
 		if is_caster:
 			raw["%s_res" % el] = 20
-		else:
-			raw["weapon_element"] = el
 	return raw
 
 
@@ -1835,6 +2640,17 @@ func get_forged_weapon_def(weapon_id: String) -> Dictionary:
 	if not forged_weapons_db.has(weapon_id):
 		return {}
 	var raw: Dictionary = (forged_weapons_db[weapon_id] as Dictionary).duplicate(true)
+	# Backfill weapon_element for previously forged weapons (e.g. staves/wands crafted before fix)
+	var existing_el: String = str(raw.get("weapon_element", ""))
+	if existing_el.is_empty() or existing_el == "none":
+		var inferred: String = ""
+		var w_name_low: String = str(raw.get("name", "")).to_lower()
+		for el_cand in ["fire", "frost", "lightning", "poison", "void"]:
+			if int(raw.get("%s_res" % el_cand, 0)) > 0 or w_name_low.find(" %s " % el_cand) != -1 or w_name_low.begins_with("%s " % el_cand):
+				inferred = el_cand
+				break
+		if not inferred.is_empty():
+			raw["weapon_element"] = inferred
 	raw["color"] = Color.html(str(raw.get("color_html", "66b8ff")))
 	raw["trim_color"] = Color.html(str(raw.get("trim_html", "f5c94d")))
 	return raw
@@ -1856,20 +2672,10 @@ func craft_forged_weapon(
 ) -> Dictionary:
 	if stash_items.size() >= MAX_STASH_ITEMS:
 		return {"ok": false, "message": "Base Stash is full (%d/%d)! Break down old gear first." % [stash_items.size(), MAX_STASH_ITEMS]}
-	var cost: Dictionary = get_forge_recipe_cost(tier_id, element)
-	var c_iron: int = int(cost["iron"])
-	var c_ess: int = int(cost["essence"])
-	var c_gold: int = int(cost["gold"])
-	if forge_iron < c_iron:
-		return {"ok": false, "message": "Need %d Ingots (have %d)." % [c_iron, forge_iron]}
-	if forge_essence < c_ess:
-		return {"ok": false, "message": "Need %d Essence (have %d)." % [c_ess, forge_essence]}
-	if banked_gold < c_gold:
-		return {"ok": false, "message": "Need %dg Gold (have %dg)." % [c_gold, banked_gold]}
-
-	forge_iron -= c_iron
-	forge_essence -= c_ess
-	banked_gold -= c_gold
+	var cost: Dictionary = get_forge_recipe_cost(tier_id, element, weapon_class)
+	if not has_materials(cost):
+		return {"ok": false, "message": get_missing_material_message(cost)}
+	spend_materials(cost)
 
 	var wid: String = "forged_w_%d" % _next_stash_uid
 	var raw: Dictionary = build_forged_weapon_raw(wid, weapon_class, tier_id, element, temper)
@@ -1887,6 +2693,215 @@ func craft_forged_weapon(
 		"ok": true,
 		"uid": uid,
 		"id": wid,
+		"message": "Forged %s%s!" % [str(raw["name"]), " (Equipped for Raids)" if auto_equip else ""],
+	}
+
+
+func get_wearable_recipe_cost(slot: String, tier_id: String, element: String) -> Dictionary:
+	var t: Dictionary = get_forge_tier_def(tier_id)
+	var rarity: String = str(t.get("rarity", "rare"))
+	var tier_num: int = 1 if rarity == "rare" else (2 if rarity == "epic" else 3)
+	var scale: float = 1.0 if tier_num == 1 else (1.75 if tier_num == 2 else 2.5)
+	var cost: Dictionary = {
+		"essence": int(t.get("essence", 2)),
+		"gold": int(t.get("gold", 40)),
+	}
+	match slot:
+		"armor":
+			cost["iron"] = int(round(5.0 * scale))
+			cost["leather"] = int(round(4.0 * scale))
+			cost["cloth"] = int(round(2.0 * scale))
+			if tier_num >= 2:
+				cost["obsidian"] = 2 * (tier_num - 1)
+		"bracelet":
+			cost["iron"] = int(round(3.0 * scale))
+			cost["leather"] = int(round(3.0 * scale))
+			cost["silver"] = int(round(2.0 * scale))
+		"ring":
+			cost["silver"] = int(round(3.0 * scale))
+			cost["iron"] = int(round(2.0 * scale))
+		"necklace":
+			cost["silver"] = int(round(3.0 * scale))
+			cost["bone"] = int(round(2.0 * scale))
+		"relic":
+			cost["wood"] = int(round(3.0 * scale))
+			cost["bone"] = int(round(2.0 * scale))
+			cost["silver"] = int(round(2.0 * scale))
+			cost["essence"] = int(cost["essence"]) + 2
+		_:
+			cost["iron"] = int(round(5.0 * scale))
+	if tier_num >= 3:
+		cost["void_dust"] = 3
+	var gem_id: String = get_gem_for_element(element)
+	if not gem_id.is_empty():
+		cost[gem_id] = 1 if tier_num == 1 else (2 if tier_num == 2 else 4)
+	return cost
+
+
+func build_forged_wearable_raw(
+	gear_id: String,
+	slot: String,
+	tier_id: String,
+	element: String,
+	temper: String
+) -> Dictionary:
+	var t_def: Dictionary = get_forge_tier_def(tier_id)
+	var rarity: String = str(t_def.get("rarity", "rare"))
+	var tier_stat: int = 1 if rarity == "rare" else (2 if rarity == "epic" else 3)
+	var el: String = element if element in ["fire", "frost", "lightning", "poison", "void"] else "none"
+
+	var slot_title: String = "Plate"
+	match slot:
+		"armor":
+			slot_title = "Robes" if temper == "arcane" else ("Brigandine" if temper == "swift" else "Plate")
+		"ring":
+			slot_title = "Signet"
+		"necklace":
+			slot_title = "Amulet"
+		"bracelet":
+			slot_title = "Bracers"
+		"relic":
+			slot_title = "Relic"
+
+	var el_prefix: String = "" if el == "none" else (el.capitalize() + " ")
+	var tier_prefix: String = "Forged " if tier_stat == 1 else ("Runic " if tier_stat == 2 else "Mythic ")
+	var item_name: String = "%s%s%s" % [tier_prefix, el_prefix, slot_title]
+
+	var def_b: int = 0
+	var hp_b: int = 0
+	var mp_b: int = 0
+	var melee_b: int = 0
+	var spell_b: int = 0
+	var spd_b: float = 0.0
+	var atk_spd_b: float = 0.0
+
+	match slot:
+		"armor":
+			def_b = 4 + tier_stat * 3
+			hp_b = 18 + tier_stat * 14
+		"bracelet":
+			def_b = 2 + tier_stat * 2
+			melee_b = 2 + tier_stat * 2
+			atk_spd_b = 0.05 + float(tier_stat) * 0.03
+		"ring":
+			spell_b = 4 + tier_stat * 4
+			mp_b = 15 + tier_stat * 10
+		"necklace":
+			hp_b = 20 + tier_stat * 15
+			mp_b = 10 + tier_stat * 8
+		"relic":
+			melee_b = 3 + tier_stat * 3
+			spell_b = 3 + tier_stat * 3
+			mp_b = 15 + tier_stat * 10
+
+	match temper:
+		"fortified":
+			def_b += 2 + tier_stat
+			hp_b += 14 * tier_stat
+		"arcane":
+			spell_b += 3 * tier_stat
+			mp_b += 16 * tier_stat
+		"swift":
+			spd_b += 0.25 + 0.12 * float(tier_stat)
+			atk_spd_b += 0.04 * float(tier_stat)
+
+	var col: Color = Color(0.62, 0.70, 0.80, 1.0)
+	var trim: Color = Color(0.95, 0.78, 0.30, 1.0)
+	if el != "none":
+		trim = ElementalVFX.get_element_color(el)
+		col = col.lerp(trim, 0.32)
+
+	var desc_parts: Array = []
+	if def_b > 0:
+		desc_parts.append("+%d DEF" % def_b)
+	if hp_b > 0:
+		desc_parts.append("+%d HP" % hp_b)
+	if mp_b > 0:
+		desc_parts.append("+%d MP" % mp_b)
+	if melee_b > 0:
+		desc_parts.append("+%d Melee" % melee_b)
+	if spell_b > 0:
+		desc_parts.append("+%d Spell" % spell_b)
+	if spd_b > 0.01:
+		desc_parts.append("+%.2f Spd" % spd_b)
+	if atk_spd_b > 0.01:
+		desc_parts.append("+%d%% Atk Spd" % int(round(atk_spd_b * 100.0)))
+	if el != "none":
+		desc_parts.append("+%d%% %s Res" % [15 + tier_stat * 10, el.capitalize()])
+
+	var raw: Dictionary = {
+		"id": gear_id,
+		"name": item_name,
+		"type": slot,
+		"rarity": rarity,
+		"color_html": col.to_html(false),
+		"trim_html": trim.to_html(false),
+		"description": "[%s] %s" % [slot.capitalize(), ", ".join(desc_parts)],
+		"defense_bonus": def_b,
+		"max_hp_bonus": hp_b,
+		"max_mana_bonus": mp_b,
+		"melee_bonus": melee_b,
+		"spell_bonus": spell_b,
+		"speed_bonus": spd_b,
+		"attack_speed_bonus": atk_spd_b,
+		"buy_price": 120 * tier_stat,
+		"sell_value": 40 * tier_stat,
+	}
+	if el != "none":
+		raw["%s_res" % el] = 15 + tier_stat * 10
+		if slot in ["ring", "relic"]:
+			raw["weapon_element"] = el
+	return raw
+
+
+func get_forged_wearable_def(gear_id: String) -> Dictionary:
+	if not forged_wearables_db.has(gear_id):
+		return {}
+	var raw: Dictionary = (forged_wearables_db[gear_id] as Dictionary).duplicate(true)
+	raw["color"] = Color.html(str(raw.get("color_html", "9ab0c8")))
+	raw["trim_color"] = Color.html(str(raw.get("trim_html", "f5c94d")))
+	return raw
+
+
+func preview_forged_wearable(slot: String, tier_id: String, element: String, temper: String) -> Dictionary:
+	var raw: Dictionary = build_forged_wearable_raw("forged_g_preview", slot, tier_id, element, temper)
+	raw["color"] = Color.html(str(raw.get("color_html", "9ab0c8")))
+	raw["trim_color"] = Color.html(str(raw.get("trim_html", "f5c94d")))
+	return raw
+
+
+func craft_forged_wearable(
+	slot: String,
+	tier_id: String,
+	element: String,
+	temper: String,
+	auto_equip: bool = true
+) -> Dictionary:
+	if not (slot in ["armor", "ring", "necklace", "bracelet", "relic"]):
+		return {"ok": false, "message": "Invalid wearable slot."}
+	if stash_items.size() >= MAX_STASH_ITEMS:
+		return {"ok": false, "message": "Base Stash is full (%d/%d)!" % [stash_items.size(), MAX_STASH_ITEMS]}
+	var cost: Dictionary = get_wearable_recipe_cost(slot, tier_id, element)
+	if not has_materials(cost):
+		return {"ok": false, "message": get_missing_material_message(cost)}
+	spend_materials(cost)
+
+	var gid: String = "forged_g_%d" % _next_stash_uid
+	var raw: Dictionary = build_forged_wearable_raw(gid, slot, tier_id, element, temper)
+	forged_wearables_db[gid] = raw
+	var uid: String = add_to_stash(gid, false)
+	if auto_equip and not uid.is_empty():
+		stash_loadout[slot] = uid
+
+	_save_progress()
+	check_achievements(true)
+	stash_changed.emit()
+	cabin_progress_changed.emit()
+	meta_progress_changed.emit()
+	return {
+		"ok": true,
+		"uid": uid,
+		"id": gid,
 		"message": "Forged %s%s!" % [str(raw["name"]), " (Equipped for Raids)" if auto_equip else ""],
 	}
 
@@ -1929,6 +2944,117 @@ func get_aura_cosmetic(aura_id: String = "") -> Dictionary:
 		if str(entry["id"]) == target:
 			return entry
 	return AURA_COSMETICS[0]
+
+
+func get_hero_class_def(class_id: String = "") -> Dictionary:
+	var target: String = hero_class if class_id.is_empty() else class_id
+	for entry in HERO_CLASSES:
+		if str(entry["id"]) == target:
+			return entry
+	return HERO_CLASSES[0]
+
+
+func get_resolved_headgear() -> String:
+	if hero_headgear == "class_default":
+		return str(get_hero_class_def().get("default_headgear", "knight_helm"))
+	return hero_headgear
+
+
+func get_skin_tone_def(tone_id: String = "") -> Dictionary:
+	var target: String = hero_skin_tone if tone_id.is_empty() else tone_id
+	for entry in HERO_SKIN_TONES:
+		if str(entry["id"]) == target:
+			return entry
+	return HERO_SKIN_TONES[0]
+
+
+func get_hair_color_def(color_id: String = "") -> Dictionary:
+	var target: String = hero_hair_color if color_id.is_empty() else color_id
+	for entry in HERO_HAIR_COLORS:
+		if str(entry["id"]) == target:
+			return entry
+	return HERO_HAIR_COLORS[0]
+
+
+func get_eye_color_def(color_id: String = "") -> Dictionary:
+	var target: String = hero_eye_color if color_id.is_empty() else color_id
+	for entry in HERO_EYE_COLORS:
+		if str(entry["id"]) == target:
+			return entry
+	return HERO_EYE_COLORS[0]
+
+
+func get_hero_appearance() -> Dictionary:
+	var cls_def: Dictionary = get_hero_class_def()
+	return {
+		"class_id": str(cls_def["id"]),
+		"class_def": cls_def,
+		"headgear": get_resolved_headgear(),
+		"headgear_raw": hero_headgear,
+		"hair_style": hero_hair_style,
+		"skin_color": get_skin_tone_def()["color"],
+		"hair_color": get_hair_color_def()["color"],
+		"eye_color": get_eye_color_def()["color"],
+	}
+
+
+func set_hero_class(class_id: String) -> Dictionary:
+	var def: Dictionary = {}
+	for entry in HERO_CLASSES:
+		if str(entry["id"]) == class_id:
+			def = entry
+			break
+	if def.is_empty():
+		return {"ok": false, "message": "Unknown class."}
+	hero_class = class_id
+	_save_progress()
+	meta_progress_changed.emit()
+	return {"ok": true, "message": "Class set to %s (%s)!" % [str(def["name"]), str(def["summary"])]}
+
+
+func set_hero_headgear(style_id: String) -> void:
+	for entry in HERO_HEADGEAR_STYLES:
+		if str(entry["id"]) == style_id:
+			hero_headgear = style_id
+			_save_progress()
+			meta_progress_changed.emit()
+			return
+
+
+func set_hero_hair_style(style_id: String) -> void:
+	for entry in HERO_HAIR_STYLES:
+		if str(entry["id"]) == style_id:
+			hero_hair_style = style_id
+			_save_progress()
+			meta_progress_changed.emit()
+			return
+
+
+func set_hero_skin_tone(tone_id: String) -> void:
+	for entry in HERO_SKIN_TONES:
+		if str(entry["id"]) == tone_id:
+			hero_skin_tone = tone_id
+			_save_progress()
+			meta_progress_changed.emit()
+			return
+
+
+func set_hero_hair_color(color_id: String) -> void:
+	for entry in HERO_HAIR_COLORS:
+		if str(entry["id"]) == color_id:
+			hero_hair_color = color_id
+			_save_progress()
+			meta_progress_changed.emit()
+			return
+
+
+func set_hero_eye_color(color_id: String) -> void:
+	for entry in HERO_EYE_COLORS:
+		if str(entry["id"]) == color_id:
+			hero_eye_color = color_id
+			_save_progress()
+			meta_progress_changed.emit()
+			return
 
 
 func buy_or_toggle_starter(starter_id: String) -> Dictionary:
@@ -2267,6 +3393,27 @@ func log_event(message: String) -> void:
 	combat_event.emit(message)
 
 
+func save_continuous_progression(player_node: Node) -> void:
+	if player_node == null or not is_instance_valid(player_node):
+		return
+	var prog = player_node.get("progression")
+	if prog is ProgressionComponent:
+		persistent_progression = (prog as ProgressionComponent).export_state()
+	if player_node.has_method("export_continuous_upgrades"):
+		persistent_player_upgrades = player_node.export_continuous_upgrades()
+	_save_dirty = true
+	_save_timer = minf(_save_timer, 1.0) if _save_timer > 0.0 else 0.8
+
+
+func mark_story_chapter_seen(chapter_id: String) -> void:
+	if chapter_id.is_empty():
+		return
+	if not story_chapters_seen.has(chapter_id):
+		story_chapters_seen.append(chapter_id)
+		_save_dirty = true
+		_save_timer = 0.5
+
+
 func _save_progress() -> void:
 	_save_dirty = false
 	_save_timer = 0.0
@@ -2283,24 +3430,41 @@ func _save_progress() -> void:
 		"owned_auras": owned_auras,
 		"equipped_cape": equipped_cape,
 		"equipped_aura": equipped_aura,
+		"hero_class": hero_class,
+		"hero_headgear": hero_headgear,
+		"hero_hair_style": hero_hair_style,
+		"hero_skin_tone": hero_skin_tone,
+		"hero_hair_color": hero_hair_color,
+		"hero_eye_color": hero_eye_color,
 		"owned_cabin_furniture": owned_cabin_furniture,
 		"placed_cabin_furniture": placed_cabin_furniture,
 		"owned_cabin_upgrades": owned_cabin_upgrades,
 		"selected_dungeon_id": selected_dungeon_id,
+		"unlocked_dungeons": unlocked_dungeons,
 		"armory_weapon_configs": armory_weapon_configs,
 		"equipped_armory_weapon": equipped_armory_weapon,
 		"stash_items": stash_items,
 		"stash_loadout": stash_loadout,
 		"stash_initialized": stash_initialized,
 		"next_stash_uid": _next_stash_uid,
+		"materials": materials,
 		"forge_iron": forge_iron,
+		"forge_leather": forge_leather,
+		"forge_wood": forge_wood,
+		"forge_cloth": forge_cloth,
+		"forge_gems": forge_gems,
 		"forge_essence": forge_essence,
 		"forged_weapons_db": forged_weapons_db,
+		"forged_wearables_db": forged_wearables_db,
 		"kill_counts": kill_counts,
 		"unlocked_achievements": unlocked_achievements,
+		"persistent_progression": persistent_progression,
+		"persistent_player_upgrades": persistent_player_upgrades,
+		"story_chapters_seen": story_chapters_seen,
 		"touch_controls_mode": touch_controls_mode,
 		"master_volume": master_volume,
 		"sfx_volume": sfx_volume,
+		"music_volume": music_volume,
 		"ambient_volume": ambient_volume,
 		"audio_muted": audio_muted,
 		"camera_mouse_sensitivity": camera_mouse_sensitivity,
@@ -2333,6 +3497,7 @@ func _load_progress() -> void:
 		touch_controls_mode = saved_touch_mode if saved_touch_mode in ["auto", "on", "off"] else "auto"
 		master_volume = clampf(float(parsed.get("master_volume", 0.85)), 0.0, 1.0)
 		sfx_volume = clampf(float(parsed.get("sfx_volume", 1.0)), 0.0, 1.0)
+		music_volume = clampf(float(parsed.get("music_volume", 0.75)), 0.0, 1.0)
 		ambient_volume = clampf(float(parsed.get("ambient_volume", 0.85)), 0.0, 1.0)
 		audio_muted = bool(parsed.get("audio_muted", false))
 		camera_mouse_sensitivity = clampf(float(parsed.get("camera_mouse_sensitivity", 1.0)), 0.25, 2.5)
@@ -2353,6 +3518,28 @@ func _load_progress() -> void:
 		equipped_aura = str(parsed.get("equipped_aura", "none"))
 		if not owned_auras.has(equipped_aura):
 			equipped_aura = "none"
+		var saved_cls: String = str(parsed.get("hero_class", "warrior"))
+		hero_class = saved_cls if str(get_hero_class_def(saved_cls)["id"]) == saved_cls else "warrior"
+		var saved_hg: String = str(parsed.get("hero_headgear", "class_default"))
+		var valid_hg: bool = false
+		for hg in HERO_HEADGEAR_STYLES:
+			if str(hg["id"]) == saved_hg:
+				valid_hg = true
+				break
+		hero_headgear = saved_hg if valid_hg else "class_default"
+		var saved_hair: String = str(parsed.get("hero_hair_style", "spiky"))
+		var valid_hair: bool = false
+		for hs in HERO_HAIR_STYLES:
+			if str(hs["id"]) == saved_hair:
+				valid_hair = true
+				break
+		hero_hair_style = saved_hair if valid_hair else "spiky"
+		var saved_skin: String = str(parsed.get("hero_skin_tone", "fair"))
+		hero_skin_tone = saved_skin if str(get_skin_tone_def(saved_skin)["id"]) == saved_skin else "fair"
+		var saved_hc: String = str(parsed.get("hero_hair_color", "chestnut"))
+		hero_hair_color = saved_hc if str(get_hair_color_def(saved_hc)["id"]) == saved_hc else "chestnut"
+		var saved_ec: String = str(parsed.get("hero_eye_color", "sky"))
+		hero_eye_color = saved_ec if str(get_eye_color_def(saved_ec)["id"]) == saved_ec else "sky"
 		owned_cabin_furniture = []
 		if parsed.get("owned_cabin_furniture") is Array:
 			for fid in parsed["owned_cabin_furniture"]:
@@ -2371,8 +3558,30 @@ func _load_progress() -> void:
 				var uid_s: String = str(uid)
 				if not get_cabin_upgrade_def(uid_s).is_empty() and not owned_cabin_upgrades.has(uid_s):
 					owned_cabin_upgrades.append(uid_s)
+		unlocked_dungeons = [str(DUNGEON_CATALOG[0]["id"])]
+		if parsed.get("unlocked_dungeons") is Array:
+			for ud in parsed["unlocked_dungeons"]:
+				var ud_s: String = str(ud)
+				if get_dungeon_index(ud_s) >= 0 and not unlocked_dungeons.has(ud_s):
+					unlocked_dungeons.append(ud_s)
+		else:
+			# Migrate legacy saves: unlock next map for any final boss already defeated
+			var loaded_k: Dictionary = parsed.get("kill_counts", {}) if parsed.get("kill_counts") is Dictionary else {}
+			for di in range(DUNGEON_CATALOG.size()):
+				var d_entry: Dictionary = DUNGEON_CATALOG[di]
+				var fb: String = str(d_entry.get("final_boss_id", ""))
+				if int(loaded_k.get(fb, 0)) > 0:
+					if not unlocked_dungeons.has(str(d_entry["id"])):
+						unlocked_dungeons.append(str(d_entry["id"]))
+					if di + 1 < DUNGEON_CATALOG.size():
+						var nxt_id: String = str(DUNGEON_CATALOG[di + 1]["id"])
+						if not unlocked_dungeons.has(nxt_id):
+							unlocked_dungeons.append(nxt_id)
 		var saved_dungeon: String = str(parsed.get("selected_dungeon_id", "whispering_depths"))
-		selected_dungeon_id = saved_dungeon if not get_dungeon_def(saved_dungeon).is_empty() and str(get_dungeon_def(saved_dungeon)["id"]) == saved_dungeon else "whispering_depths"
+		if get_dungeon_index(saved_dungeon) >= 0 and is_dungeon_unlocked(saved_dungeon):
+			selected_dungeon_id = saved_dungeon
+		else:
+			selected_dungeon_id = str(DUNGEON_CATALOG[0]["id"])
 		armory_weapon_configs = {}
 		if parsed.get("armory_weapon_configs") is Dictionary:
 			var raw_arm: Dictionary = parsed["armory_weapon_configs"]
@@ -2384,8 +3593,30 @@ func _load_progress() -> void:
 		equipped_armory_weapon = saved_eq_arm if not get_armory_template(saved_eq_arm).is_empty() else ""
 		stash_initialized = bool(parsed.get("stash_initialized", false))
 		_next_stash_uid = maxi(1, int(parsed.get("next_stash_uid", 1)))
-		forge_iron = maxi(0, int(parsed.get("forge_iron", 0)))
-		forge_essence = maxi(0, int(parsed.get("forge_essence", 0)))
+		_init_materials_dict()
+		if parsed.get("materials") is Dictionary:
+			var raw_mats: Dictionary = parsed["materials"]
+			for entry in MATERIAL_CATALOG:
+				var mid: String = str(entry["id"])
+				materials[mid] = maxi(0, int(raw_mats.get(mid, 0)))
+		else:
+			# Migrate legacy 6-material save cleanly into the expanded 14-material system
+			materials["iron"] = maxi(0, int(parsed.get("forge_iron", 0)))
+			materials["leather"] = maxi(0, int(parsed.get("forge_leather", 0)))
+			materials["wood"] = maxi(0, int(parsed.get("forge_wood", 0)))
+			materials["cloth"] = maxi(0, int(parsed.get("forge_cloth", 0)))
+			materials["essence"] = maxi(0, int(parsed.get("forge_essence", 0)))
+			var old_gems: int = maxi(0, int(parsed.get("forge_gems", 0)))
+			if old_gems > 0:
+				var g_keys: Array = ["gem_fire", "gem_frost", "gem_lightning", "gem_poison", "gem_void"]
+				for gi in range(old_gems):
+					var gk: String = str(g_keys[gi % g_keys.size()])
+					materials[gk] = int(materials[gk]) + 1
+		_sync_legacy_forge_vars()
+		if parsed.get("forged_wearables_db") is Dictionary:
+			forged_wearables_db = (parsed["forged_wearables_db"] as Dictionary).duplicate(true)
+		else:
+			forged_wearables_db = {}
 		forged_weapons_db = {}
 		if parsed.get("forged_weapons_db") is Dictionary:
 			var raw_fw: Dictionary = parsed["forged_weapons_db"]
@@ -2418,4 +3649,14 @@ func _load_progress() -> void:
 				var aid_str: String = str(aid)
 				if not aid_str.is_empty() and not unlocked_achievements.has(aid_str):
 					unlocked_achievements.append(aid_str)
+		if parsed.get("persistent_progression") is Dictionary:
+			persistent_progression = (parsed["persistent_progression"] as Dictionary).duplicate(true)
+		if parsed.get("persistent_player_upgrades") is Dictionary:
+			persistent_player_upgrades = (parsed["persistent_player_upgrades"] as Dictionary).duplicate(true)
+		story_chapters_seen = []
+		if parsed.get("story_chapters_seen") is Array:
+			for ch_id in parsed["story_chapters_seen"]:
+				var ch_s: String = str(ch_id)
+				if not ch_s.is_empty() and not story_chapters_seen.has(ch_s):
+					story_chapters_seen.append(ch_s)
 		check_achievements(false)

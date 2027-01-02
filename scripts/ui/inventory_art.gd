@@ -251,6 +251,214 @@ static func get_backpack_icon() -> ImageTexture:
 	return tex
 
 
+static func get_material_icon(mat_id: String) -> ImageTexture:
+	var key: String = "__mat_%s" % mat_id
+	if _icon_cache.has(key):
+		return _icon_cache[key]
+
+	var def: Dictionary = GameState.get_material_def(mat_id)
+	var col: Color = def.get("color", Color(0.78, 0.82, 0.90, 1.0))
+	var size: int = 44
+	var img: Image = Image.create(size, size, false, Image.FORMAT_RGBA8)
+	var bg: Color = Color(0.09, 0.09, 0.14, 1.0)
+	img.fill(bg)
+	_draw_rect_outline(img, 0, 0, size, size, col.lerp(Color.WHITE, 0.18), 2)
+	_draw_rect_outline(img, 2, 2, size - 4, size - 4, col.darkened(0.55), 1)
+
+	match mat_id:
+		"iron":
+			# Stacked beveled forged iron ingots with metallic sheen
+			_draw_radial_glow(img, 22, 23, 14, col, 0.22)
+			_draw_shaded_rect(img, 8, 22, 26, 11, col.darkened(0.12), col.lightened(0.35))
+			_draw_shaded_rect(img, 12, 13, 22, 10, col.lightened(0.08), Color.WHITE)
+			_fill_rect(img, 14, 15, 16, 2, Color(0.95, 0.97, 1.0, 0.78))
+			_fill_rect(img, 10, 24, 18, 2, Color(0.90, 0.94, 1.0, 0.50))
+		"obsidian":
+			# Jagged volcanic glass shard with glowing molten cracks
+			_draw_radial_glow(img, 22, 22, 15, Color(1.0, 0.40, 0.12, 1.0), 0.35)
+			var dark: Color = Color(0.15, 0.12, 0.22, 1.0)
+			var edge: Color = Color(0.42, 0.32, 0.58, 1.0)
+			for y in range(8, 36):
+				var frac: float = float(y - 8) / 28.0
+				var half_w: int = int(round(sin(frac * PI) * 11.0)) + (2 if y > 16 and y < 28 else 0)
+				var cx: int = 22 + int(round(sin(frac * PI * 2.0) * 2.0))
+				for x in range(cx - half_w, cx + half_w + 1):
+					if x >= 4 and x < size - 4:
+						var is_edge: bool = (x <= cx - half_w + 1 or x >= cx + half_w - 1)
+						img.set_pixel(x, y, edge if is_edge else dark)
+			# Molten fissure veins
+			for i in range(14):
+				_fill_rect(img, 19 + int(sin(float(i) * 0.55) * 3.0), 13 + i, 2, 2, Color(1.0, 0.52, 0.16, 1.0))
+			_fill_rect(img, 20, 17, 2, 4, Color(1.0, 0.90, 0.55, 1.0))
+		"leather":
+			# Rolled stitched tanned leather hide with belt strap
+			_draw_shaded_rect(img, 9, 13, 26, 20, col, col.darkened(0.40))
+			_draw_shaded_rect(img, 9, 11, 26, 6, col.lightened(0.20), col.darkened(0.25))
+			_fill_rect(img, 19, 11, 6, 22, Color(0.36, 0.22, 0.12, 1.0))
+			_draw_rect_outline(img, 19, 19, 6, 6, Color(0.92, 0.78, 0.34, 1.0), 1)
+			for sx in [12, 15, 28, 31]:
+				_fill_rect(img, sx, 29, 2, 2, Color(0.94, 0.84, 0.66, 0.85))
+		"wood":
+			# Heartwood timber log with bark edge and warm growth rings
+			_draw_shaded_rect(img, 7, 15, 24, 15, col.darkened(0.18), col.darkened(0.48))
+			_fill_rect(img, 10, 18, 17, 2, col.lightened(0.16))
+			_fill_rect(img, 9, 23, 18, 2, col.darkened(0.34))
+			# Cut end-grain oval on right
+			_draw_circle_fill(img, 31, 22, 7, Color(0.86, 0.68, 0.42, 1.0))
+			_draw_circle_ring(img, 31, 22, 7, col.darkened(0.42))
+			_draw_circle_ring(img, 31, 22, 4, col.darkened(0.15))
+			_fill_rect(img, 30, 21, 2, 2, col.darkened(0.30))
+		"cloth":
+			# Folded luminous silk bolt with golden embroidery
+			_draw_radial_glow(img, 22, 22, 14, col, 0.30)
+			_draw_shaded_rect(img, 9, 11, 26, 22, col, col.lightened(0.35))
+			_fill_rect(img, 9, 18, 26, 3, col.darkened(0.28))
+			_fill_rect(img, 9, 25, 26, 3, col.darkened(0.24))
+			_fill_rect(img, 12, 14, 20, 2, Color(1.0, 0.88, 0.42, 0.90))
+			_fill_rect(img, 12, 22, 20, 2, Color(1.0, 0.88, 0.42, 0.78))
+		"bone":
+			# Crossed/diagonal carved ivory bone with glowing cyan rune marks
+			_draw_radial_glow(img, 22, 22, 12, Color(0.55, 0.92, 1.0, 1.0), 0.24)
+			for i in range(18):
+				var px: int = 13 + i
+				var py: int = 31 - i
+				_fill_rect(img, px - 2, py - 2, 5, 5, col)
+				if i == 6 or i == 11:
+					_fill_rect(img, px - 1, py - 1, 2, 2, Color(0.36, 0.92, 1.0, 1.0))
+			_draw_circle_fill(img, 11, 31, 4, col.lightened(0.12))
+			_draw_circle_fill(img, 14, 34, 4, col.darkened(0.08))
+			_draw_circle_fill(img, 30, 10, 4, col.lightened(0.15))
+			_draw_circle_fill(img, 33, 13, 4, col.darkened(0.06))
+		"silver":
+			# Gleaming moonlit silver filigree bar with star glint
+			_draw_radial_glow(img, 22, 22, 15, col, 0.36)
+			_draw_shaded_rect(img, 9, 16, 26, 13, col, Color.WHITE)
+			_fill_rect(img, 11, 18, 22, 3, Color(1.0, 1.0, 1.0, 0.85))
+			_draw_rect_outline(img, 12, 19, 20, 7, col.darkened(0.28), 1)
+			# Four-point star sparkle
+			_fill_rect(img, 30, 9, 2, 8, Color.WHITE)
+			_fill_rect(img, 27, 12, 8, 2, Color.WHITE)
+		"essence":
+			# Swirling glowing Aether Essence orb
+			_draw_radial_glow(img, 22, 22, 17, col, 0.65)
+			_draw_circle_fill(img, 22, 22, 11, col.darkened(0.18))
+			_draw_circle_fill(img, 22, 22, 8, col.lightened(0.22))
+			_draw_circle_fill(img, 20, 19, 4, Color(1.0, 1.0, 1.0, 0.92))
+			_draw_circle_ring(img, 22, 22, 13, Color(0.86, 0.54, 1.0, 0.82))
+			_fill_rect(img, 11, 12, 2, 2, Color.WHITE)
+			_fill_rect(img, 32, 29, 2, 2, Color.WHITE)
+		"void_dust":
+			# Cosmic violet dust mound + twinkling starlight specks
+			_draw_radial_glow(img, 22, 25, 16, col, 0.52)
+			for y in range(18, 35):
+				var frac: float = float(y - 18) / 17.0
+				var hw: int = int(round(frac * 14.0)) + 2
+				for x in range(22 - hw, 22 + hw + 1):
+					if x >= 4 and x < size - 4:
+						var shade: float = float((x * 7 + y * 13) % 10) / 10.0
+						var dc: Color = col.darkened(0.35 + shade * 0.25) if shade < 0.7 else col.lightened(0.28)
+						img.set_pixel(x, y, dc)
+			for sp in [Vector2i(14, 14), Vector2i(22, 11), Vector2i(30, 15), Vector2i(18, 22), Vector2i(26, 25), Vector2i(21, 28)]:
+				_fill_rect(img, sp.x, sp.y, 2, 2, Color(1.0, 0.94, 1.0, 0.95))
+		"gem_fire":
+			# Ember Ruby: octagonal fiery crimson ruby with inner flame core
+			_draw_radial_glow(img, 22, 22, 17, col, 0.60)
+			_draw_gem_facets(img, col, Color(1.0, 0.84, 0.36, 1.0), "octa")
+		"gem_frost":
+			# Glacial Sapphire: tall crystal prism with frost star glint
+			_draw_radial_glow(img, 22, 22, 17, col, 0.58)
+			_draw_gem_facets(img, col, Color(0.88, 0.98, 1.0, 1.0), "prism")
+		"gem_lightning":
+			# Storm Topaz: sharp kite-diamond cut with lightning crackle
+			_draw_radial_glow(img, 22, 22, 17, col, 0.58)
+			_draw_gem_facets(img, col, Color(1.0, 1.0, 0.78, 1.0), "diamond")
+		"gem_poison":
+			# Venom Emerald: classic emerald-cut cushion gem with bright toxic heart
+			_draw_radial_glow(img, 22, 22, 17, col, 0.58)
+			_draw_gem_facets(img, col, Color(0.76, 1.0, 0.68, 1.0), "emerald")
+		"gem_void":
+			# Abyssal Amethyst: tear/crystal-cut deep violet gem with astral halo
+			_draw_radial_glow(img, 22, 22, 18, col, 0.64)
+			_draw_gem_facets(img, col, Color(0.96, 0.76, 1.0, 1.0), "tear")
+		_:
+			_draw_radial_glow(img, 22, 22, 14, col, 0.40)
+			_draw_shaded_rect(img, 12, 12, 20, 20, col, col.lightened(0.35))
+
+	var tex: ImageTexture = ImageTexture.create_from_image(img)
+	_icon_cache[key] = tex
+	return tex
+
+
+static func _draw_circle_fill(img: Image, cx: int, cy: int, radius: int, col: Color) -> void:
+	var iw: int = img.get_width()
+	var ih: int = img.get_height()
+	var r2: int = radius * radius
+	for y in range(maxi(0, cy - radius), mini(ih, cy + radius + 1)):
+		for x in range(maxi(0, cx - radius), mini(iw, cx + radius + 1)):
+			var dx: int = x - cx
+			var dy: int = y - cy
+			if dx * dx + dy * dy <= r2:
+				img.set_pixel(x, y, col)
+
+
+static func _draw_circle_ring(img: Image, cx: int, cy: int, radius: int, col: Color) -> void:
+	var iw: int = img.get_width()
+	var ih: int = img.get_height()
+	var r_out: int = radius * radius
+	var r_in: int = maxi(0, (radius - 1) * (radius - 1))
+	for y in range(maxi(0, cy - radius), mini(ih, cy + radius + 1)):
+		for x in range(maxi(0, cx - radius), mini(iw, cx + radius + 1)):
+			var dx: int = x - cx
+			var dy: int = y - cy
+			var d2: int = dx * dx + dy * dy
+			if d2 <= r_out and d2 >= r_in:
+				img.set_pixel(x, y, col)
+
+
+static func _draw_gem_facets(img: Image, base: Color, glint: Color, cut: String) -> void:
+	var iw: int = img.get_width()
+	var ih: int = img.get_height()
+	var cx: int = 22
+	var cy: int = 22
+	for y in range(6, 38):
+		for x in range(6, 38):
+			var dx: float = float(x - cx)
+			var dy: float = float(y - cy)
+			var inside: bool = false
+			match cut:
+				"octa":
+					inside = (absf(dx) <= 12.0 and absf(dy) <= 12.0 and (absf(dx) + absf(dy)) <= 17.5)
+				"prism":
+					inside = (absf(dx) <= 9.0 and absf(dy) <= 15.0 and (absf(dx) * 1.4 + absf(dy)) <= 19.0)
+				"diamond":
+					inside = (absf(dx) / 12.0 + absf(dy) / 15.0) <= 1.0
+				"emerald":
+					inside = (absf(dx) <= 10.5 and absf(dy) <= 13.5 and (absf(dx) + absf(dy)) <= 20.5)
+				"tear":
+					var w_at_y: float = clampf((dy + 14.0) * 0.56, 0.0, 12.5) if dy < 4.0 else sqrt(maxf(0.0, 144.0 - (dy - 4.0) * (dy - 4.0)))
+					inside = (dy >= -14.0 and dy <= 15.0 and absf(dx) <= w_at_y)
+			if not inside:
+				continue
+			# Facet shading by quadrant + inner table highlight
+			var c: Color = base
+			if absf(dx) < 5.0 and absf(dy) < 6.0:
+				c = base.lerp(glint, 0.45)
+			elif dx < 0.0 and dy < 0.0:
+				c = base.lightened(0.28)
+			elif dx >= 0.0 and dy < 0.0:
+				c = base.lightened(0.08)
+			elif dx < 0.0 and dy >= 0.0:
+				c = base.darkened(0.16)
+			else:
+				c = base.darkened(0.36)
+			if x >= 0 and x < iw and y >= 0 and y < ih:
+				img.set_pixel(x, y, c)
+	# Crisp specular star highlight on upper-left facet
+	_fill_rect(img, 17, 14, 3, 3, glint)
+	_fill_rect(img, 16, 15, 5, 1, Color.WHITE)
+	_fill_rect(img, 18, 13, 1, 5, Color.WHITE)
+
+
 static func get_trophy_icon(trophy_id: String, unlocked: bool) -> ImageTexture:
 	var key: String = "__trophy_%s_%s" % [trophy_id, "1" if unlocked else "0"]
 	if _icon_cache.has(key):
@@ -329,7 +537,14 @@ static func get_hero_armor_preview(weapon: Dictionary, armor: Dictionary, relic:
 	var r_id: String = str(relic.get("id", "none"))
 	var c_id: String = GameState.equipped_cape if cape_id.is_empty() else cape_id
 	var au_id: String = GameState.equipped_aura if aura_id.is_empty() else aura_id
-	var key: String = "%s|%s|%s|%s|%s" % [w_id, a_id, r_id, c_id, au_id]
+	var app: Dictionary = GameState.get_hero_appearance()
+	var hg_id: String = str(app.get("headgear", "knight_helm"))
+	var hs_id: String = str(app.get("hair_style", "spiky"))
+	var key: String = "%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s" % [
+		w_id, a_id, r_id, c_id, au_id,
+		str(app.get("class_id", "warrior")), hg_id, hs_id,
+		GameState.hero_skin_tone, GameState.hero_hair_color, GameState.hero_eye_color,
+	]
 	if _preview_cache.has(key):
 		return _preview_cache[key]
 
@@ -404,12 +619,63 @@ static func get_hero_armor_preview(weapon: Dictionary, armor: Dictionary, relic:
 	else:
 		_fill_rect(img, 40, 75, 48, 5, Color(0.45, 0.32, 0.2, 1.0))
 
-	# Helmet / Head + Cosmetic Crest + Visor
+	# Head, Face, Eyes, Hair & Class Headgear
+	var skin_col: Color = app.get("skin_color", Color(0.95, 0.79, 0.67, 1.0))
+	var hair_col: Color = app.get("hair_color", Color(0.36, 0.21, 0.12, 1.0))
+	var eye_col: Color = app.get("eye_color", Color(0.30, 0.76, 1.0, 1.0))
+	var cls_accent: Color = (app.get("class_def", {}) as Dictionary).get("accent", crest_col)
 	var helm_col: Color = armor_col.lightened(0.05) if has_armor else Color(0.56, 0.62, 0.74, 1.0)
-	_draw_shaded_rect(img, 48, 18, 32, 26, helm_col, trim_col)
-	_fill_rect(img, 52, 26, 24, 8, Color(0.07, 0.08, 0.12, 1.0))
-	_fill_rect(img, 54, 28, 20, 4, visor_col)
-	_fill_rect(img, 61, 10, 6, 10, crest_col)
+
+	if hg_id == "knight_helm":
+		_draw_shaded_rect(img, 48, 18, 32, 26, helm_col, trim_col)
+		_fill_rect(img, 52, 26, 24, 8, Color(0.07, 0.08, 0.12, 1.0))
+		# Two glowing eyes peering out of the helmet visor
+		_fill_rect(img, 55, 28, 6, 4, eye_col.lightened(0.25))
+		_fill_rect(img, 67, 28, 6, 4, eye_col.lightened(0.25))
+		_fill_rect(img, 63, 25, 2, 10, trim_col)
+		_fill_rect(img, 61, 10, 6, 10, crest_col)
+	else:
+		# Open face + expressive eyes + brows
+		_draw_shaded_rect(img, 49, 20, 30, 24, skin_col, skin_col.darkened(0.22))
+		# Sclera + colored iris + pupil + brow
+		_fill_rect(img, 54, 29, 7, 5, Color(0.98, 0.98, 1.0, 1.0))
+		_fill_rect(img, 67, 29, 7, 5, Color(0.98, 0.98, 1.0, 1.0))
+		_fill_rect(img, 56, 30, 4, 4, eye_col)
+		_fill_rect(img, 69, 30, 4, 4, eye_col)
+		_fill_rect(img, 57, 31, 2, 2, Color(0.06, 0.06, 0.10, 1.0))
+		_fill_rect(img, 70, 31, 2, 2, Color(0.06, 0.06, 0.10, 1.0))
+		_fill_rect(img, 53, 27, 8, 2, hair_col.darkened(0.15))
+		_fill_rect(img, 67, 27, 8, 2, hair_col.darkened(0.15))
+		# Hair
+		if hs_id != "none":
+			_fill_rect(img, 48, 17, 32, 8, hair_col)
+			if hs_id == "long":
+				_fill_rect(img, 46, 22, 5, 24, hair_col)
+				_fill_rect(img, 77, 22, 5, 24, hair_col)
+			elif hs_id == "spiky":
+				_fill_rect(img, 52, 12, 6, 7, hair_col)
+				_fill_rect(img, 61, 10, 6, 9, hair_col)
+				_fill_rect(img, 70, 12, 6, 7, hair_col)
+		# Class / Custom Headgear
+		if hg_id == "wizard_hat":
+			var hat_col: Color = tunic_col.lerp(cls_accent, 0.35)
+			_fill_rect(img, 36, 18, 56, 5, hat_col)
+			_fill_rect(img, 48, 12, 32, 6, hat_col)
+			_fill_rect(img, 54, 6, 20, 6, hat_col.lightened(0.08))
+			_fill_rect(img, 60, 2, 10, 5, hat_col.lightened(0.12))
+			_fill_rect(img, 48, 16, 32, 3, Color(0.96, 0.80, 0.30, 1.0))
+		elif hg_id == "ranger_hood":
+			var hood_col: Color = cape_col.lerp(cls_accent, 0.25)
+			_fill_rect(img, 45, 14, 38, 10, hood_col)
+			_fill_rect(img, 45, 22, 5, 22, hood_col)
+			_fill_rect(img, 78, 22, 5, 22, hood_col)
+		elif hg_id == "crown":
+			var cr_col: Color = Color(0.98, 0.82, 0.28, 1.0)
+			_fill_rect(img, 48, 14, 32, 5, cr_col)
+			_fill_rect(img, 50, 9, 4, 6, cr_col)
+			_fill_rect(img, 62, 7, 4, 8, cr_col)
+			_fill_rect(img, 74, 9, 4, 6, cr_col)
+			_fill_rect(img, 62, 15, 4, 3, cls_accent)
 
 	# Relic crown/gem accent on brow
 	if not relic_def.is_empty():

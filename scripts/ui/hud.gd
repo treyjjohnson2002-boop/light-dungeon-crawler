@@ -103,6 +103,9 @@ var _active_merchant_name: String = "Bram the Peddler"
 var _merchant_tab: String = "buy"
 var _last_spell_label: String = "Arcane Bolt"
 var _last_spell_color: Color = Color(0.45, 0.85, 1.0, 1.0)
+var _current_round_num: int = 1
+var _total_round_num: int = 3
+var _cutscene_overlay: CutsceneOverlay = null
 
 var _mobile_controls: MobileTouchControls = null
 var _pause_touch_button: Button = null
@@ -142,6 +145,16 @@ var _merchant_panel: PanelContainer = null
 var _merchant_buy_grid: GridContainer = null
 var _merchant_card_nodes: Array = []
 var _merchant_sell_card_nodes: Array = []
+var _training_top_bar: HBoxContainer = null
+var _training_bench_overlay: Control = null
+var _training_bench_weapon: String = "staff"
+var _training_bench_elem: String = "void"
+var _training_bench_ring: String = "none"
+var _training_weapon_btns: Dictionary = {}
+var _training_elem_btns: Dictionary = {}
+var _training_ring_btns: Dictionary = {}
+var _training_elem_guide_lbl: Label = null
+var _training_loadout_lbl: Label = null
 
 
 func _ready() -> void:
@@ -163,6 +176,10 @@ func _ready() -> void:
 	_setup_hud_chrome_flair_ui()
 	_setup_inventory_flair_ui()
 	_setup_merchant_flair_ui()
+	if GameState.training_grounds_active:
+		_setup_training_bench_ui()
+	_cutscene_overlay = CutsceneOverlay.new()
+	add_child(_cutscene_overlay)
 
 	choice_btn_1.pressed.connect(func() -> void: _select_choice(0))
 	choice_btn_2.pressed.connect(func() -> void: _select_choice(1))
@@ -192,6 +209,8 @@ func _ready() -> void:
 	GameState.player_died.connect(_on_player_died)
 	GameState.combat_event.connect(_on_combat_event)
 	GameState.zone_changed.connect(_on_zone_changed)
+	GameState.round_changed.connect(_on_round_changed)
+	GameState.boss_cutscene_requested.connect(_on_boss_cutscene_requested)
 	GameState.enemies_remaining_changed.connect(_on_enemies_remaining_changed)
 	GameState.room_cleared.connect(_on_room_cleared)
 	GameState.boss_health_changed.connect(_on_boss_health_changed)
@@ -549,6 +568,13 @@ func _populate_settings_overlay() -> void:
 			GameState.set_sfx_volume(v, true)
 			if not GameState.audio_muted:
 				SoundManager.play_sfx("ui_click", 0.75, 1.06, 0.03)
+	)
+	_add_hud_settings_slider(
+		"Background Music", 0.0, 1.0, 0.05, GameState.music_volume,
+		func(v: float) -> void: GameState.set_music_volume(v, false),
+		func(v: float) -> void:
+			GameState.set_music_volume(v, true)
+			_refresh_pause_audio_label()
 	)
 	_add_hud_settings_slider(
 		"Ambient Environment", 0.0, 1.0, 0.05, GameState.ambient_volume,
@@ -963,9 +989,11 @@ func _setup_hud_chrome_flair_ui() -> void:
 
 		var rows: Array = [
 			["WASD", "Move"],
+			["Hold Shift", "Sprint"],
+			["2× Shift", "Dash (i-frames)"],
+			["Space", "Jump"],
 			["LMB / RMB", "Attack / Special"],
 			["Q", "Cycle Spell / Infusion"],
-			["Space / Shift", "Jump / Dash"],
 			["H / M", "HP / Mana Potion"],
 			["E", "Door / Chest / Trader"],
 			["I / Tab", "Inventory & Armory"],
@@ -1091,24 +1119,30 @@ func _process(delta: float) -> void:
 		var stam_cur: float = player.get_stamina()
 		var stam_max: float = player.get_max_stamina()
 		var bow_drawing: bool = player.is_bow_drawing()
+		var sprinting: bool = player.is_sprinting()
 		var bow_draw_pct: int = int(round(player.get_bow_draw_ratio() * 100.0))
 		var stam_exhausted: bool = player.is_stamina_exhausted()
 		dash_bar.value = player.get_stamina_ratio() * 100.0
 		if _stamina_flair_bar:
 			_stamina_flair_bar.set_ratio(player.get_stamina_ratio())
-			_stamina_flair_bar.set_state(player.is_stamina_flashing() or stam_exhausted, bow_drawing, Color(1.0, 0.84, 0.32, 1.0))
+			var flair_col: Color = Color(1.0, 0.84, 0.32, 1.0) if bow_drawing else Color(0.36, 0.96, 0.84, 1.0)
+			_stamina_flair_bar.set_state(player.is_stamina_flashing() or stam_exhausted, bow_drawing or sprinting, flair_col)
 		if stam_exhausted:
 			dash_label.text = "Stamina: %d / %d (Exhausted — Recovering...)" % [int(round(stam_cur)), int(round(stam_max))]
 		elif bow_drawing:
 			dash_label.text = "Stamina: %d / %d (Holding Bow!)" % [int(round(stam_cur)), int(round(stam_max))]
+		elif sprinting:
+			dash_label.text = "Stamina: %d / %d (Sprinting!)" % [int(round(stam_cur)), int(round(stam_max))]
 		elif touch_on:
 			dash_label.text = "Stamina: %d / %d" % [int(round(stam_cur)), int(round(stam_max))]
 		else:
-			dash_label.text = "Stamina: %d / %d (Shift Dash | Space Jump)" % [int(round(stam_cur)), int(round(stam_max))]
+			dash_label.text = "Stamina: %d / %d (Hold Shift Sprint | 2× Shift Dash)" % [int(round(stam_cur)), int(round(stam_max))]
 		if stam_exhausted or player.is_stamina_flashing():
 			dash_label.add_theme_color_override("font_color", Color(1.0, 0.34, 0.30, 1.0))
 		elif bow_drawing:
 			dash_label.add_theme_color_override("font_color", Color(1.0, 0.84, 0.32, 1.0))
+		elif sprinting:
+			dash_label.add_theme_color_override("font_color", Color(0.42, 0.98, 0.88, 1.0))
 		elif stam_cur < player.dash_stamina_cost:
 			dash_label.add_theme_color_override("font_color", Color(1.0, 0.78, 0.36, 1.0))
 		else:
@@ -1221,7 +1255,8 @@ func _process(delta: float) -> void:
 
 func _sync_crosshair() -> void:
 	var settings_open: bool = _settings_overlay != null and _settings_overlay.visible
-	var any_modal: bool = level_up_overlay.visible or inventory_overlay.visible or merchant_overlay.visible or pause_overlay.visible or settings_open or difficulty_overlay.visible or game_over_overlay.visible
+	var bench_open: bool = _training_bench_overlay != null and _training_bench_overlay.visible
+	var any_modal: bool = level_up_overlay.visible or inventory_overlay.visible or merchant_overlay.visible or pause_overlay.visible or settings_open or bench_open or difficulty_overlay.visible or game_over_overlay.visible
 	crosshair_container.visible = GameState.first_person_camera and not any_modal
 	if _mobile_controls:
 		_mobile_controls.set_modal_blocked(any_modal)
@@ -1285,12 +1320,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 
-	if event.is_action_pressed("toggle_camera") and not inventory_overlay.visible and not pause_overlay.visible and not merchant_overlay.visible:
+	if GameState.training_grounds_active and event is InputEventKey and event.pressed and not event.echo and (event as InputEventKey).keycode == KEY_T:
+		if not inventory_overlay.visible and not pause_overlay.visible and not merchant_overlay.visible:
+			if _training_bench_overlay and _training_bench_overlay.visible:
+				_close_training_bench()
+			else:
+				_open_training_bench()
+			get_viewport().set_input_as_handled()
+			return
+
+	if event.is_action_pressed("toggle_camera") and not inventory_overlay.visible and not pause_overlay.visible and not merchant_overlay.visible and not (_training_bench_overlay != null and _training_bench_overlay.visible):
 		_on_toggle_camera_pressed()
 		get_viewport().set_input_as_handled()
 		return
 
 	if event.is_action_pressed("toggle_inventory"):
+		if _training_bench_overlay and _training_bench_overlay.visible:
+			_close_training_bench()
 		if inventory_overlay.visible:
 			_close_inventory()
 		else:
@@ -1300,7 +1346,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event.is_action_pressed("pause_game"):
-		if inventory_overlay.visible:
+		if _training_bench_overlay and _training_bench_overlay.visible:
+			_close_training_bench()
+		elif inventory_overlay.visible:
 			_close_inventory()
 		elif pause_overlay.visible:
 			_close_pause_menu()
@@ -3012,17 +3060,34 @@ func _on_zone_changed(zone_index: int, total_zones: int, zone_name: String, enem
 	_show_banner("ROOM %d/%d: %s" % [zone_index, total_zones, zone_name.to_upper()], banner_col, 2.4)
 
 
+func _on_round_changed(current_round: int, total_rounds: int, enemy_count: int) -> void:
+	_current_round_num = current_round
+	_total_round_num = total_rounds
+	objective_label.text = "ROUND %d / %d  —  Enemies Remaining: %d" % [current_round, total_rounds, enemy_count]
+	objective_label.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42, 1.0))
+	var wave_col: Color = Color(1.0, 0.56, 0.18, 1.0) if current_round >= total_rounds else Color(0.48, 0.94, 1.0, 1.0)
+	_show_banner("ROUND %d / %d — %d FOES INCOMING!" % [current_round, total_rounds, enemy_count], wave_col, 2.2)
+
+
+func _on_boss_cutscene_requested(boss_id: String, boss_name: String, boss_index: int, is_final_boss: bool, dungeon_id: String) -> void:
+	if _cutscene_overlay == null:
+		return
+	var cs_data: Dictionary = StoryData.get_boss_cutscene(boss_id, boss_name, boss_index, is_final_boss, dungeon_id)
+	_cutscene_overlay.play_cutscene(cs_data)
+
+
 func _on_enemies_remaining_changed(remaining: int, total: int) -> void:
 	var sealed: int = GameState.sealed_rooms_remaining
+	var round_prefix: String = "ROUND %d/%d  |  " % [_current_round_num, _total_round_num]
 	if sealed > 0:
 		if remaining > 0:
-			objective_label.text = "Active Threats: %d  |  Sealed Rooms: %d (Press E on doors)" % [remaining, sealed]
+			objective_label.text = "%sActive Threats: %d  |  Sealed Rooms: %d (Press E on doors)" % [round_prefix, remaining, sealed]
 			objective_label.add_theme_color_override("font_color", Color(0.95, 0.85, 0.65, 1.0))
 		else:
-			objective_label.text = "Hall Clear! Open %d Sealed Room Door%s (E)" % [sealed, "s" if sealed != 1 else ""]
+			objective_label.text = "%sHall Clear! Open %d Sealed Room Door%s (E)" % [round_prefix, sealed, "s" if sealed != 1 else ""]
 			objective_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.42, 1.0))
 	elif remaining > 0:
-		objective_label.text = "Enemies Remaining: %d / %d" % [remaining, total]
+		objective_label.text = "%sEnemies Remaining: %d / %d" % [round_prefix, remaining, total]
 		objective_label.add_theme_color_override("font_color", Color(0.95, 0.85, 0.65, 1.0))
 
 
@@ -3554,15 +3619,370 @@ func _on_restart_pressed() -> void:
 
 
 func _on_main_menu_pressed() -> void:
+	var was_training: bool = GameState.training_grounds_active
 	var p: Player = _get_local_player()
-	if p and p.inventory:
+	if not was_training and p and p.inventory:
 		GameState.extract_inventory_to_stash(p.inventory)
+	GameState.training_grounds_active = false
+	if was_training:
+		GameState.return_to_cabin_on_menu = true
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	if GameState.runs_won_this_session > 0:
+	if not was_training and GameState.runs_won_this_session > 0:
 		GameState.request_victory_menu()
 		return
 	get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+
+
+func _setup_training_bench_ui() -> void:
+	# Compact top-right quick bar inside the Proving Grounds
+	_training_top_bar = HBoxContainer.new()
+	_training_top_bar.name = "TrainingQuickBar"
+	_training_top_bar.anchor_left = 1.0
+	_training_top_bar.anchor_right = 1.0
+	_training_top_bar.anchor_top = 0.0
+	_training_top_bar.anchor_bottom = 0.0
+	_training_top_bar.offset_left = -450.0
+	_training_top_bar.offset_right = -16.0
+	_training_top_bar.offset_top = 56.0
+	_training_top_bar.offset_bottom = 94.0
+	_training_top_bar.alignment = BoxContainer.ALIGNMENT_END
+	_training_top_bar.add_theme_constant_override("separation", 8)
+	add_child(_training_top_bar)
+
+	var bench_btn: Button = Button.new()
+	bench_btn.text = "⚔ Weapon & Element Bench [T]"
+	bench_btn.custom_minimum_size = Vector2(218, 34)
+	bench_btn.pressed.connect(_open_training_bench)
+	_style_training_btn(bench_btn, Color(0.84, 0.44, 1.0, 1.0), true)
+	_training_top_bar.add_child(bench_btn)
+
+	var reset_quick_btn: Button = Button.new()
+	reset_quick_btn.text = "Reset Dummies"
+	reset_quick_btn.custom_minimum_size = Vector2(114, 34)
+	reset_quick_btn.pressed.connect(_on_training_reset_dummies)
+	_style_training_btn(reset_quick_btn, Color(0.42, 0.90, 1.0, 1.0), false)
+	_training_top_bar.add_child(reset_quick_btn)
+
+	var exit_btn: Button = Button.new()
+	exit_btn.text = "← Cabin"
+	exit_btn.custom_minimum_size = Vector2(84, 34)
+	exit_btn.pressed.connect(_on_main_menu_pressed)
+	_style_training_btn(exit_btn, Color(1.0, 0.78, 0.32, 1.0), false)
+	_training_top_bar.add_child(exit_btn)
+
+	# Full interactive Weapon & Element Test Bench modal
+	_training_bench_overlay = Control.new()
+	_training_bench_overlay.name = "TrainingBenchOverlay"
+	_training_bench_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_training_bench_overlay.visible = false
+	add_child(_training_bench_overlay)
+
+	var dim: ColorRect = ColorRect.new()
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.02, 0.025, 0.05, 0.68)
+	_training_bench_overlay.add_child(dim)
+
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_training_bench_overlay.add_child(center)
+
+	var panel: PanelContainer = PanelContainer.new()
+	panel.custom_minimum_size = Vector2(680, 0)
+	var p_sb: StyleBoxFlat = StyleBoxFlat.new()
+	p_sb.bg_color = Color(0.06, 0.07, 0.12, 0.96)
+	p_sb.border_width_left = 2
+	p_sb.border_width_top = 2
+	p_sb.border_width_right = 2
+	p_sb.border_width_bottom = 2
+	p_sb.border_color = Color(0.86, 0.68, 0.30, 0.88)
+	p_sb.corner_radius_top_left = 12
+	p_sb.corner_radius_top_right = 12
+	p_sb.corner_radius_bottom_left = 12
+	p_sb.corner_radius_bottom_right = 12
+	p_sb.content_margin_left = 22
+	p_sb.content_margin_right = 22
+	p_sb.content_margin_top = 18
+	p_sb.content_margin_bottom = 18
+	panel.add_theme_stylebox_override("panel", p_sb)
+	center.add_child(panel)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 11)
+	panel.add_child(vb)
+
+	var title_lbl: Label = Label.new()
+	title_lbl.text = "⚔ PROVING GROUNDS — WEAPON & ELEMENT TEST BENCH"
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_lbl.add_theme_font_size_override("font_size", 18)
+	title_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.56, 1.0))
+	vb.add_child(title_lbl)
+
+	_training_loadout_lbl = Label.new()
+	_training_loadout_lbl.text = "Pick any Weapon, Element & Ring to test on the dummies (your Cabin gear stays untouched!)"
+	_training_loadout_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_training_loadout_lbl.add_theme_font_size_override("font_size", 12)
+	_training_loadout_lbl.add_theme_color_override("font_color", Color(0.78, 0.88, 0.98, 0.95))
+	vb.add_child(_training_loadout_lbl)
+
+	# Row 1: Weapon Class
+	var w_hdr: Label = Label.new()
+	w_hdr.text = "WEAPON CLASS"
+	w_hdr.add_theme_font_size_override("font_size", 11)
+	w_hdr.add_theme_color_override("font_color", Color(0.96, 0.82, 0.44, 0.92))
+	vb.add_child(w_hdr)
+	var w_row: HBoxContainer = HBoxContainer.new()
+	w_row.add_theme_constant_override("separation", 6)
+	vb.add_child(w_row)
+	for w_spec in [
+		["sword", "Sword"], ["axe", "Axe"], ["dagger", "Dagger"],
+		["bow", "Bow"], ["staff", "Staff"], ["wand", "Wand"]
+	]:
+		var wid: String = str(w_spec[0])
+		var b: Button = Button.new()
+		b.text = str(w_spec[1])
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 34)
+		b.pressed.connect(func() -> void:
+			_training_bench_weapon = wid
+			_apply_training_bench_selection()
+		)
+		w_row.add_child(b)
+		_training_weapon_btns[wid] = b
+	var orig_btn: Button = Button.new()
+	orig_btn.text = "My Gear"
+	orig_btn.custom_minimum_size = Vector2(82, 34)
+	orig_btn.pressed.connect(func() -> void:
+		var p_local: Player = _get_local_player()
+		if p_local:
+			p_local.restore_training_original_loadout()
+		_refresh_training_bench_ui()
+	)
+	_style_training_btn(orig_btn, Color(0.60, 0.96, 0.72, 1.0), false)
+	w_row.add_child(orig_btn)
+
+	# Row 2: Weapon Element
+	var e_hdr: Label = Label.new()
+	e_hdr.text = "WEAPON ELEMENT"
+	e_hdr.add_theme_font_size_override("font_size", 11)
+	e_hdr.add_theme_color_override("font_color", Color(0.96, 0.82, 0.44, 0.92))
+	vb.add_child(e_hdr)
+	var e_row: HBoxContainer = HBoxContainer.new()
+	e_row.add_theme_constant_override("separation", 6)
+	vb.add_child(e_row)
+	for e_spec in [
+		["none", "Plain/Arcane", Color(0.62, 0.84, 1.0, 1.0)],
+		["fire", "Fire", Color(1.0, 0.44, 0.14, 1.0)],
+		["frost", "Frost", Color(0.48, 0.94, 1.0, 1.0)],
+		["lightning", "Lightning", Color(0.68, 0.34, 1.0, 1.0)],
+		["poison", "Poison", Color(0.36, 0.98, 0.28, 1.0)],
+		["void", "Void", Color(0.84, 0.26, 1.0, 1.0)],
+	]:
+		var eid: String = str(e_spec[0])
+		var b: Button = Button.new()
+		b.text = str(e_spec[1])
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 34)
+		b.pressed.connect(func() -> void:
+			_training_bench_elem = eid
+			_apply_training_bench_selection()
+		)
+		e_row.add_child(b)
+		_training_elem_btns[eid] = {"btn": b, "col": e_spec[2]}
+
+	# Row 3: Infusing Ring (for Dual-Element Bows & Elemental Melee!)
+	var r_hdr: Label = Label.new()
+	r_hdr.text = "SPELL RING INFUSION (Combines with Melee & Bow for Dual-Element effects!)"
+	r_hdr.add_theme_font_size_override("font_size", 11)
+	r_hdr.add_theme_color_override("font_color", Color(0.96, 0.82, 0.44, 0.92))
+	vb.add_child(r_hdr)
+	var r_row: HBoxContainer = HBoxContainer.new()
+	r_row.add_theme_constant_override("separation", 6)
+	vb.add_child(r_row)
+	for r_spec in [
+		["none", "No Ring", Color(0.62, 0.66, 0.74, 1.0)],
+		["arcane", "Arcane", Color(0.42, 0.86, 1.0, 1.0)],
+		["fire", "Fire", Color(1.0, 0.44, 0.14, 1.0)],
+		["frost", "Frost", Color(0.48, 0.94, 1.0, 1.0)],
+		["lightning", "Lightning", Color(0.68, 0.34, 1.0, 1.0)],
+		["poison", "Poison", Color(0.36, 0.98, 0.28, 1.0)],
+		["void", "Void", Color(0.84, 0.26, 1.0, 1.0)],
+	]:
+		var rid: String = str(r_spec[0])
+		var b: Button = Button.new()
+		b.text = str(r_spec[1])
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 32)
+		b.pressed.connect(func() -> void:
+			_training_bench_ring = rid
+			_apply_training_bench_selection()
+		)
+		r_row.add_child(b)
+		_training_ring_btns[rid] = {"btn": b, "col": r_spec[2]}
+
+	# Element behavior readout box
+	var guide_panel: PanelContainer = PanelContainer.new()
+	var g_sb: StyleBoxFlat = StyleBoxFlat.new()
+	g_sb.bg_color = Color(0.10, 0.09, 0.18, 0.92)
+	g_sb.border_width_left = 1
+	g_sb.border_width_top = 1
+	g_sb.border_width_right = 1
+	g_sb.border_width_bottom = 1
+	g_sb.border_color = Color(0.76, 0.42, 1.0, 0.55)
+	g_sb.corner_radius_top_left = 8
+	g_sb.corner_radius_top_right = 8
+	g_sb.corner_radius_bottom_left = 8
+	g_sb.corner_radius_bottom_right = 8
+	g_sb.content_margin_left = 12
+	g_sb.content_margin_right = 12
+	g_sb.content_margin_top = 8
+	g_sb.content_margin_bottom = 8
+	guide_panel.add_theme_stylebox_override("panel", g_sb)
+	vb.add_child(guide_panel)
+
+	_training_elem_guide_lbl = Label.new()
+	_training_elem_guide_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_training_elem_guide_lbl.add_theme_font_size_override("font_size", 12)
+	_training_elem_guide_lbl.add_theme_color_override("font_color", Color(0.92, 0.88, 1.0, 0.96))
+	guide_panel.add_child(_training_elem_guide_lbl)
+
+	# Bottom utility row
+	var act_row: HBoxContainer = HBoxContainer.new()
+	act_row.add_theme_constant_override("separation", 8)
+	vb.add_child(act_row)
+
+	var rst_b: Button = Button.new()
+	rst_b.text = "Reset Dummies"
+	rst_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rst_b.custom_minimum_size = Vector2(0, 36)
+	rst_b.pressed.connect(_on_training_reset_dummies)
+	_style_training_btn(rst_b, Color(0.42, 0.90, 1.0, 1.0), false)
+	act_row.add_child(rst_b)
+
+	var ref_b: Button = Button.new()
+	ref_b.text = "Refill HP / MP / Stam"
+	ref_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ref_b.custom_minimum_size = Vector2(0, 36)
+	ref_b.pressed.connect(func() -> void:
+		var pl: Player = _get_local_player()
+		if pl:
+			pl.refill_training_resources()
+		SoundManager.play_sfx("potion_drink", 0.70, 1.06, 0.03)
+	)
+	_style_training_btn(ref_b, Color(0.36, 0.96, 0.62, 1.0), false)
+	act_row.add_child(ref_b)
+
+	var ret_b: Button = Button.new()
+	ret_b.text = "Return to Cabin"
+	ret_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ret_b.custom_minimum_size = Vector2(0, 36)
+	ret_b.pressed.connect(_on_main_menu_pressed)
+	_style_training_btn(ret_b, Color(1.0, 0.74, 0.30, 1.0), false)
+	act_row.add_child(ret_b)
+
+	var cls_b: Button = Button.new()
+	cls_b.text = "Resume Testing [T]"
+	cls_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cls_b.custom_minimum_size = Vector2(0, 36)
+	cls_b.pressed.connect(_close_training_bench)
+	_style_training_btn(cls_b, Color(0.96, 0.86, 0.42, 1.0), true)
+	act_row.add_child(cls_b)
+
+	_refresh_training_bench_ui()
+
+
+func _style_training_btn(btn: Button, accent: Color, active: bool) -> void:
+	var sb: StyleBoxFlat = StyleBoxFlat.new()
+	sb.bg_color = accent.darkened(0.55) if active else Color(0.11, 0.12, 0.19, 0.92)
+	sb.border_width_left = 2 if active else 1
+	sb.border_width_top = 2 if active else 1
+	sb.border_width_right = 2 if active else 1
+	sb.border_width_bottom = 2
+	sb.border_color = accent if active else Color(accent.r, accent.g, accent.b, 0.48)
+	sb.corner_radius_top_left = 7
+	sb.corner_radius_top_right = 7
+	sb.corner_radius_bottom_left = 7
+	sb.corner_radius_bottom_right = 7
+	sb.content_margin_left = 8
+	sb.content_margin_right = 8
+	sb.content_margin_top = 4
+	sb.content_margin_bottom = 4
+	var hov: StyleBoxFlat = sb.duplicate()
+	hov.bg_color = accent.darkened(0.42)
+	hov.border_color = accent
+	btn.add_theme_stylebox_override("normal", sb)
+	btn.add_theme_stylebox_override("hover", hov)
+	btn.add_theme_stylebox_override("pressed", hov)
+	btn.add_theme_color_override("font_color", Color.WHITE if active else accent.lerp(Color.WHITE, 0.45))
+	btn.add_theme_font_size_override("font_size", 12)
+
+
+func _open_training_bench() -> void:
+	if _training_bench_overlay == null:
+		return
+	tooltip_panel.visible = false
+	pause_overlay.visible = false
+	_training_bench_overlay.visible = true
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_refresh_training_bench_ui()
+	SoundManager.play_sfx("ui_click", 0.68, 1.04, 0.03)
+
+
+func _close_training_bench() -> void:
+	if _training_bench_overlay:
+		_training_bench_overlay.visible = false
+	if not level_up_overlay.visible and not inventory_overlay.visible and not merchant_overlay.visible and not pause_overlay.visible and not difficulty_overlay.visible:
+		get_tree().paused = false
+	SoundManager.play_sfx("ui_click", 0.64, 0.94, 0.03)
+
+
+func _apply_training_bench_selection() -> void:
+	var pl: Player = _get_local_player()
+	if pl:
+		pl.apply_training_loadout(_training_bench_weapon, _training_bench_elem, _training_bench_ring)
+	_refresh_training_bench_ui()
+
+
+func _refresh_training_bench_ui() -> void:
+	for wid in _training_weapon_btns.keys():
+		var b: Button = _training_weapon_btns[wid] as Button
+		_style_training_btn(b, Color(1.0, 0.84, 0.36, 1.0), str(wid) == _training_bench_weapon)
+	for eid in _training_elem_btns.keys():
+		var entry: Dictionary = _training_elem_btns[eid]
+		_style_training_btn(entry["btn"] as Button, entry["col"], str(eid) == _training_bench_elem)
+	for rid in _training_ring_btns.keys():
+		var entry: Dictionary = _training_ring_btns[rid]
+		_style_training_btn(entry["btn"] as Button, entry["col"], str(rid) == _training_bench_ring)
+
+	if _training_loadout_lbl:
+		var pl: Player = _get_local_player()
+		var w_name: String = str(pl.inventory.equipped_weapon.get("name", "Default Weapon")) if (pl and pl.inventory and not pl.inventory.equipped_weapon.is_empty()) else "Default Weapon"
+		var r_name: String = str(pl.inventory.equipped_ring.get("name", "None")) if (pl and pl.inventory and not pl.inventory.equipped_ring.is_empty()) else "None"
+		_training_loadout_lbl.text = "Equipped: %s   |   Ring: %s" % [w_name, r_name]
+
+	if _training_elem_guide_lbl:
+		var el_key: String = _training_bench_elem if _training_bench_elem != "none" else (_training_bench_ring if _training_bench_ring != "none" else "arcane")
+		match el_key:
+			"void":
+				_training_elem_guide_lbl.text = "VOID: Drifts slowly as a glowing gravitational singularity — continuously pulls nearby targets inward and deals area DPS while passing through crowds. The closer targets get to the center, the higher the damage (~6.7× ramp at core)!"
+			"fire":
+				_training_elem_guide_lbl.text = "FIRE: High-damage blazing projectiles that detonate on impact for AoE splash damage and ignite targets with Burn DoT."
+			"frost":
+				_training_elem_guide_lbl.text = "FROST: Fast-moving piercing Ice Lances that Chill targets, cutting movement and recoil speed in half."
+			"lightning":
+				_training_elem_guide_lbl.text = "LIGHTNING: Ultra-fast surging bolts that Shock targets and arc Chain Lightning onto nearby enemies (try the East Range Line!)."
+			"poison":
+				_training_elem_guide_lbl.text = "POISON: Corrosive venom globs that inflict long-lasting high-DPS acid damage over time."
+			_:
+				_training_elem_guide_lbl.text = "PHYSICAL / ARCANE: Fast, low-mana crisp attacks & bolts — great baseline for comparing melee combos, bow draw power, and elemental procs."
+
+
+func _on_training_reset_dummies() -> void:
+	for dm in get_tree().get_nodes_in_group("dungeon_manager"):
+		if dm.has_method("reset_training_dummies"):
+			dm.reset_training_dummies()
+	SoundManager.play_sfx("ui_click", 0.72, 1.12, 0.03)
 
 
 func _on_quit_pressed() -> void:

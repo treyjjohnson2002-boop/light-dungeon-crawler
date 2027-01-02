@@ -54,11 +54,18 @@ static func apply_cutout_wall_theme(
 	var tex: Dictionary = _get_texture_set("wall", theme_id)
 	mat.set_shader_parameter("albedo_tex", tex["albedo"])
 	mat.set_shader_parameter("normal_tex", tex["normal"])
-	mat.set_shader_parameter("roughness_tex", tex["roughness"])
+	mat.set_shader_parameter("roughness_tex", tex.get("orm", tex["roughness"]))
+	mat.set_shader_parameter("use_orm", 1.0 if tex.has("orm") else 0.0)
+	if tex.has("height"):
+		mat.set_shader_parameter("height_tex", tex["height"])
+		mat.set_shader_parameter("use_height_tex", 1.0)
+	else:
+		mat.set_shader_parameter("use_height_tex", 0.0)
+	mat.set_shader_parameter("wetness", 0.34 if theme_id in ["cave", "ruins"] else 0.20)
 	mat.set_shader_parameter("albedo_color", tint)
 	mat.set_shader_parameter("uv_scale", scale_factor)
-	mat.set_shader_parameter("normal_strength", 1.55)
-	mat.set_shader_parameter("parallax_depth", 0.048 if theme_id != "cave" else 0.040)
+	mat.set_shader_parameter("normal_strength", 0.92 if theme_id == "cave" else 0.84)
+	mat.set_shader_parameter("parallax_depth", 0.028 if theme_id != "cave" else 0.024)
 	mat.set_shader_parameter("metallic_val", metallic)
 	mat.set_shader_parameter("cam_near_fade", cam_near_fade)
 	mat.set_shader_parameter("self_illumination", self_illum)
@@ -94,11 +101,18 @@ static func apply_cutout_door_theme(
 	var tex: Dictionary = _get_texture_set("door", theme_id)
 	mat.set_shader_parameter("albedo_tex", tex["albedo"])
 	mat.set_shader_parameter("normal_tex", tex["normal"])
-	mat.set_shader_parameter("roughness_tex", tex["roughness"])
+	mat.set_shader_parameter("roughness_tex", tex.get("orm", tex["roughness"]))
+	mat.set_shader_parameter("use_orm", 1.0 if tex.has("orm") else 0.0)
+	if tex.has("height"):
+		mat.set_shader_parameter("height_tex", tex["height"])
+		mat.set_shader_parameter("use_height_tex", 1.0)
+	else:
+		mat.set_shader_parameter("use_height_tex", 0.0)
+	mat.set_shader_parameter("wetness", 0.10)
 	mat.set_shader_parameter("albedo_color", tint)
 	mat.set_shader_parameter("uv_scale", scale_factor)
-	mat.set_shader_parameter("normal_strength", 1.35)
-	mat.set_shader_parameter("parallax_depth", 0.024)
+	mat.set_shader_parameter("normal_strength", 0.88)
+	mat.set_shader_parameter("parallax_depth", 0.022)
 	mat.set_shader_parameter("metallic_val", metallic)
 	mat.set_shader_parameter("cam_near_fade", cam_near_fade)
 	mat.set_shader_parameter("self_illumination", self_illum)
@@ -211,14 +225,34 @@ static func apply_floor_texture(mat: StandardMaterial3D, theme_id: String = "for
 	mat.albedo_texture = tex["albedo"]
 	mat.normal_enabled = true
 	mat.normal_texture = tex["normal"]
-	mat.normal_scale = 1.45 if theme_id == "cave" else 1.35
-	mat.roughness = 1.0
-	mat.roughness_texture = tex["roughness"]
-	mat.metallic_specular = 0.45 if theme_id == "cave" else 0.62
+	mat.normal_scale = 0.85 if theme_id == "cave" else 0.92
+	if tex.has("orm"):
+		mat.ao_enabled = true
+		mat.ao_texture = tex["orm"]
+		mat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+		mat.ao_light_affect = 0.78
+		mat.roughness = 1.0
+		mat.roughness_texture = tex["orm"]
+		mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+		mat.metallic = 0.0
+		mat.metallic_texture = tex["orm"]
+		mat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+	else:
+		mat.roughness = 0.72
+		mat.roughness_texture = tex["roughness"]
+	# Subtle damp dungeon floor sheen for SSR & brazier specular reflections (PC only)
+	if not (GameState.is_mobile_platform() or GameState.is_web_platform()):
+		mat.clearcoat_enabled = true
+		mat.clearcoat = 0.24 if theme_id in ["cave", "ruins"] else 0.14
+		mat.clearcoat_roughness = 0.28
+	mat.metallic_specular = 0.54
+	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
+	mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
 	mat.uv1_triplanar = true
-	var scale_val: float = 0.28 if theme_id == "cave" else 0.36
+	mat.uv1_triplanar_sharpness = 3.2
+	var scale_val: float = 0.24 if theme_id == "cave" else 0.34
 	mat.uv1_scale = Vector3(scale_val, scale_val, scale_val)
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 
 static func apply_wall_texture(mat: StandardMaterial3D, scale_factor: float = 0.48, theme_id: String = "fortress") -> void:
@@ -228,16 +262,31 @@ static func apply_wall_texture(mat: StandardMaterial3D, scale_factor: float = 0.
 	mat.albedo_texture = tex["albedo"]
 	mat.normal_enabled = true
 	mat.normal_texture = tex["normal"]
-	mat.normal_scale = 1.65
-	mat.roughness = 1.0
-	mat.roughness_texture = tex["roughness"]
-	mat.metallic_specular = 0.56
+	mat.normal_scale = 0.88
+	if tex.has("orm"):
+		mat.ao_enabled = true
+		mat.ao_texture = tex["orm"]
+		mat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+		mat.ao_light_affect = 0.75
+		mat.roughness = 1.0
+		mat.roughness_texture = tex["orm"]
+		mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+		mat.metallic = 0.0
+		mat.metallic_texture = tex["orm"]
+		mat.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+	else:
+		mat.roughness = 0.76
+		mat.roughness_texture = tex["roughness"]
+	mat.metallic_specular = 0.50
+	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
+	mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
 	mat.uv1_triplanar = true
+	mat.uv1_triplanar_sharpness = 3.2
 	mat.uv1_scale = Vector3(scale_factor, scale_factor, scale_factor)
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 
-const TEX_SIZE: int = 128
+const TEX_SIZE: int = 256
 
 
 static func prewarm_surface(surface: String, theme_id: String = "cave") -> void:
@@ -252,16 +301,65 @@ static func _get_texture_set(surface: String, theme_id: String) -> Dictionary:
 	if _cache.has(key):
 		return _cache[key]
 
-	var result: Dictionary
-	match surface:
-		"floor":
-			result = _generate_floor_set(norm_theme)
-		"ceiling":
-			result = _generate_ceiling_art_set(norm_theme)
-		"door":
-			result = _generate_door_set(norm_theme)
-		_:
-			result = _generate_wall_set(norm_theme)
+	var result: Dictionary = {}
+	# Prefer 2K PBR PNG texture sets (Albedo + Normal + packed ORM + Height) for flagstones, masonry & timber doors
+	if surface == "floor" and norm_theme in ["cave", "ruins", "fortress", "citadel", "sanctum"]:
+		var floor_pbr: Dictionary = RealismPass.get_pbr_set("mossy_flagstone")
+		if floor_pbr.is_empty():
+			floor_pbr = RealismPass.get_pbr_set("dungeon_stone")
+		if not floor_pbr.is_empty():
+			result = {
+				"albedo": floor_pbr["albedo"],
+				"normal": floor_pbr["normal"],
+				"roughness": floor_pbr["orm"],
+				"orm": floor_pbr["orm"],
+			}
+			if floor_pbr.has("height"):
+				result["height"] = floor_pbr["height"]
+	elif surface == "wall" and norm_theme in ["cave", "ruins", "fortress", "citadel", "sanctum"]:
+		var stone_pbr: Dictionary = RealismPass.get_pbr_set("dungeon_stone")
+		if not stone_pbr.is_empty():
+			result = {
+				"albedo": stone_pbr["albedo"],
+				"normal": stone_pbr["normal"],
+				"roughness": stone_pbr["orm"],
+				"orm": stone_pbr["orm"],
+			}
+			if stone_pbr.has("height"):
+				result["height"] = stone_pbr["height"]
+	elif surface == "wall" and norm_theme == "volcano":
+		var obs_pbr: Dictionary = RealismPass.get_pbr_set("dark_obsidian")
+		if not obs_pbr.is_empty():
+			result = {
+				"albedo": obs_pbr["albedo"],
+				"normal": obs_pbr["normal"],
+				"roughness": obs_pbr["orm"],
+				"orm": obs_pbr["orm"],
+			}
+			if obs_pbr.has("height"):
+				result["height"] = obs_pbr["height"]
+	elif surface == "door" and norm_theme in ["cave", "ruins", "fortress", "citadel", "sanctum"]:
+		var wood_pbr: Dictionary = RealismPass.get_pbr_set("aged_wood")
+		if not wood_pbr.is_empty():
+			result = {
+				"albedo": wood_pbr["albedo"],
+				"normal": wood_pbr["normal"],
+				"roughness": wood_pbr["orm"],
+				"orm": wood_pbr["orm"],
+			}
+			if wood_pbr.has("height"):
+				result["height"] = wood_pbr["height"]
+
+	if result.is_empty():
+		match surface:
+			"floor":
+				result = _generate_floor_set(norm_theme)
+			"ceiling":
+				result = _generate_ceiling_art_set(norm_theme)
+			"door":
+				result = _generate_door_set(norm_theme)
+			_:
+				result = _generate_wall_set(norm_theme)
 	_cache[key] = result
 	return result
 
@@ -514,27 +612,43 @@ static func _generate_wall_set(theme_id: String) -> Dictionary:
 			"normal": _build_normal_texture(heights, size, 3.0),
 		}
 	if theme_id == "cave":
-		# Stratified jagged cave rock ledges with fissures & subtle moss
+		# Hand-painted Dungeon Defenders stylized warm sandstone/mossy stone blocks (smooth, no harsh stripes)
+		var rows_c: int = 4
+		var cols_c: int = 3
+		var r_px: float = float(size) / float(rows_c)
+		var c_px: float = float(size) / float(cols_c)
 		for y in range(size):
-			var fy: float = float(y) / float(size)
+			var row_c: int = int(floor(float(y) / r_px))
+			var off_c: float = 0.5 if (row_c % 2 == 1) else 0.0
+			var ly: float = fposmod(float(y), r_px)
 			for x in range(size):
-				var fx: float = float(x) / float(size)
-				var strata_shift: float = sin(fx * TAU * 2.0) * 0.08 + cos(fx * TAU * 5.0) * 0.03
-				var strata_y: float = fposmod(fy * 6.0 + strata_shift, 1.0)
-				var ledge: float = smoothstep(0.0, 0.16, strata_y) * (1.0 - smoothstep(0.84, 1.0, strata_y))
-				var coarse: float = _smooth_noise(x, y, 16, 223)
-				var detail: float = _smooth_noise(x, y, 6, 311)
-				var grain: float = (_hash2(x, y, 71) - 0.5) * 0.14
-				var h: float = clampf(0.18 + ledge * 0.42 + coarse * 0.30 + detail * 0.18 + grain * 0.35, 0.04, 0.98)
-				var crevice: float = 1.0 - clampf(h * 1.8, 0.0, 1.0)
-
-				var lum: float = clampf(0.36 + h * 0.58 + grain, 0.18, 0.96)
-				var r: float = lum * (1.02 - crevice * 0.16)
-				var g: float = lum * (0.97 + crevice * 0.14)
-				var b: float = lum * (0.90 - crevice * 0.10)
-				var rough: float = clampf(0.76 + (1.0 - h) * 0.22, 0.58, 0.98)
-
-				heights[y * size + x] = h
+				var wob: float = (_smooth_noise(x, y, 14, 223) - 0.5) * 3.0
+				var sx: float = fposmod(float(x) + off_c * c_px + wob, float(size))
+				var col_c: int = int(floor(sx / c_px))
+				var lx: float = fposmod(sx, c_px)
+				var ex: float = minf(lx, c_px - 1.0 - lx)
+				var ey: float = minf(ly, r_px - 1.0 - ly)
+				var ed: float = minf(ex, ey)
+				var bh: float = _hash2(col_c, row_c, 137)
+				var soft_brush: float = (_smooth_noise(x, y, 18, 311) - 0.5) * 0.10
+				var h: float
+				var lum: float
+				if ed < 2.2:
+					h = 0.34
+					lum = 0.58
+				elif ed < 5.2:
+					var bt: float = (ed - 2.2) / 3.0
+					h = lerpf(0.45, 0.84, bt)
+					lum = lerpf(0.72, 0.90 + (bh - 0.5) * 0.10, bt) + soft_brush
+				else:
+					h = 0.84 + soft_brush * 0.4
+					lum = 0.90 + (bh - 0.5) * 0.10 + soft_brush
+				lum = clampf(lum, 0.46, 0.99)
+				var r: float = lum * (1.02 + (bh - 0.5) * 0.04)
+				var g: float = lum * 0.96
+				var b: float = lum * (0.90 - (bh - 0.5) * 0.04)
+				var rough: float = clampf(0.58 + (1.0 - h) * 0.22, 0.44, 0.84)
+				heights[y * size + x] = clampf(h, 0.0, 1.0)
 				albedo_img.set_pixel(x, y, Color(clampf(r, 0.0, 1.0), clampf(g, 0.0, 1.0), clampf(b, 0.0, 1.0), 1.0))
 				rough_img.set_pixel(x, y, Color(rough, rough, rough, 1.0))
 	else:

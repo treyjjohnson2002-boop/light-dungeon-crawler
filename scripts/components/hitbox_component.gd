@@ -19,6 +19,7 @@ signal landed_hit(target: HurtboxComponent, amount: int)
 var is_crit: bool = false
 
 var _hit_targets: Array = []
+var _void_well_spawned: bool = false
 
 
 func _ready() -> void:
@@ -29,16 +30,19 @@ func _ready() -> void:
 
 func activate() -> void:
 	_hit_targets.clear()
+	_void_well_spawned = false
 	set_deferred("monitoring", true)
 
 
 func deactivate() -> void:
 	set_deferred("monitoring", false)
 	_hit_targets.clear()
+	_void_well_spawned = false
 
 
 func reset_hits() -> void:
 	_hit_targets.clear()
+	_void_well_spawned = false
 
 
 func _on_area_entered(area: Area3D) -> void:
@@ -80,4 +84,13 @@ func _on_area_entered(area: Area3D) -> void:
 			var sec_root: Node = get_tree().current_scene
 			if sec_root:
 				ElementalVFX.spawn_impact_burst(sec_root, hurtbox.global_position + Vector3(0.0, 0.12, 0.0), secondary_damage_type, 0.56)
+		if team == "player" and not _void_well_spawned and (damage_type == "void" or secondary_damage_type == "void"):
+			_void_well_spawned = true
+			var well_root: Node = get_tree().current_scene
+			if well_root:
+				Projectile.spawn_void_singularity(
+					well_root, hurtbox.global_position, knockback_dir,
+					"player", owner_id, maxi(1, int(round(float(damage) * 0.80))),
+					4.4, 1.9, 1.5, maxf(2.6, status_duration), maxi(5, status_tick_damage)
+				)
 		landed_hit.emit(hurtbox, damage)

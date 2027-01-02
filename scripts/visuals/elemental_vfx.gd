@@ -18,6 +18,8 @@ static func get_element_color(elem_type: String) -> Color:
 			return Color(0.62, 0.24, 1.0, 1.0)
 		"poison":
 			return Color(0.36, 0.98, 0.24, 1.0)
+		"void":
+			return Color(0.72, 0.16, 0.98, 1.0)
 		_:
 			return Color(0.38, 0.85, 1.0, 1.0)
 
@@ -165,7 +167,7 @@ static func attach_element_vfx(
 	if existing != null:
 		existing.queue_free()
 
-	if not (elem_type in ["fire", "frost", "lightning", "poison"]):
+	if not (elem_type in ["fire", "frost", "lightning", "poison", "void"]):
 		return null
 
 	var rig: Node3D = Node3D.new()
@@ -181,6 +183,8 @@ static func attach_element_vfx(
 			_build_lightning_vfx(rig, radius, is_projectile)
 		"poison":
 			_build_poison_vfx(rig, radius, is_projectile)
+		"void":
+			_build_void_vfx(rig, radius, is_projectile)
 
 	return rig
 
@@ -419,6 +423,99 @@ static func _build_poison_vfx(rig: Node3D, radius: float, is_projectile: bool) -
 	rig.add_child(fumes)
 
 
+static func _build_void_vfx(rig: Node3D, radius: float, is_projectile: bool) -> void:
+	# 1. Black Hole Event Horizon: pure light-absorbing pitch-black singularity sphere
+	var core_r: float = clampf(radius * (0.72 if is_projectile else 0.54), 0.10, 0.42)
+	var horizon_mesh: SphereMesh = SphereMesh.new()
+	horizon_mesh.radius = core_r
+	horizon_mesh.height = core_r * 2.0
+	horizon_mesh.radial_segments = 24
+	horizon_mesh.rings = 14
+	var horizon_mat: StandardMaterial3D = StandardMaterial3D.new()
+	horizon_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	horizon_mat.albedo_color = Color(0.0, 0.0, 0.0, 1.0)
+	horizon_mesh.material = horizon_mat
+	var horizon_mi: MeshInstance3D = MeshInstance3D.new()
+	horizon_mi.name = "BlackHoleHorizon"
+	horizon_mi.mesh = horizon_mesh
+	horizon_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rig.add_child(horizon_mi)
+
+	# 2. Luminous tilted Accretion Disk (flattened plasma ring orbiting the event horizon)
+	var disk_mesh: TorusMesh = TorusMesh.new()
+	disk_mesh.inner_radius = core_r * 1.12
+	disk_mesh.outer_radius = core_r * 2.15
+	disk_mesh.rings = 32
+	disk_mesh.ring_segments = 12
+	var disk_mat: StandardMaterial3D = StandardMaterial3D.new()
+	disk_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	disk_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	disk_mat.albedo_color = Color(0.84, 0.48, 1.0, 0.88)
+	disk_mesh.material = disk_mat
+	var disk_mi: MeshInstance3D = MeshInstance3D.new()
+	disk_mi.name = "AccretionDisk"
+	disk_mi.mesh = disk_mesh
+	disk_mi.scale = Vector3(1.0, 0.16, 1.0)
+	disk_mi.rotation_degrees = Vector3(18.0, 0.0, -14.0)
+	disk_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rig.add_child(disk_mi)
+
+	# 3. Gravitational Lensing Halo (thin perpendicular light-bent photon ring)
+	var lens_mesh: TorusMesh = TorusMesh.new()
+	lens_mesh.inner_radius = core_r * 1.04
+	lens_mesh.outer_radius = core_r * 1.32
+	lens_mesh.rings = 28
+	lens_mesh.ring_segments = 10
+	var lens_mat: StandardMaterial3D = StandardMaterial3D.new()
+	lens_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lens_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	lens_mat.albedo_color = Color(0.96, 0.80, 1.0, 0.62)
+	lens_mesh.material = lens_mat
+	var lens_mi: MeshInstance3D = MeshInstance3D.new()
+	lens_mi.name = "LensingHalo"
+	lens_mi.mesh = lens_mesh
+	lens_mi.scale = Vector3(1.0, 0.22, 1.0)
+	lens_mi.rotation_degrees = Vector3(84.0, 12.0, 10.0)
+	lens_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rig.add_child(lens_mi)
+
+	# 4. Inward-spiraling accretion stardust pulled into the singularity
+	var motes: CPUParticles3D = CPUParticles3D.new()
+	motes.name = "VoidMotes"
+	motes.mesh = _get_spark_mesh()
+	motes.material_override = _make_particle_mat(Color(0.82, 0.42, 1.0, 1.0), true, true)
+	motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	motes.local_coords = false
+	motes.amount = _particle_amount(22 if is_projectile else 14)
+	motes.lifetime = 0.45 if is_projectile else 0.60
+	motes.preprocess = 0.1
+	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	motes.emission_sphere_radius = maxf(0.16, core_r * 2.4)
+	motes.direction = Vector3(0.0, 0.0, 0.0)
+	motes.spread = 180.0
+	motes.gravity = Vector3.ZERO
+	motes.radial_accel_min = -7.5
+	motes.radial_accel_max = -4.2
+	motes.tangential_accel_min = 2.6
+	motes.tangential_accel_max = 4.4
+	motes.initial_velocity_min = 0.2
+	motes.initial_velocity_max = 0.7
+	motes.angular_velocity_min = -240.0
+	motes.angular_velocity_max = 240.0
+	motes.scale_amount_min = 0.65
+	motes.scale_amount_max = 1.15
+	motes.scale_amount_curve = _make_taper_curve(0.95, 0.75, 0.02)
+	motes.color_ramp = _make_gradient(
+		[
+			Color(0.95, 0.72, 1.0, 0.96),
+			Color(0.46, 0.12, 0.82, 0.86),
+			Color(0.02, 0.0, 0.06, 0.0),
+		],
+		[0.0, 0.55, 1.0]
+	)
+	rig.add_child(motes)
+
+
 ## Spawns a jagged 3D lightning bolt snapping between two world positions (e.g. Lightning Chain).
 static func spawn_lightning_arc(
 	parent: Node,
@@ -447,7 +544,7 @@ static func spawn_impact_burst(
 ) -> void:
 	if parent == null or not is_instance_valid(parent):
 		return
-	if not (elem_type in ["fire", "frost", "lightning", "poison"]):
+	if not (elem_type in ["fire", "frost", "lightning", "poison", "void"]):
 		return
 
 	# Prune finished bursts and enforce strict cap so multi-target cleaves & AoEs stay 60fps
@@ -568,6 +665,21 @@ static func spawn_impact_burst(
 			burst.color_ramp = _make_gradient(
 				[Color(0.62, 1.0, 0.28, 1.0), Color(0.24, 0.92, 0.16, 0.85), Color(0.14, 0.56, 0.10, 0.0)],
 				[0.0, 0.55, 1.0]
+			)
+
+		"void":
+			burst.mesh = _get_spark_mesh()
+			burst.material_override = _make_particle_mat(Color(0.82, 0.26, 1.0, 1.0), true, true)
+			burst.amount = _particle_amount(maxi(7, int(round(14 * scale_mult))))
+			burst.lifetime = 0.48
+			burst.gravity = Vector3(0.0, 0.4, 0.0)
+			burst.radial_accel_min = -6.0 * scale_mult
+			burst.radial_accel_max = -2.5 * scale_mult
+			burst.initial_velocity_min = 2.6 * scale_mult
+			burst.initial_velocity_max = 5.4 * scale_mult
+			burst.color_ramp = _make_gradient(
+				[Color(0.96, 0.46, 1.0, 1.0), Color(0.46, 0.08, 0.78, 0.90), Color(0.06, 0.02, 0.14, 0.0)],
+				[0.0, 0.48, 1.0]
 			)
 
 	root.add_child(burst)

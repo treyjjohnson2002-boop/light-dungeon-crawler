@@ -29,11 +29,19 @@ const CABIN_CENTER_Z: float = -1.0
 const CABIN_WALL_H: float = 5.0
 const PORCH_FRONT_Z: float = 9.0
 const STEPS_END_Z: float = 10.4
+const SHOP_POS: Vector3 = Vector3(10.5, 0.0, 20.0)
+const WAYGATE_POS: Vector3 = Vector3(-11.8, 0.0, 22.0)
+const BARRIER_CENTER: Vector2 = Vector2(0.0, 2.0)
+const BARRIER_RADIUS: float = 31.8
 
 const PLAYER_EYE_HEIGHT: float = 1.62
 const PLAYER_RADIUS: float = 0.42
 const WALK_SPEED: float = 4.6
 const SPRINT_SPEED: float = 7.4
+const DASH_SPEED: float = 14.2
+const DASH_DURATION: float = 0.18
+const DASH_COOLDOWN: float = 0.48
+const DASH_DOUBLE_TAP_MS: int = 320
 const JUMP_VELOCITY: float = 5.4
 const GRAVITY: float = 16.0
 
@@ -64,6 +72,12 @@ var _quest_board_root: Node3D = null
 var _front_door_pivot: Node3D = null
 var _front_door_open: bool = false
 var _front_door_angle: float = 0.0
+var _west_door_pivot: Node3D = null
+var _west_door_open: bool = false
+var _west_door_angle: float = 0.0
+var _east_garden_door_pivot: Node3D = null
+var _east_garden_door_open: bool = false
+var _east_garden_door_angle: float = 0.0
 
 # Controlled OmniLight3D budget (<= 8 total across scene + shop + waygate!)
 var _central_ceiling_light: OmniLight3D = null
@@ -74,6 +88,10 @@ var _armory_light: OmniLight3D = null
 var _porch_light: OmniLight3D = null
 var _shop_info: Dictionary = {}
 var _waygate_info: Dictionary = {}
+var _barrier_info: Dictionary = {}
+var _camp_info: Dictionary = {}
+var _waygate_open_amount: float = 0.0
+var _waygate_was_open: bool = false
 var _hearth_fire_vfx: Node3D = null
 
 # Dynamic animated prop references from furniture & upgrades
@@ -92,6 +110,9 @@ var _armory_forge_colliders: Array = []
 var _armory_forge_interactables: Array = []
 var _shop_colliders: Array = []
 var _waygate_colliders: Array = []
+var _barrier_colliders: Array = []
+var _camp_colliders: Array = []
+var _camp_interactables: Array = []
 var _static_colliders: Array = []
 var _all_colliders: Array = []
 var _all_interactables: Array = []
@@ -108,6 +129,10 @@ var _lute_strum_timer: float = 0.0
 var _chandelier_pivot: Node3D = null
 var _hearthstone_pivot: Node3D = null
 var _hearth_stoke_timer: float = 0.0
+var _emblem_outer_ring: Node3D = null
+var _emblem_inner_ring: Node3D = null
+var _emblem_core_gem: Node3D = null
+var _emblem_rune_mat: StandardMaterial3D = null
 
 # First-person explore state
 var _explore_mode: bool = false
@@ -118,6 +143,12 @@ var _fp_yaw: float = 0.0 # 0 faces -Z (North toward Trophy Sanctuary)
 var _fp_pitch: float = -0.04
 var _fp_head_bob: float = 0.0
 var _step_accum: float = 0.0
+var _step_alt: bool = false
+var _last_shift_press_ms: int = -10000
+var _dash_queued: bool = false
+var _dash_timer: float = 0.0
+var _dash_cooldown: float = 0.0
+var _dash_dir: Vector3 = Vector3.FORWARD
 var _touch_move_vec: Vector2 = Vector2.ZERO
 var _in_yard_ambience: bool = false
 var _best_interactable: Dictionary = {}
@@ -127,6 +158,18 @@ var _time: float = 0.0
 var _pulse_pedestal_id: String = ""
 var _pulse_timer: float = 0.0
 var _is_refreshing: bool = false
+var _refresh_queued: bool = false
+var _last_cabin_sig: String = ""
+var _last_trophy_sig: String = ""
+
+
+func _clear_children(parent: Node) -> void:
+	if parent == null:
+		return
+	var children: Array = parent.get_children()
+	for child in children:
+		parent.remove_child(child)
+		child.queue_free()
 
 
 func _ready() -> void:
@@ -180,20 +223,27 @@ func _ready() -> void:
 	_quest_colliders = qb.get("colliders", [])
 	_quest_interactables = qb.get("interactables", [])
 
-	_shop_info = CabinFurnitureBuilder.build_outdoor_shop_stall(self, Vector3(7.2, 0.0, 16.4), -155.0)
+	_shop_info = CabinFurnitureBuilder.build_outdoor_shop_stall(self, SHOP_POS, -150.0)
 	_shop_colliders = _shop_info.get("colliders", [])
 
-	_waygate_info = CabinFurnitureBuilder.build_outdoor_waygate(self, Vector3(-7.6, 0.0, 16.0))
+	_waygate_info = CabinFurnitureBuilder.build_outdoor_waygate(self, WAYGATE_POS)
 	_waygate_colliders = _waygate_info.get("colliders", [])
+
+	CabinCampBuilder.build_background_scenery(self)
+	_barrier_info = CabinCampBuilder.build_magical_barrier(self, Vector3(BARRIER_CENTER.x, 0.0, BARRIER_CENTER.y), BARRIER_RADIUS)
+	_barrier_colliders = _barrier_info.get("colliders", [])
+	_camp_info = CabinCampBuilder.build_refugee_camp(self)
+	_camp_colliders = _camp_info.get("colliders", [])
+	_camp_interactables = _camp_info.get("interactables", [])
 
 	refresh_trophies()
 	refresh_cabin_visuals()
 
 	GameState.visual_settings_changed.connect(_apply_brightness)
 	GameState.camera_settings_changed.connect(_apply_camera_fov)
-	GameState.cabin_progress_changed.connect(refresh_cabin_visuals)
-	GameState.stash_changed.connect(refresh_cabin_visuals)
-	GameState.meta_progress_changed.connect(refresh_cabin_visuals)
+	GameState.cabin_progress_changed.connect(request_refresh_cabin_visuals)
+	GameState.stash_changed.connect(request_refresh_cabin_visuals)
+	GameState.meta_progress_changed.connect(request_refresh_cabin_visuals)
 
 
 func _apply_brightness() -> void:
@@ -208,35 +258,44 @@ func _apply_camera_fov() -> void:
 func _build_environment() -> void:
 	var world_env: WorldEnvironment = WorldEnvironment.new()
 	var env: Environment = Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.045, 0.06, 0.11, 1.0)
+	env.background_mode = Environment.BG_SKY
+	env.sky = RealismPass.create_dda_sky()
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.32, 0.31, 0.42, 1.0)
-	env.ambient_light_energy = 0.56
+	env.ambient_light_color = Color(0.56, 0.46, 0.78, 1.0)
+	env.ambient_light_energy = 0.78
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.15
+	env.tonemap_exposure = 1.10
 	env.glow_enabled = true
-	env.glow_intensity = 0.76
-	env.glow_strength = 1.06
-	env.glow_bloom = 0.28
+	env.glow_intensity = 0.48
+	env.glow_strength = 0.94
+	env.glow_bloom = 0.18
+	env.adjustment_enabled = true
+	env.adjustment_brightness = 0.94
+	env.adjustment_contrast = 1.07
+	env.adjustment_saturation = 1.18
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.075, 0.085, 0.145, 1.0)
-	env.fog_density = 0.011
+	env.fog_light_color = Color(0.54, 0.44, 0.64, 1.0)
+	env.fog_density = 0.0042
+	RealismPass.configure_pc_ultra_environment(env, "cabin")
 	_env = env
 	_apply_brightness()
 	world_env.environment = env
 	add_child(world_env)
 
 	var moon: DirectionalLight3D = DirectionalLight3D.new()
-	moon.light_color = Color(0.76, 0.84, 1.0, 1.0)
-	moon.light_energy = 0.62
-	moon.rotation_degrees = Vector3(-42.0, -34.0, 0.0)
+	moon.light_color = Color(1.0, 0.90, 0.72, 1.0)
+	moon.light_energy = 0.86
+	moon.shadow_enabled = not GameState.is_mobile_platform()
+	moon.shadow_blur = 1.8
+	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	moon.rotation_degrees = Vector3(-40.0, -34.0, 0.0)
 	add_child(moon)
 
 	_cam = Camera3D.new()
 	_cam.current = true
 	_cam.fov = 58.0
 	_cam.near = 0.12
+	_cam.far = 180.0
 	add_child(_cam)
 	_cam.position = _default_cam_pos
 	_cam.look_at(_default_cam_look, Vector3.UP)
@@ -244,115 +303,124 @@ func _build_environment() -> void:
 
 func _build_exterior_yard() -> void:
 	var grass_mat: StandardMaterial3D = CabinTextures.make_textured_mat(
-		"meadow_grass", Color(0.20, 0.30, 0.18, 1.0), 0.28, 0.0, 0.94, 0.85
+		"meadow_grass", Color(0.38, 0.66, 0.24, 1.0), 0.28, 0.0, 0.78, 0.45
 	)
 
 	var yard_box: BoxMesh = BoxMesh.new()
-	yard_box.size = Vector3(84.0, 0.6, 70.0)
+	yard_box.size = Vector3(190.0, 0.6, 170.0)
 	yard_box.material = grass_mat
 	var yard_mi: MeshInstance3D = MeshInstance3D.new()
 	yard_mi.mesh = yard_box
-	yard_mi.position = Vector3(-3.0, -0.3, 0.5)
+	yard_mi.position = Vector3(0.0, -0.3, 2.0)
 	add_child(yard_mi)
 
-	# Organic rounded stepping stone garden paths from porch steps to Shop & Waygate
+	# Organic irregular weathered flagstone stepping paths connecting all 3 cabin doors, Shop, Waygate & Refugee Camp
 	var path_mat: StandardMaterial3D = CabinTextures.make_textured_mat(
-		"river_stone", Color(0.40, 0.38, 0.38, 1.0), 0.72, 0.04, 0.88, 1.15
+		"mossy_stone", Color(0.46, 0.44, 0.42, 1.0), 0.72, 0.04, 0.86, 1.25
 	)
-	var stone_m: ArrayMesh = LowPolyMeshes.lathe(
-		"hc_v3_path_stone",
-		[Vector3(0.76, 0.0, 0.84), Vector3(0.82, 0.05, 0.96), Vector3(0.70, 0.09, 1.06)],
-		8, 1.16, 0.84
-	)
+	var path_stone_meshes: Array = [
+		LowPolyMeshes.organic_rock("hc_v4_pstone_0", Vector3(1.65, 0.16, 1.25), 11, 0.18, 8, 14, true),
+		LowPolyMeshes.organic_rock("hc_v4_pstone_1", Vector3(1.48, 0.15, 1.38), 29, 0.20, 8, 14, true),
+		LowPolyMeshes.organic_rock("hc_v4_pstone_2", Vector3(1.72, 0.14, 1.15), 47, 0.19, 8, 14, true),
+	]
 	var rune_pebble_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
 		Color(0.48, 0.92, 1.0, 1.0), 0.12, 0.22, Color(0.32, 0.82, 1.0, 1.0), 2.2
 	)
 	var rune_pebble_m: ArrayMesh = LowPolyMeshes.crystal("hc_v3_path_pebble", 0.08, 0.18, 5)
 	var path_stones: Array = [
-		Vector3(0.0, 0.01, 10.8),
-		Vector3(0.2, 0.01, 12.1),
-		Vector3(1.6, 0.01, 13.0),
-		Vector3(3.1, 0.01, 13.9),
-		Vector3(4.6, 0.01, 14.8),
-		Vector3(6.0, 0.01, 15.6),
-		Vector3(-1.5, 0.01, 12.9),
-		Vector3(-3.0, 0.01, 13.8),
-		Vector3(-4.5, 0.01, 14.6),
-		Vector3(-6.1, 0.01, 15.3),
+		# Front Porch down to central yard fork
+		Vector3(0.0, 0.01, 11.2), Vector3(0.1, 0.01, 13.0), Vector3(0.0, 0.01, 14.8),
+		# Fork SE toward Garrick's Shop & East Camp
+		Vector3(2.0, 0.01, 15.8), Vector3(4.2, 0.01, 16.8), Vector3(6.4, 0.01, 17.8), Vector3(8.5, 0.01, 18.8),
+		Vector3(12.8, 0.01, 15.2), Vector3(14.8, 0.01, 13.2),
+		# Fork SW toward Ominous Dungeon Portal & South Patrol
+		Vector3(-2.1, 0.01, 15.9), Vector3(-4.4, 0.01, 17.1), Vector3(-6.8, 0.01, 18.4), Vector3(-9.2, 0.01, 19.8),
+		Vector3(0.0, 0.01, 18.2), Vector3(0.0, 0.01, 21.4), Vector3(0.0, 0.01, 24.6),
+		# West Camp Side Door path out to Alden's Camp & Barrier Mage
+		Vector3(-12.6, 0.01, 1.6), Vector3(-14.6, 0.01, 2.2), Vector3(-16.4, 0.01, 4.4),
+		Vector3(-17.0, 0.01, 7.2), Vector3(-18.5, 0.01, 2.0), Vector3(-21.8, 0.01, 2.0),
+		# Trophy Hall East Garden Door path out to Lyra's Cart & East Camp
+		Vector3(11.6, 0.01, -12.0), Vector3(13.4, 0.01, -11.6), Vector3(14.2, 0.01, -8.5),
+		Vector3(19.6, 0.01, -4.0), Vector3(19.4, 0.01, 1.5), Vector3(18.0, 0.01, 6.2),
 	]
 	for i in range(path_stones.size()):
-		var ps_scl: float = 0.92 + float((i * 5) % 4) * 0.08
+		var ps_scl: float = 0.88 + float((i * 5) % 4) * 0.09
+		var ps_rot: Vector3 = Vector3(float((i * 7) % 5) - 2.0, float((i * 47) % 180) - 90.0, float((i * 11) % 5) - 2.0)
 		LowPolyMeshes.add_detail(
-			self, "PathStone_%d" % i, stone_m, path_mat,
-			path_stones[i], Vector3(0.0, float((i * 37) % 60) - 30.0, 0.0),
+			self, "PathStone_%d" % i, path_stone_meshes[i % path_stone_meshes.size()], path_mat,
+			path_stones[i] + Vector3(0.0, -0.02, 0.0), ps_rot,
 			Vector3(ps_scl, 1.0, ps_scl)
 		)
-		if i % 2 == 0:
-			var side: float = 1.0 if (i % 4 == 0) else -1.0
+		if i % 3 == 0:
+			var side: float = 1.0 if (i % 6 == 0) else -1.0
 			LowPolyMeshes.add_detail(
 				self, "PathRunePebble_%d" % i, rune_pebble_m, rune_pebble_mat,
-				path_stones[i] + Vector3(side * 0.88, 0.08, 0.12)
+				path_stones[i] + Vector3(side * 0.92, 0.08, 0.12)
 			)
 
-	# Perimeter twilight pine forest & boulders (pushed clear of enlarged cabin & Armory Wing)
-	var trunk_mat: StandardMaterial3D = CabinTextures.make_textured_mat("dark_timber", Color(0.26, 0.16, 0.10, 1.0), 0.90, 0.0, 0.90, 1.15)
-	var pine_mat: StandardMaterial3D = CabinTextures.make_textured_mat("pine_foliage", Color(0.14, 0.28, 0.18, 1.0), 0.72, 0.0, 0.85, 1.1)
-	var rock_mat: StandardMaterial3D = CabinTextures.make_textured_mat("river_stone", Color(0.32, 0.32, 0.35, 1.0), 0.55, 0.06, 0.88, 1.35)
+	# Spacious decorative trees & organic craggy boulders tucked cleanly near the outer edge of the expanded camp
+	var trunk_mat: StandardMaterial3D = CabinTextures.make_textured_mat("dark_timber", Color(0.44, 0.28, 0.18, 1.0), 0.90, 0.0, 0.78, 0.55)
+	var pine_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.24, 0.48, 0.20, 1.0), 0.0, 0.74)
+	var blossom_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.84, 0.46, 0.56, 1.0), 0.0, 0.68)
+	var rock_mat: StandardMaterial3D = CabinTextures.make_textured_mat("mossy_stone", Color(0.56, 0.54, 0.52, 1.0), 0.55, 0.04, 0.86, 1.15)
 
-	var trunk_m: ArrayMesh = LowPolyMeshes.lathe("hc_trunk", [Vector3(0.26, 0.0, 0.78), Vector3(0.16, 1.8, 0.98)], 6)
-	var cone_0: ArrayMesh = LowPolyMeshes.lathe("hc_pine_0", [Vector3(1.65, 0.0, 0.78), Vector3(0.0, 2.0, 1.08)], 6)
-	var cone_1: ArrayMesh = LowPolyMeshes.lathe("hc_pine_1", [Vector3(1.28, 0.0, 0.80), Vector3(0.0, 1.8, 1.10)], 6)
-	var cone_2: ArrayMesh = LowPolyMeshes.lathe("hc_pine_2", [Vector3(0.88, 0.0, 0.82), Vector3(0.0, 1.5, 1.12)], 6)
-	var rock_m: ArrayMesh = LowPolyMeshes.beveled_block("hc_boulder", Vector3(1.8, 1.2, 1.5), 0.24, Vector2(0.75, 0.78), Vector2(1.08, 1.08))
+	var trunk_m: ArrayMesh = LowPolyMeshes.lathe("hc_trunk", [Vector3(0.32, 0.0, 0.80), Vector3(0.20, 2.2, 0.98)], 8)
+	var puff_main: SphereMesh = SphereMesh.new()
+	puff_main.radius = 1.45
+	puff_main.height = 2.45
+	puff_main.radial_segments = 18
+	puff_main.rings = 10
+	var puff_side: SphereMesh = SphereMesh.new()
+	puff_side.radius = 1.05
+	puff_side.height = 1.85
+	puff_side.radial_segments = 18
+	puff_side.rings = 10
+	var rock_variants: Array = [
+		LowPolyMeshes.organic_rock("hc_boulder_org0", Vector3(2.2, 1.35, 1.85), 101, 0.28, 10, 16, true),
+		LowPolyMeshes.organic_rock("hc_boulder_org1", Vector3(1.9, 1.55, 1.75), 137, 0.30, 10, 16, true),
+		LowPolyMeshes.organic_rock("hc_boulder_org2", Vector3(2.4, 1.15, 2.05), 173, 0.26, 10, 16, true),
+	]
 
 	var tree_spots: Array = [
-		Vector3(-33.0, 0.0, -8.5), Vector3(-33.8, 0.0, 0.5), Vector3(-32.5, 0.0, 8.2), Vector3(-16.8, 0.0, 14.5),
-		Vector3(-13.8, 0.0, 22.8), Vector3(-5.8, 0.0, 24.0), Vector3(2.8, 0.0, 24.2), Vector3(11.6, 0.0, 22.6),
-		Vector3(17.2, 0.0, 15.6), Vector3(19.2, 0.0, 7.8), Vector3(22.4, 0.0, -1.8), Vector3(21.8, 0.0, -8.5),
-		Vector3(-13.4, 0.0, -24.5), Vector3(-4.4, 0.0, -25.2), Vector3(4.6, 0.0, -25.0), Vector3(13.8, 0.0, -24.2),
-		Vector3(-22.5, 0.0, -13.0), Vector3(-28.0, 0.0, -11.5),
+		Vector3(-25.5, 0.0, -14.5), Vector3(-26.5, 0.0, 18.5), Vector3(-16.0, 0.0, 28.5),
+		Vector3(14.5, 0.0, 28.0), Vector3(26.5, 0.0, 15.5), Vector3(26.5, 0.0, -8.5),
+		Vector3(14.5, 0.0, -24.5), Vector3(-14.5, 0.0, -24.5),
 	]
 	for ti in range(tree_spots.size()):
 		var t_root: Node3D = Node3D.new()
 		t_root.position = tree_spots[ti]
-		var s: float = 0.90 + float((ti * 7) % 5) * 0.12
+		var s: float = 0.92 + float((ti * 7) % 4) * 0.12
 		t_root.scale = Vector3(s, s, s)
+		t_root.rotation_degrees = Vector3(float((ti * 3) % 5) - 2.0, float(ti * 47), float((ti * 5) % 5) - 2.0)
 		add_child(t_root)
 		LowPolyMeshes.add_detail(t_root, "Trunk", trunk_m, trunk_mat, Vector3.ZERO)
-		LowPolyMeshes.add_detail(t_root, "F0", cone_0, pine_mat, Vector3(0.0, 1.5, 0.0))
-		LowPolyMeshes.add_detail(t_root, "F1", cone_1, pine_mat, Vector3(0.0, 2.75, 0.0), Vector3(0.0, 30.0, 0.0))
-		LowPolyMeshes.add_detail(t_root, "F2", cone_2, pine_mat, Vector3(0.0, 3.85, 0.0), Vector3(0.0, 15.0, 0.0))
+		var fmat: StandardMaterial3D = blossom_mat if (ti % 2 == 0) else pine_mat
+		var offsets: Array = [Vector3(0.0, 3.0, 0.0), Vector3(-0.9, 2.6, 0.4), Vector3(0.85, 2.7, -0.35), Vector3(0.0, 3.9, 0.1)]
+		for oi in range(offsets.size()):
+			var pmi: MeshInstance3D = MeshInstance3D.new()
+			pmi.name = "F%d" % oi
+			pmi.mesh = puff_main if oi == 0 else puff_side
+			pmi.set_surface_override_material(0, fmat)
+			pmi.position = offsets[oi]
+			t_root.add_child(pmi)
 
 	var r_spots: Array = [
-		Vector3(-15.8, 0.45, 11.4),
-		Vector3(-13.2, 0.40, 19.6),
-		Vector3(14.4, 0.48, 19.2),
-		Vector3(15.6, 0.42, 11.2),
-		Vector3(-31.2, 0.50, -3.2),
-		Vector3(16.2, 0.46, 3.8),
+		Vector3(-23.0, 0.45, 21.5),
+		Vector3(24.5, 0.48, 22.0),
+		Vector3(-24.5, 0.45, -18.5),
+		Vector3(24.0, 0.46, -18.0),
+		Vector3(-6.0, 0.44, -26.5),
+		Vector3(6.8, 0.44, -26.2),
+		Vector3(-19.5, 0.36, 13.5),
+		Vector3(21.5, 0.38, 10.5),
 	]
 	for ri in range(r_spots.size()):
+		var b_scl: float = 0.80 + float(ri % 3) * 0.24
 		LowPolyMeshes.add_detail(
-			self, "Boulder_%d" % ri, rock_m, rock_mat,
-			r_spots[ri], Vector3(0.0, float(ri * 41), 0.0), Vector3.ONE * (0.78 + float(ri % 3) * 0.22)
+			self, "Boulder_%d" % ri, rock_variants[ri % rock_variants.size()], rock_mat,
+			r_spots[ri], Vector3(float((ri * 13) % 14) - 7.0, float(ri * 53), float((ri * 9) % 12) - 6.0),
+			Vector3(b_scl, b_scl * 0.92, b_scl * 1.06)
 		)
-
-	# Low split-rail wooden fence enclosing the expanded front yard clearing
-	var rail_mat: StandardMaterial3D = CabinTextures.make_textured_mat("dark_timber", Color(0.34, 0.22, 0.14, 1.0), 0.90, 0.04, 0.86, 1.0)
-	var fpost_m: ArrayMesh = LowPolyMeshes.beveled_block("hc_fpost", Vector3(0.18, 1.05, 0.18), 0.025)
-	var frail_x_m: ArrayMesh = LowPolyMeshes.beveled_block("hc_v2_frail_x", Vector3(3.55, 0.12, 0.10), 0.015)
-	var frail_z_m: ArrayMesh = LowPolyMeshes.beveled_block("hc_v2_frail_z", Vector3(0.10, 0.12, 3.1), 0.015)
-	for fx in [-14.0, -10.5, -7.0, -3.5, 0.0, 3.5, 7.0, 10.5, 14.0]:
-		LowPolyMeshes.add_detail(self, "FencePostS_%s" % str(fx), fpost_m, rail_mat, Vector3(fx, 0.52, 21.0))
-	for fx in [-12.25, -8.75, -5.25, -1.75, 1.75, 5.25, 8.75, 12.25]:
-		LowPolyMeshes.add_detail(self, "FenceRailSH_%s" % str(fx), frail_x_m, rail_mat, Vector3(fx, 0.78, 21.0))
-		LowPolyMeshes.add_detail(self, "FenceRailSL_%s" % str(fx), frail_x_m, rail_mat, Vector3(fx, 0.42, 21.0))
-	for side_x in [-14.2, 14.2]:
-		for fz in [9.0, 12.0, 15.0, 18.0, 21.0]:
-			LowPolyMeshes.add_detail(self, "FencePost_%s_%s" % [str(side_x), str(fz)], fpost_m, rail_mat, Vector3(side_x, 0.52, fz))
-		for fz in [10.5, 13.5, 16.5, 19.5]:
-			LowPolyMeshes.add_detail(self, "FenceRailH_%s_%s" % [str(side_x), str(fz)], frail_z_m, rail_mat, Vector3(side_x, 0.78, fz))
-			LowPolyMeshes.add_detail(self, "FenceRailL_%s_%s" % [str(side_x), str(fz)], frail_z_m, rail_mat, Vector3(side_x, 0.42, fz))
 
 	# Small cozy garden flower/herb tufts flanking the front porch steps
 	var bloom_warm: StandardMaterial3D = LowPolyMeshes.make_mat(
@@ -367,16 +435,20 @@ func _build_exterior_yard() -> void:
 
 
 func _build_cabin_architecture() -> void:
-	var oak_floor_mat: StandardMaterial3D = CabinTextures.make_textured_mat("oak_planks", Color(0.44, 0.28, 0.16, 1.0), 0.50, 0.04, 0.78, 1.0)
-	var log_wall_mat: StandardMaterial3D = CabinTextures.make_textured_mat("cabin_logs", Color(0.38, 0.23, 0.13, 1.0), 0.42, 0.04, 0.84, 1.35)
-	var trim_timber_mat: StandardMaterial3D = CabinTextures.make_textured_mat("dark_timber", Color(0.24, 0.14, 0.08, 1.0), 0.55, 0.04, 0.86, 1.1)
-	var roof_mat: StandardMaterial3D = CabinTextures.make_textured_mat("roof_shingles", Color(0.20, 0.14, 0.13, 1.0), 0.48, 0.06, 0.88, 1.25)
-	var stone_mat: StandardMaterial3D = CabinTextures.make_textured_mat("river_stone", Color(0.34, 0.32, 0.35, 1.0), 0.46, 0.06, 0.88, 1.35)
+	var oak_floor_mat: StandardMaterial3D = CabinTextures.make_textured_mat("oak_planks", Color(0.42, 0.28, 0.17, 1.0), 0.50, 0.04, 0.78, 1.0)
+	# Recessed dark medieval mortar-stone wall backing (clad below with BIG protruding 3D medieval stones!)
+	var log_wall_mat: StandardMaterial3D = CabinTextures.make_textured_mat("river_stone", Color(0.24, 0.23, 0.24, 1.0), 0.58, 0.04, 0.92, 1.35)
+	var trim_timber_mat: StandardMaterial3D = CabinTextures.make_textured_mat("dark_timber", Color(0.24, 0.15, 0.09, 1.0), 0.55, 0.04, 0.86, 1.1)
+	# Weathered dark medieval slate stone roof tiles (replaces cartoon purple shingles!)
+	var roof_mat: StandardMaterial3D = CabinTextures.make_textured_mat("river_stone", Color(0.24, 0.25, 0.29, 1.0), 0.54, 0.06, 0.74, 1.15)
+	var stone_mat: StandardMaterial3D = CabinTextures.make_textured_mat("mossy_stone", Color(0.40, 0.38, 0.37, 1.0), 0.48, 0.04, 0.86, 1.35)
 	var gold_mat: StandardMaterial3D = CabinTextures.make_textured_mat("brushed_metal", Color(0.92, 0.74, 0.28, 1.0), 1.4, 0.76, 0.32, 0.65)
 	var carpet_mat: StandardMaterial3D = CabinTextures.make_textured_mat("woven_fabric", Color(0.50, 0.12, 0.17, 1.0), 1.4, 0.02, 0.90, 0.95)
+	# Crystal-clear lightly tinted glass so players can see out across the yard, refugees & barrier!
 	var glass_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
-		Color(0.56, 0.76, 0.96, 0.44), 0.14, 0.12, Color(0.68, 0.56, 0.94, 1.0), 0.85, true
+		Color(0.76, 0.90, 1.0, 0.14), 0.10, 0.08, Color(0.55, 0.76, 0.95, 1.0), 0.06, true
 	)
+	glass_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var rune_cyan_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
 		Color(0.52, 0.94, 1.0, 1.0), 0.16, 0.18, Color(0.36, 0.86, 1.0, 1.0), 2.8
 	)
@@ -385,30 +457,82 @@ func _build_cabin_architecture() -> void:
 	)
 	var iron_mat: StandardMaterial3D = CabinTextures.make_textured_mat("brushed_metal", Color(0.18, 0.18, 0.23, 1.0), 1.6, 0.72, 0.42, 0.75)
 
-	# 1. Foundation skirt & expanded oak cabin floor (21x15m: x: -10.5..+10.5, z: -8.5..+6.5)
+	# 1. Reworked Medieval Stone-Bordered & Inlaid Oak/Walnut Parquet Cabin Floor (21x15m)
+	var walnut_floor_mat: StandardMaterial3D = CabinTextures.make_textured_mat("dark_timber", Color(0.28, 0.18, 0.11, 1.0), 0.52, 0.04, 0.72, 1.05)
+	var flagstone_floor_mat: StandardMaterial3D = CabinTextures.make_textured_mat("mossy_stone", Color(0.34, 0.33, 0.34, 1.0), 0.58, 0.05, 0.80, 1.25)
+	var carpet_inner_mat: StandardMaterial3D = CabinTextures.make_textured_mat("woven_fabric", Color(0.34, 0.08, 0.12, 1.0), 1.6, 0.02, 0.90, 0.95)
+
 	LowPolyMeshes.add_detail(
 		self, "CabinFoundation",
 		LowPolyMeshes.beveled_block("hc_v2_found", Vector3(21.4, 0.30, 15.4), 0.03),
 		stone_mat, Vector3(0.0, 0.15, CABIN_CENTER_Z)
 	)
+	# Full stone flagstone sub-floor forming a 1.8m medieval stone perimeter apron against all 3D stone walls
 	LowPolyMeshes.add_detail(
 		self, "CabinFloor",
-		LowPolyMeshes.beveled_block("hc_v2_floor", Vector3(21.0, 0.06, 15.0), 0.01),
-		oak_floor_mat, Vector3(0.0, CABIN_FLOOR_Y - 0.02, CABIN_CENTER_Z)
+		LowPolyMeshes.beveled_block("hc_v4_stone_floor", Vector3(21.0, 0.06, 15.0), 0.01),
+		flagstone_floor_mat, Vector3(0.0, CABIN_FLOOR_Y - 0.03, CABIN_CENTER_Z)
 	)
 
-	# Royal crimson woven runner carpet from Front Door straight into North Trophy Hall
-	LowPolyMeshes.add_detail(
-		self, "MainRunnerCarpet",
-		LowPolyMeshes.beveled_block("hc_v3_carpet", Vector3(3.0, 0.04, 14.6), 0.01),
-		carpet_mat, Vector3(0.0, CABIN_FLOOR_Y + 0.02, -1.2)
-	)
-	for sx in [-1.52, 1.52]:
+	# Heavy dark-timber & iron floor border framing the recessed central parquet hall (x: -8.6..+8.6, z: -6.8..+4.8)
+	LowPolyMeshes.add_detail(self, "FloorFrameN", LowPolyMeshes.beveled_block("hc_v4_ff_ns", Vector3(17.6, 0.032, 0.36), 0.008), trim_timber_mat, Vector3(0.0, CABIN_FLOOR_Y + 0.006, -6.85))
+	LowPolyMeshes.add_detail(self, "FloorFrameS", LowPolyMeshes.beveled_block("hc_v4_ff_ns", Vector3(17.6, 0.032, 0.36), 0.008), trim_timber_mat, Vector3(0.0, CABIN_FLOOR_Y + 0.006, 4.85))
+	LowPolyMeshes.add_detail(self, "FloorFrameW", LowPolyMeshes.beveled_block("hc_v4_ff_ew", Vector3(0.36, 0.032, 12.0), 0.008), trim_timber_mat, Vector3(-8.65, CABIN_FLOOR_Y + 0.006, -1.0))
+	LowPolyMeshes.add_detail(self, "FloorFrameE", LowPolyMeshes.beveled_block("hc_v4_ff_ew", Vector3(0.36, 0.032, 12.0), 0.008), trim_timber_mat, Vector3(8.65, CABIN_FLOOR_Y + 0.006, -1.0))
+
+	# 4 Contrasting Inlaid Oak & Walnut Parquet Floor Bays (West & East wings flanking the central aisle)
+	var bay_specs: Array = [
+		{"name": "FloorBay_NW", "pos": Vector3(-5.15, CABIN_FLOOR_Y + 0.002, -3.95), "sz": Vector3(6.6, 0.022, 5.4), "mat": oak_floor_mat},
+		{"name": "FloorBay_SW", "pos": Vector3(-5.15, CABIN_FLOOR_Y + 0.002, 1.95), "sz": Vector3(6.6, 0.022, 5.4), "mat": walnut_floor_mat},
+		{"name": "FloorBay_NE", "pos": Vector3(5.15, CABIN_FLOOR_Y + 0.002, -3.95), "sz": Vector3(6.6, 0.022, 5.4), "mat": walnut_floor_mat},
+		{"name": "FloorBay_SE", "pos": Vector3(5.15, CABIN_FLOOR_Y + 0.002, 1.95), "sz": Vector3(6.6, 0.022, 5.4), "mat": oak_floor_mat},
+		{"name": "FloorBay_CenterN", "pos": Vector3(0.0, CABIN_FLOOR_Y + 0.002, -4.90), "sz": Vector3(3.4, 0.022, 3.6), "mat": oak_floor_mat},
+		{"name": "FloorBay_CenterS", "pos": Vector3(0.0, CABIN_FLOOR_Y + 0.002, 2.90), "sz": Vector3(3.4, 0.022, 3.6), "mat": oak_floor_mat},
+	]
+	for bsp in bay_specs:
 		LowPolyMeshes.add_detail(
-			self, "CarpetTrim_%s" % str(sx),
-			LowPolyMeshes.beveled_block("hc_v3_ctrim", Vector3(0.12, 0.05, 14.68), 0.01),
-			gold_mat, Vector3(sx, CABIN_FLOOR_Y + 0.025, -1.2)
+			self, str(bsp["name"]),
+			LowPolyMeshes.beveled_block("hc_v4_" + str(bsp["name"]), bsp["sz"], 0.006),
+			bsp["mat"], bsp["pos"]
 		)
+
+	# Cross-hall inlaid dark-oak divider beams & brass floor studs separating the parquet bays
+	LowPolyMeshes.add_detail(self, "FloorDivW", LowPolyMeshes.beveled_block("hc_v4_fdiv_ew", Vector3(6.7, 0.028, 0.24), 0.006), trim_timber_mat, Vector3(-5.15, CABIN_FLOOR_Y + 0.006, -1.0))
+	LowPolyMeshes.add_detail(self, "FloorDivE", LowPolyMeshes.beveled_block("hc_v4_fdiv_ew", Vector3(6.7, 0.028, 0.24), 0.006), trim_timber_mat, Vector3(5.15, CABIN_FLOOR_Y + 0.006, -1.0))
+	for fx in [-1.82, 1.82]:
+		LowPolyMeshes.add_detail(self, "FloorAisleRail_%s" % str(fx), LowPolyMeshes.beveled_block("hc_v4_frail", Vector3(0.22, 0.028, 11.6), 0.006), trim_timber_mat, Vector3(fx, CABIN_FLOOR_Y + 0.006, -1.0))
+	var stud_m: ArrayMesh = LowPolyMeshes.lathe("hc_v4_fstud", [Vector3(0.07, 0.0, 0.9), Vector3(0.055, 0.022, 1.1)], 8)
+	for sx in [-8.65, -1.82, 1.82, 8.65]:
+		for sz in [-6.85, -1.0, 4.85]:
+			LowPolyMeshes.add_detail(self, "FloorStud_%s_%s" % [str(sx), str(sz)], stud_m, gold_mat, Vector3(sx, CABIN_FLOOR_Y + 0.015, sz))
+
+	# Raised rough-hewn stone hearth apron inlaid directly in front of the East Fireplace
+	var hearth_slab_m: ArrayMesh = LowPolyMeshes.rough_hewn_stone("hc_v4_hslab", Vector3(1.15, 0.055, 0.95), 1411, 0.10)
+	for hi in range(4):
+		var hz: float = 0.85 + float(hi) * 0.90
+		LowPolyMeshes.add_detail(
+			self, "HearthFlagstone_%d" % hi, hearth_slab_m, stone_mat,
+			Vector3(8.55 + (0.08 if hi % 2 == 0 else -0.06), CABIN_FLOOR_Y + 0.014, hz),
+			Vector3(0.0, float((hi * 7) % 5) - 2.0, 0.0)
+		)
+
+	# Split Royal Tapestry Runner Carpet (South Entrance -> Center Emblem -> Trophy Hall Archway)
+	# Cleanly frames the Center Emblem Sanctuary instead of cutting underneath it!
+	var runner_segs: Array = [
+		{"tag": "South", "z": 3.85, "len": 4.65},
+		{"tag": "North", "z": -6.05, "len": 4.85},
+	]
+	for seg in runner_segs:
+		var rtag: String = str(seg["tag"])
+		var rz: float = float(seg["z"])
+		var rlen: float = float(seg["len"])
+		LowPolyMeshes.add_detail(self, "MainRunnerCarpet_%s" % rtag, LowPolyMeshes.beveled_block("hc_v4_carp_%s" % rtag, Vector3(2.90, 0.032, rlen), 0.008), carpet_mat, Vector3(0.0, CABIN_FLOOR_Y + 0.018, rz))
+		LowPolyMeshes.add_detail(self, "MainRunnerInner_%s" % rtag, LowPolyMeshes.beveled_block("hc_v4_carpi_%s" % rtag, Vector3(2.12, 0.036, rlen - 0.16), 0.006), carpet_inner_mat, Vector3(0.0, CABIN_FLOOR_Y + 0.020, rz))
+		for sx in [-1.42, 1.42]:
+			LowPolyMeshes.add_detail(self, "CarpetTrim_%s_%s" % [rtag, str(sx)], LowPolyMeshes.beveled_block("hc_v4_ctrim_%s" % rtag, Vector3(0.11, 0.040, rlen + 0.04), 0.006), gold_mat, Vector3(sx, CABIN_FLOOR_Y + 0.022, rz))
+		# Brass carpet retainer rods across each runner segment
+		for rod_off in [-rlen * 0.44, 0.0, rlen * 0.44]:
+			LowPolyMeshes.add_detail(self, "CarpetRod_%s_%d" % [rtag, int(round(rod_off * 10.0))], LowPolyMeshes.lathe("hc_v4_crod", [Vector3(0.032, -1.52, 0.9), Vector3(0.032, 1.52, 1.08)], 8), gold_mat, Vector3(0.0, CABIN_FLOOR_Y + 0.036, rz + rod_off), Vector3(0.0, 0.0, 90.0))
 
 	# 2. North Wall (z = -8.5, height 5.0) with open 3.6m archway into dedicated North Trophy Hall (x: -1.8..+1.8)
 	LowPolyMeshes.add_detail(
@@ -457,22 +581,39 @@ func _build_cabin_architecture() -> void:
 	th_lbl.modulate = Color(1.0, 0.90, 0.56, 1.0)
 	add_child(th_lbl)
 
-	# 3. West Wall (x = -10.5, height 5.0) with West Treasure Vault Archway (z: -4.2..-1.4) & SW Bedroom Window (z: 3.45..5.65)
-	LowPolyMeshes.add_detail(
-		self, "WestWall_North",
-		LowPolyMeshes.beveled_block("hc_v3_ww_n", Vector3(0.48, CABIN_WALL_H, 4.3), 0.03),
-		log_wall_mat, Vector3(-CABIN_HALF_W, CABIN_FLOOR_Y + CABIN_WALL_H * 0.5, -6.35)
-	)
-	LowPolyMeshes.add_detail(
-		self, "WestWall_VaultHdr",
-		LowPolyMeshes.beveled_block("hc_v3_ww_vhdr", Vector3(0.48, 2.00, 2.8), 0.02),
-		log_wall_mat, Vector3(-CABIN_HALF_W, CABIN_FLOOR_Y + 4.00, -2.8)
-	)
-	LowPolyMeshes.add_detail(
-		self, "WestWall_Mid",
-		LowPolyMeshes.beveled_block("hc_v3_ww_mid", Vector3(0.48, CABIN_WALL_H, 4.85), 0.03),
-		log_wall_mat, Vector3(-CABIN_HALF_W, CABIN_FLOOR_Y + CABIN_WALL_H * 0.5, 1.025)
-	)
+	# 3. West Wall (x = -10.5, height 5.0) with NEW NW Window (z: -7.4..-5.2), Vault Archway (z: -4.2..-1.4),
+	#    NEW West Camp Side Door (z: 0.6..2.6) & SW Bedroom Window (z: 3.45..5.65)
+	LowPolyMeshes.add_detail(self, "WestWall_NEdge", LowPolyMeshes.beveled_block("hc_v4_ww_ne", Vector3(0.48, CABIN_WALL_H, 1.1), 0.03), log_wall_mat, Vector3(-CABIN_HALF_W, CABIN_FLOOR_Y + CABIN_WALL_H * 0.5, -7.95))
+	LowPolyMeshes.add_detail(self, "WestWall_NWinLow", LowPolyMeshes.beveled_block("hc_v4_ww_nwl", Vector3(0.48, 1.25, 2.2), 0.02), log_wall_mat, Vector3(-CABIN_HALF_W, CABIN_FLOOR_Y + 0.625, -6.3))
+	LowPolyMeshes.add_detail(self, "WestWall_NWinUp", LowPolyMeshes.beveled_block("hc_v4_ww_nwu", Vector3(0.48, 2.25, 2.2), 0.02), log_wall_mat, Vector3(-CABIN_HALF_W, CABIN_FLOOR_Y + 3.875, -6.3))
+	LowPolyMeshes.add_detail(self, "WestWall_NPost", LowPolyMeshes.beveled_block("hc_v4_ww_np", Vector3(0.48, CABIN_WALL_H, 1.0), 0.03), log_wall_mat, Vector3(-CABIN_HALF_W, CABIN_FLOOR_Y + CABIN_WALL_H * 0.5, -4.7))
+	LowPolyMeshes.add_detail(self, "NWWinGlass", LowPolyMeshes.beveled_block("hc_v4_nw_gl", Vector3(0.06, 1.50, 2.20), 0.01), glass_mat, Vector3(-CABIN_HALF_W, CABIN_FLOOR_Y + 2.0, -6.3))
+	LowPolyMeshes.add_detail(self, "NWWinMullV", LowPolyMeshes.beveled_block("hc_v4_nw_mv", Vector3(0.16, 1.56, 0.10), 0.01), trim_timber_mat, Vector3(-CABIN_HALF_W, CABIN_FLOOR_Y + 2.0, -6.3))
+	LowPolyMeshes.add_detail(self, "NWWinMullH", LowPolyMeshes.beveled_block("hc_v4_nw_mh", Vector3(0.16, 0.10, 2.26), 0.01), trim_timber_mat, Vector3(-CABIN_HALF_W, CABIN_FLOOR_Y + 2.0, -6.3))
+	LowPolyMeshes.add_detail(self, "NWWinSill", LowPolyMeshes.beveled_block("hc_v4_nw_sl", Vector3(0.66, 0.12, 2.48), 0.02), trim_timber_mat, Vector3(-CABIN_HALF_W, CABIN_FLOOR_Y + 1.24, -6.3))
+	LowPolyMeshes.add_detail(self, "WestWall_VaultHdr", LowPolyMeshes.beveled_block("hc_v3_ww_vhdr", Vector3(0.48, 2.00, 2.8), 0.02), log_wall_mat, Vector3(-CABIN_HALF_W, CABIN_FLOOR_Y + 4.00, -2.8))
+	# Split WestWall_Mid around NEW West Camp Side Doorway (z: 0.6..2.6)
+	LowPolyMeshes.add_detail(self, "WestWall_MidN", LowPolyMeshes.beveled_block("hc_v4_ww_mn", Vector3(0.48, CABIN_WALL_H, 2.0), 0.03), log_wall_mat, Vector3(-CABIN_HALF_W, CABIN_FLOOR_Y + CABIN_WALL_H * 0.5, -0.4))
+	LowPolyMeshes.add_detail(self, "WestWall_DoorHdr", LowPolyMeshes.beveled_block("hc_v4_ww_dh", Vector3(0.48, 2.10, 2.0), 0.02), log_wall_mat, Vector3(-CABIN_HALF_W, CABIN_FLOOR_Y + 3.95, 1.6))
+	LowPolyMeshes.add_detail(self, "WestWall_MidS", LowPolyMeshes.beveled_block("hc_v4_ww_ms", Vector3(0.48, CABIN_WALL_H, 0.85), 0.03), log_wall_mat, Vector3(-CABIN_HALF_W, CABIN_FLOOR_Y + CABIN_WALL_H * 0.5, 3.025))
+	# Curved frame, hinged carved door & exterior steps for West Camp Side Door (z: 0.6..2.6)
+	for wdz in [0.6, 2.6]:
+		LowPolyMeshes.add_detail(self, "WDoorJamb_%s" % str(wdz), LowPolyMeshes.lathe("hc_v4_wdj", [Vector3(0.13, 0.0, 0.85), Vector3(0.11, 2.70, 1.0), Vector3(0.16, 2.86, 1.06)], 8), trim_timber_mat, Vector3(-CABIN_HALF_W, CABIN_FLOOR_Y, wdz))
+	LowPolyMeshes.add_detail(self, "WDoorArch", LowPolyMeshes.arch_ring("hc_v4_wda", 2.0, 0.42, 0.16, 0.58, 8, true), trim_timber_mat, Vector3(-CABIN_HALF_W, CABIN_FLOOR_Y + 2.70, 1.6), Vector3(0.0, 90.0, 0.0))
+	var side_door_mat: StandardMaterial3D = CabinTextures.make_textured_mat("carved_door", Color(0.46, 0.28, 0.18, 1.0), 0.52, 0.06, 0.72, 1.15)
+	_west_door_pivot = Node3D.new()
+	_west_door_pivot.name = "WestSideDoorPivot"
+	_west_door_pivot.position = Vector3(-CABIN_HALF_W, CABIN_FLOOR_Y, 0.64)
+	add_child(_west_door_pivot)
+	LowPolyMeshes.add_detail(_west_door_pivot, "DoorSlab", LowPolyMeshes.beveled_block("hc_v4_wd_slab", Vector3(0.16, 2.82, 1.92), 0.03), side_door_mat, Vector3(0.0, 1.42, 0.96))
+	LowPolyMeshes.add_detail(_west_door_pivot, "StrapHi", LowPolyMeshes.beveled_block("hc_v4_wd_st", Vector3(0.20, 0.10, 1.40), 0.015), iron_mat, Vector3(0.0, 2.18, 0.72))
+	LowPolyMeshes.add_detail(_west_door_pivot, "StrapLo", LowPolyMeshes.beveled_block("hc_v4_wd_st", Vector3(0.20, 0.10, 1.40), 0.015), iron_mat, Vector3(0.0, 0.62, 0.72))
+	LowPolyMeshes.add_detail(_west_door_pivot, "HandleOut", LowPolyMeshes.crystal("hc_dhandle", 0.09, 0.20, 6), gold_mat, Vector3(-0.14, 1.32, 1.66))
+	LowPolyMeshes.add_detail(_west_door_pivot, "HandleIn", LowPolyMeshes.crystal("hc_dhandle", 0.09, 0.20, 6), gold_mat, Vector3(0.14, 1.32, 1.66))
+	# Exterior oak steps descending from West Camp Side Door into the West Yard
+	LowPolyMeshes.add_detail(self, "WStepTop", LowPolyMeshes.beveled_block("hc_v4_wst", Vector3(0.56, 0.22, 2.4), 0.02), oak_floor_mat, Vector3(-CABIN_HALF_W - 0.42, 0.19, 1.6))
+	LowPolyMeshes.add_detail(self, "WStepMid", LowPolyMeshes.beveled_block("hc_v4_wsm", Vector3(0.56, 0.14, 2.5), 0.02), oak_floor_mat, Vector3(-CABIN_HALF_W - 0.92, 0.11, 1.6))
+	LowPolyMeshes.add_detail(self, "WStepBot", LowPolyMeshes.beveled_block("hc_v4_wsb", Vector3(0.58, 0.08, 2.6), 0.02), oak_floor_mat, Vector3(-CABIN_HALF_W - 1.40, 0.04, 1.6))
 	for vz in [-4.2, -1.4]:
 		LowPolyMeshes.add_detail(
 			self, "VaultArchJamb_%s" % str(vz),
@@ -690,7 +831,7 @@ func _build_cabin_architecture() -> void:
 		gold_mat, Vector3(2.14, 1.35, 0.14)
 	)
 
-	# 6. East Wall (x = +10.5) with 2.8m Armory Wing Archway (z: -5.2..-2.4)
+	# 6. East Wall (x = +10.5) with 2.8m Armory Wing Archway (z: -5.2..-2.4) & NEW SE Panoramic Window (z: 4.55..6.05)
 	LowPolyMeshes.add_detail(
 		self, "EastWall_North",
 		LowPolyMeshes.beveled_block("hc_v2_we_n", Vector3(0.48, CABIN_WALL_H, 3.3), 0.02),
@@ -702,10 +843,17 @@ func _build_cabin_architecture() -> void:
 		log_wall_mat, Vector3(CABIN_HALF_W, CABIN_FLOOR_Y + 3.975, -3.8)
 	)
 	LowPolyMeshes.add_detail(
-		self, "EastWall_South",
-		LowPolyMeshes.beveled_block("hc_v2_we_s", Vector3(0.48, CABIN_WALL_H, 8.9), 0.02),
-		log_wall_mat, Vector3(CABIN_HALF_W, CABIN_FLOOR_Y + CABIN_WALL_H * 0.5, 2.05)
+		self, "EastWall_SouthMain",
+		LowPolyMeshes.beveled_block("hc_v4_we_sm", Vector3(0.48, CABIN_WALL_H, 6.95), 0.02),
+		log_wall_mat, Vector3(CABIN_HALF_W, CABIN_FLOOR_Y + CABIN_WALL_H * 0.5, 1.075)
 	)
+	LowPolyMeshes.add_detail(self, "EastWall_SEWinLow", LowPolyMeshes.beveled_block("hc_v4_we_wl", Vector3(0.48, 1.25, 1.50), 0.02), log_wall_mat, Vector3(CABIN_HALF_W, CABIN_FLOOR_Y + 0.625, 5.30))
+	LowPolyMeshes.add_detail(self, "EastWall_SEWinUp", LowPolyMeshes.beveled_block("hc_v4_we_wu", Vector3(0.48, 2.25, 1.50), 0.02), log_wall_mat, Vector3(CABIN_HALF_W, CABIN_FLOOR_Y + 3.875, 5.30))
+	LowPolyMeshes.add_detail(self, "EastWall_SECorner", LowPolyMeshes.beveled_block("hc_v4_we_sc", Vector3(0.48, CABIN_WALL_H, 0.45), 0.02), log_wall_mat, Vector3(CABIN_HALF_W, CABIN_FLOOR_Y + CABIN_WALL_H * 0.5, 6.275))
+	LowPolyMeshes.add_detail(self, "SEWinGlass", LowPolyMeshes.beveled_block("hc_v4_se_gl", Vector3(0.06, 1.50, 1.50), 0.01), glass_mat, Vector3(CABIN_HALF_W, CABIN_FLOOR_Y + 2.0, 5.30))
+	LowPolyMeshes.add_detail(self, "SEWinMullV", LowPolyMeshes.beveled_block("hc_v4_se_mv", Vector3(0.16, 1.56, 0.10), 0.01), trim_timber_mat, Vector3(CABIN_HALF_W, CABIN_FLOOR_Y + 2.0, 5.30))
+	LowPolyMeshes.add_detail(self, "SEWinMullH", LowPolyMeshes.beveled_block("hc_v4_se_mh", Vector3(0.16, 0.10, 1.56), 0.01), trim_timber_mat, Vector3(CABIN_HALF_W, CABIN_FLOOR_Y + 2.0, 5.30))
+	LowPolyMeshes.add_detail(self, "SEWinSill", LowPolyMeshes.beveled_block("hc_v4_se_sl", Vector3(0.66, 0.12, 1.76), 0.02), trim_timber_mat, Vector3(CABIN_HALF_W, CABIN_FLOOR_Y + 1.24, 5.30))
 	for az in [-5.2, -2.4]:
 		LowPolyMeshes.add_detail(
 			self, "ArmoryArchJamb_%s" % str(az),
@@ -718,15 +866,8 @@ func _build_cabin_architecture() -> void:
 		trim_timber_mat, Vector3(CABIN_HALF_W, CABIN_FLOOR_Y + 2.52, -3.8), Vector3(0.0, 90.0, 0.0)
 	)
 
-	# Heavy corner structural log posts
-	var corner_m: ArrayMesh = LowPolyMeshes.lathe("hc_v2_corner_log", [Vector3(0.35, 0.0, 0.80), Vector3(0.32, 5.3, 1.02)], 7)
-	for cp in [
-		Vector3(-CABIN_HALF_W, CABIN_FLOOR_Y, CABIN_NORTH_Z),
-		Vector3(CABIN_HALF_W, CABIN_FLOOR_Y, CABIN_NORTH_Z),
-		Vector3(-CABIN_HALF_W, CABIN_FLOOR_Y, CABIN_SOUTH_Z),
-		Vector3(CABIN_HALF_W, CABIN_FLOOR_Y, CABIN_SOUTH_Z),
-	]:
-		LowPolyMeshes.add_detail(self, "CornerLog_%s" % str(cp), corner_m, trim_timber_mat, cp)
+	# Massive interlocking 3D medieval stone corner quoins + full 3D fieldstone wall cladding
+	_build_medieval_stone_cabin_facade()
 
 	# Interior baseboard moldings around the cabin floor perimeter (split cleanly around Trophy Hall & Treasure Vault archways)
 	LowPolyMeshes.add_detail(self, "BaseboardNL", LowPolyMeshes.beveled_block("hc_v3_bb_nl", Vector3(8.4, 0.22, 0.14), 0.015), trim_timber_mat, Vector3(-6.1, CABIN_FLOOR_Y + 0.11, -8.22))
@@ -936,20 +1077,22 @@ func _build_cabin_architecture() -> void:
 	_armory_light.visible = false
 	add_child(_armory_light)
 
-	# Static cabin shell + North Trophy Hall colliders (archways & dynamic wings are open/rebuilt!)
+	# Static cabin shell + North Trophy Hall colliders (split cleanly around West Camp Side Door & East Garden Door!)
 	_static_colliders = [
 		Rect2(-10.8, -8.8, 9.0, 0.65),      # North wall left of Trophy Hall arch
 		Rect2(1.8, -8.8, 9.0, 0.65),        # North wall right of Trophy Hall arch
 		Rect2(-10.85, -8.7, 0.65, 4.5),     # West wall north of Vault arch
-		Rect2(-10.85, -1.4, 0.65, 8.3),     # West wall south of Vault arch
+		Rect2(-10.85, -1.4, 0.65, 2.0),     # West wall between Vault arch & West Side Door
+		Rect2(-10.85, 2.6, 0.65, 4.2),      # West wall south of West Side Door
 		Rect2(-10.7, 6.25, 9.4, 0.55),      # South wall left
 		Rect2(1.3, 6.25, 9.4, 0.55),        # South wall right
 		Rect2(10.22, -8.7, 0.58, 3.5),      # East wall north of Forge arch
 		Rect2(10.22, -2.4, 0.58, 9.1),      # East wall south of Forge arch
-		# North Trophy Hall perimeter walls (X: -9.5..+9.5, Z: -19.5..-8.5)
+		# North Trophy Hall perimeter walls (X: -9.5..+9.5, Z: -19.5..-8.5) with East Garden Door gap (z: -13.0..-11.0)
 		Rect2(-9.8, -19.8, 19.6, 0.65),     # Trophy Hall North wall
 		Rect2(-9.85, -19.6, 0.65, 11.4),    # Trophy Hall West wall
-		Rect2(9.20, -19.6, 0.65, 11.4),     # Trophy Hall East wall
+		Rect2(9.20, -19.6, 0.65, 6.6),      # Trophy Hall East wall north of Garden Door
+		Rect2(9.20, -11.0, 0.65, 2.7),      # Trophy Hall East wall south of Garden Door
 		Rect2(-6.75, 8.75, 4.7, 0.38),      # Porch railing front left
 		Rect2(2.05, 8.75, 4.7, 0.38),       # Porch railing front right
 		Rect2(-6.78, 6.5, 0.36, 2.5),       # Porch railing west side
@@ -957,13 +1100,202 @@ func _build_cabin_architecture() -> void:
 		Rect2(9.25, 0.55, 1.25, 3.85),      # Fireplace breast + firewood basket
 		Rect2(-2.46, 5.64, 0.62, 0.62),     # Entry coat rack
 		Rect2(3.9, 6.99, 1.8, 0.72),        # Porch firewood rack
-		# Outer clearing split-rail fences + connecting side wings so player stays in clearing
-		Rect2(-14.5, 20.75, 29.0, 0.5),
-		Rect2(-14.45, 6.5, 0.5, 14.7),
-		Rect2(13.95, 6.5, 0.5, 14.7),
-		Rect2(-14.45, 6.3, 3.9, 0.5),
-		Rect2(10.55, 6.3, 3.9, 0.5),
 	]
+
+
+func _build_medieval_stone_cabin_facade() -> void:
+	## Clads the Main Cabin & North Trophy Hall with BIG protruding 3D rough-hewn
+	## medieval stones, interlocking stone corner quoins, heavy window lintels, and
+	## chunky fieldstone foundation boulders (skipping all doors & windows cleanly).
+	var masonry_root: Node3D = Node3D.new()
+	masonry_root.name = "MedievalStoneMasonry"
+	add_child(masonry_root)
+
+	var mats: Array = [
+		CabinTextures.make_textured_mat("river_stone", Color(0.46, 0.44, 0.43, 1.0), 0.72, 0.04, 0.88, 1.35),
+		CabinTextures.make_textured_mat("river_stone", Color(0.38, 0.37, 0.40, 1.0), 0.68, 0.05, 0.86, 1.30),
+		CabinTextures.make_textured_mat("mossy_stone", Color(0.48, 0.46, 0.41, 1.0), 0.75, 0.03, 0.90, 1.40),
+	]
+	var quoin_mat: StandardMaterial3D = CabinTextures.make_textured_mat("river_stone", Color(0.52, 0.49, 0.46, 1.0), 0.66, 0.04, 0.84, 1.35)
+	var base_rock_mat: StandardMaterial3D = CabinTextures.make_textured_mat("mossy_stone", Color(0.36, 0.37, 0.35, 1.0), 0.62, 0.03, 0.90, 1.40)
+
+	# 5 cached BIG 3D hand-hewn medieval stone variants + 3 chunky foundation boulders
+	var stone_meshes: Array = [
+		LowPolyMeshes.rough_hewn_stone("med_stone_a", Vector3(1.18, 0.62, 0.74), 11, 0.14),
+		LowPolyMeshes.rough_hewn_stone("med_stone_b", Vector3(0.96, 0.58, 0.78), 27, 0.15),
+		LowPolyMeshes.rough_hewn_stone("med_stone_c", Vector3(1.36, 0.64, 0.72), 43, 0.13),
+		LowPolyMeshes.rough_hewn_stone("med_stone_d", Vector3(0.84, 0.60, 0.80), 61, 0.16),
+		LowPolyMeshes.organic_rock("med_stone_e", Vector3(1.12, 0.64, 0.78), 89, 0.18, 8, 14, false),
+	]
+	var quoin_long_m: ArrayMesh = LowPolyMeshes.rough_hewn_stone("med_quoin_l", Vector3(1.12, 0.62, 0.86), 131, 0.11)
+	var quoin_short_m: ArrayMesh = LowPolyMeshes.rough_hewn_stone("med_quoin_s", Vector3(0.86, 0.62, 1.12), 149, 0.11)
+	var found_rocks: Array = [
+		LowPolyMeshes.organic_rock("med_frock_0", Vector3(1.45, 0.76, 1.05), 211, 0.24, 8, 14, true),
+		LowPolyMeshes.organic_rock("med_frock_1", Vector3(1.22, 0.82, 1.12), 229, 0.26, 8, 14, true),
+		LowPolyMeshes.organic_rock("med_frock_2", Vector3(1.58, 0.68, 0.98), 251, 0.22, 8, 14, true),
+	]
+	var lintel_m: ArrayMesh = LowPolyMeshes.rough_hewn_stone("med_lintel", Vector3(2.95, 0.36, 0.82), 307, 0.10)
+
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 94217
+
+	# 1. Massive interlocking 3D corner quoins on all 8 exterior corners (Main Cabin + Trophy Hall)
+	var corners: Array = [
+		{"pos": Vector3(-CABIN_HALF_W, CABIN_FLOOR_Y, CABIN_SOUTH_Z), "h": CABIN_WALL_H},
+		{"pos": Vector3(CABIN_HALF_W, CABIN_FLOOR_Y, CABIN_SOUTH_Z), "h": CABIN_WALL_H},
+		{"pos": Vector3(-CABIN_HALF_W, CABIN_FLOOR_Y, CABIN_NORTH_Z), "h": CABIN_WALL_H},
+		{"pos": Vector3(CABIN_HALF_W, CABIN_FLOOR_Y, CABIN_NORTH_Z), "h": CABIN_WALL_H},
+		{"pos": Vector3(-9.5, CABIN_FLOOR_Y, -19.5), "h": 5.4},
+		{"pos": Vector3(9.5, CABIN_FLOOR_Y, -19.5), "h": 5.4},
+	]
+	for ci in range(corners.size()):
+		var cinfo: Dictionary = corners[ci]
+		var cpos: Vector3 = cinfo["pos"]
+		var ch: float = float(cinfo["h"])
+		var rows: int = int(ceil(ch / 0.60))
+		for r in range(rows):
+			var qy: float = cpos.y + 0.30 + float(r) * 0.60
+			if qy > cpos.y + ch + 0.15:
+				break
+			var qmi: MeshInstance3D = MeshInstance3D.new()
+			qmi.name = "Quoin_%d_%d" % [ci, r]
+			qmi.mesh = quoin_long_m if (r % 2 == 0) else quoin_short_m
+			qmi.set_surface_override_material(0, quoin_mat if (r % 3 != 0) else mats[0])
+			qmi.position = Vector3(cpos.x, qy, cpos.z)
+			qmi.rotation_degrees = Vector3(rng.randf_range(-1.6, 1.6), rng.randf_range(-2.4, 2.4), rng.randf_range(-1.6, 1.6))
+			masonry_root.add_child(qmi)
+
+	# 2. Staggered courses of BIG 3D protruding medieval stones across every Cabin & Trophy Hall wall
+	#    Each cutout is [u_min, u_max, y_min, y_max] in wall local height above CABIN_FLOOR_Y.
+	# Main Cabin South Wall (z = +6.5, x: -10.0..+10.0)
+	_clad_stone_wall_span(
+		masonry_root, rng, stone_meshes, mats, true, CABIN_SOUTH_Z, -9.8, 9.8, CABIN_WALL_H,
+		[[-1.65, 1.65, -0.1, 3.45], [-7.15, -4.05, 1.05, 3.15], [4.05, 7.15, 1.05, 3.15]], 1
+	)
+	# Main Cabin North Wall (z = -8.5, x: -10.0..+10.0)
+	_clad_stone_wall_span(
+		masonry_root, rng, stone_meshes, mats, true, CABIN_NORTH_Z, -9.8, 9.8, CABIN_WALL_H,
+		[[-2.20, 2.20, -0.1, 3.85]], 2
+	)
+	# Main Cabin West Wall (x = -10.5, z: -8.0..+6.0)
+	_clad_stone_wall_span(
+		masonry_root, rng, stone_meshes, mats, false, -CABIN_HALF_W, -7.8, 5.8, CABIN_WALL_H,
+		[[-7.65, -4.95, 1.05, 3.05], [-4.45, -1.15, -0.1, 3.55], [0.35, 2.85, -0.1, 3.35], [3.25, 5.85, 1.05, 3.15]], 3
+	)
+	# Main Cabin East Wall (x = +10.5, z: -8.0..+6.0)
+	_clad_stone_wall_span(
+		masonry_root, rng, stone_meshes, mats, false, CABIN_HALF_W, -7.8, 5.8, CABIN_WALL_H,
+		[[-5.45, -2.15, -0.1, 3.45], [0.35, 4.10, -0.1, 4.60], [4.35, 6.20, 1.05, 3.05]], 4
+	)
+	# North Trophy Hall North Wall (z = -19.5, x: -9.0..+9.0)
+	_clad_stone_wall_span(
+		masonry_root, rng, stone_meshes, mats, true, -19.5, -8.8, 8.8, 5.4,
+		[[-8.65, -6.55, 1.15, 3.35], [6.55, 8.65, 1.15, 3.35]], 5
+	)
+	# North Trophy Hall West Wall (x = -9.5, z: -19.0..-9.0)
+	_clad_stone_wall_span(
+		masonry_root, rng, stone_meshes, mats, false, -9.5, -18.8, -9.1, 5.4,
+		[], 6
+	)
+	# North Trophy Hall East Wall (x = +9.5, z: -19.0..-9.0)
+	_clad_stone_wall_span(
+		masonry_root, rng, stone_meshes, mats, false, 9.5, -18.8, -9.1, 5.4,
+		[[-17.85, -15.15, 1.10, 3.35], [-13.25, -10.75, -0.1, 3.35]], 7
+	)
+
+	# 3. Heavy rough-hewn 3D stone lintels framing the main exterior windows
+	for wx in [-5.6, 5.6]:
+		var lmi: MeshInstance3D = MeshInstance3D.new()
+		lmi.mesh = lintel_m
+		lmi.set_surface_override_material(0, quoin_mat)
+		lmi.position = Vector3(wx, CABIN_FLOOR_Y + 3.04, CABIN_SOUTH_Z)
+		masonry_root.add_child(lmi)
+	for wz in [-6.3, 4.55]:
+		var lmi: MeshInstance3D = MeshInstance3D.new()
+		lmi.mesh = lintel_m
+		lmi.set_surface_override_material(0, quoin_mat)
+		lmi.position = Vector3(-CABIN_HALF_W, CABIN_FLOOR_Y + 2.98, wz)
+		lmi.rotation_degrees = Vector3(0.0, 90.0, 0.0)
+		lmi.scale = Vector3(0.86, 1.0, 1.0)
+		masonry_root.add_child(lmi)
+
+	# 4. Chunky protruding 3D fieldstone foundation boulders wrapping the exterior base
+	var base_runs: Array = [
+		{"along_x": true, "fixed": CABIN_SOUTH_Z + 0.35, "u0": -10.4, "u1": -6.9},
+		{"along_x": true, "fixed": CABIN_SOUTH_Z + 0.35, "u0": 6.9, "u1": 10.4},
+		{"along_x": false, "fixed": -CABIN_HALF_W - 0.32, "u0": -8.2, "u1": 0.1},
+		{"along_x": false, "fixed": -CABIN_HALF_W - 0.32, "u0": 3.0, "u1": 6.4},
+		{"along_x": false, "fixed": CABIN_HALF_W + 0.32, "u0": -2.0, "u1": 6.4},
+		{"along_x": true, "fixed": -19.82, "u0": -9.4, "u1": 9.4},
+		{"along_x": false, "fixed": -9.82, "u0": -19.2, "u1": -8.9},
+		{"along_x": false, "fixed": 9.82, "u0": -19.2, "u1": -13.5},
+	]
+	for br in base_runs:
+		var u: float = float(br["u0"])
+		var u_end: float = float(br["u1"])
+		var along_x: bool = bool(br["along_x"])
+		var fixed_v: float = float(br["fixed"])
+		while u < u_end:
+			var step_u: float = rng.randf_range(1.15, 1.55)
+			var u_mid: float = minf(u + step_u * 0.5, u_end)
+			var fmi: MeshInstance3D = MeshInstance3D.new()
+			fmi.mesh = found_rocks[rng.randi() % found_rocks.size()]
+			fmi.set_surface_override_material(0, base_rock_mat if rng.randf() < 0.6 else mats[rng.randi() % mats.size()])
+			fmi.position = Vector3(u_mid, rng.randf_range(0.18, 0.32), fixed_v) if along_x else Vector3(fixed_v, rng.randf_range(0.18, 0.32), u_mid)
+			fmi.rotation_degrees = Vector3(rng.randf_range(-5.0, 5.0), (0.0 if along_x else 90.0) + rng.randf_range(-12.0, 12.0), rng.randf_range(-5.0, 5.0))
+			fmi.scale = Vector3(rng.randf_range(0.85, 1.15), rng.randf_range(0.80, 1.12), rng.randf_range(0.82, 1.08))
+			masonry_root.add_child(fmi)
+			u += step_u
+
+
+func _clad_stone_wall_span(
+	parent: Node3D,
+	rng: RandomNumberGenerator,
+	stone_meshes: Array,
+	mats: Array,
+	along_x: bool,
+	fixed_coord: float,
+	u_start: float,
+	u_end: float,
+	wall_h: float,
+	cutouts: Array,
+	wall_id: int
+) -> void:
+	var row_h: float = 0.64
+	var rows: int = int(floor(wall_h / row_h))
+	for r in range(rows):
+		var y_local: float = 0.34 + float(r) * row_h
+		var u: float = u_start + (0.48 if (r % 2 == 1) else 0.0)
+		while u < u_end - 0.35:
+			var stone_w: float = rng.randf_range(1.02, 1.52)
+			var u_mid: float = u + stone_w * 0.5
+			if u_mid > u_end - 0.25:
+				break
+			var blocked: bool = false
+			for cut in cutouts:
+				if u_mid + stone_w * 0.44 > float(cut[0]) and u_mid - stone_w * 0.44 < float(cut[1]):
+					if y_local + row_h * 0.46 > float(cut[2]) and y_local - row_h * 0.46 < float(cut[3]):
+						blocked = true
+						break
+			if not blocked:
+				var mi: MeshInstance3D = MeshInstance3D.new()
+				mi.name = "Stone_%d_%d_%d" % [wall_id, r, int(round((u_mid + 40.0) * 10.0))]
+				mi.mesh = stone_meshes[rng.randi() % stone_meshes.size()]
+				mi.set_surface_override_material(0, mats[rng.randi() % mats.size()])
+				var depth_jitter: float = rng.randf_range(-0.07, 0.07)
+				if along_x:
+					mi.position = Vector3(u_mid, CABIN_FLOOR_Y + y_local + rng.randf_range(-0.025, 0.025), fixed_coord + depth_jitter)
+					mi.rotation_degrees = Vector3(rng.randf_range(-2.2, 2.2), rng.randf_range(-2.8, 2.8), rng.randf_range(-2.2, 2.2))
+				else:
+					mi.position = Vector3(fixed_coord + depth_jitter, CABIN_FLOOR_Y + y_local + rng.randf_range(-0.025, 0.025), u_mid)
+					mi.rotation_degrees = Vector3(rng.randf_range(-2.2, 2.2), 90.0 + rng.randf_range(-2.8, 2.8), rng.randf_range(-2.2, 2.2))
+				mi.scale = Vector3(
+					clampf(stone_w / 1.15, 0.78, 1.32),
+					rng.randf_range(0.92, 1.08),
+					rng.randf_range(0.92, 1.12)
+				)
+				parent.add_child(mi)
+			u += stone_w + rng.randf_range(0.02, 0.08)
 
 
 func _build_trophy_hall_wing() -> void:
@@ -972,11 +1304,11 @@ func _build_trophy_hall_wing() -> void:
 	th_root.name = "TrophyHallWing"
 	add_child(th_root)
 
-	var oak_floor_mat: StandardMaterial3D = CabinTextures.make_textured_mat("oak_planks", Color(0.44, 0.28, 0.16, 1.0), 0.50, 0.04, 0.78, 1.0)
-	var log_wall_mat: StandardMaterial3D = CabinTextures.make_textured_mat("cabin_logs", Color(0.36, 0.22, 0.12, 1.0), 0.42, 0.04, 0.84, 1.35)
-	var trim_timber_mat: StandardMaterial3D = CabinTextures.make_textured_mat("dark_timber", Color(0.24, 0.14, 0.08, 1.0), 0.55, 0.04, 0.86, 1.1)
-	var roof_mat: StandardMaterial3D = CabinTextures.make_textured_mat("roof_shingles", Color(0.20, 0.14, 0.13, 1.0), 0.48, 0.06, 0.88, 1.25)
-	var stone_mat: StandardMaterial3D = CabinTextures.make_textured_mat("river_stone", Color(0.34, 0.32, 0.36, 1.0), 0.46, 0.06, 0.88, 1.35)
+	var oak_floor_mat: StandardMaterial3D = CabinTextures.make_textured_mat("oak_planks", Color(0.42, 0.28, 0.17, 1.0), 0.50, 0.04, 0.78, 1.0)
+	var log_wall_mat: StandardMaterial3D = CabinTextures.make_textured_mat("river_stone", Color(0.24, 0.23, 0.25, 1.0), 0.56, 0.04, 0.92, 1.35)
+	var trim_timber_mat: StandardMaterial3D = CabinTextures.make_textured_mat("dark_timber", Color(0.24, 0.15, 0.09, 1.0), 0.55, 0.04, 0.86, 1.1)
+	var roof_mat: StandardMaterial3D = CabinTextures.make_textured_mat("river_stone", Color(0.24, 0.25, 0.29, 1.0), 0.54, 0.06, 0.74, 1.15)
+	var stone_mat: StandardMaterial3D = CabinTextures.make_textured_mat("mossy_stone", Color(0.40, 0.38, 0.37, 1.0), 0.48, 0.04, 0.86, 1.35)
 	var gold_mat: StandardMaterial3D = CabinTextures.make_textured_mat("brushed_metal", Color(0.92, 0.74, 0.28, 1.0), 1.4, 0.76, 0.32, 0.65)
 	var iron_mat: StandardMaterial3D = CabinTextures.make_textured_mat("brushed_metal", Color(0.20, 0.20, 0.25, 1.0), 1.6, 0.74, 0.40, 0.80)
 	var carpet_mat: StandardMaterial3D = CabinTextures.make_textured_mat("woven_fabric", Color(0.50, 0.12, 0.17, 1.0), 1.4, 0.02, 0.90, 0.95)
@@ -985,15 +1317,61 @@ func _build_trophy_hall_wing() -> void:
 	)
 
 	var wing_h: float = 5.4
+	var th_stone_floor: StandardMaterial3D = CabinTextures.make_textured_mat("mossy_stone", Color(0.32, 0.31, 0.34, 1.0), 0.58, 0.05, 0.80, 1.25)
 	LowPolyMeshes.add_detail(th_root, "TH_Foundation", LowPolyMeshes.beveled_block("th_v3_found", Vector3(19.4, 0.30, 11.4), 0.03), stone_mat, Vector3(0.0, 0.15, -14.0))
-	LowPolyMeshes.add_detail(th_root, "TH_Floor", LowPolyMeshes.beveled_block("th_v3_floor", Vector3(19.0, 0.06, 11.0), 0.01), oak_floor_mat, Vector3(0.0, CABIN_FLOOR_Y - 0.02, -14.0))
-	LowPolyMeshes.add_detail(th_root, "TH_Carpet", LowPolyMeshes.beveled_block("th_v3_carpet", Vector3(3.0, 0.04, 8.6), 0.01), carpet_mat, Vector3(0.0, CABIN_FLOOR_Y + 0.02, -12.6))
-	for sx in [-1.52, 1.52]:
-		LowPolyMeshes.add_detail(th_root, "TH_CTrim_%s" % str(sx), LowPolyMeshes.beveled_block("th_v3_ctrim", Vector3(0.12, 0.05, 8.68), 0.01), gold_mat, Vector3(sx, CABIN_FLOOR_Y + 0.025, -12.6))
+	LowPolyMeshes.add_detail(th_root, "TH_Floor", LowPolyMeshes.beveled_block("th_v4_stone_floor", Vector3(19.0, 0.06, 11.0), 0.01), th_stone_floor, Vector3(0.0, CABIN_FLOOR_Y - 0.03, -14.0))
+	LowPolyMeshes.add_detail(th_root, "TH_ParquetInset", LowPolyMeshes.beveled_block("th_v4_parquet", Vector3(15.6, 0.024, 7.8), 0.008), oak_floor_mat, Vector3(0.0, CABIN_FLOOR_Y + 0.002, -14.0))
+	LowPolyMeshes.add_detail(th_root, "TH_Carpet", LowPolyMeshes.beveled_block("th_v3_carpet", Vector3(2.90, 0.034, 8.6), 0.01), carpet_mat, Vector3(0.0, CABIN_FLOOR_Y + 0.018, -12.6))
+	for sx in [-1.42, 1.42]:
+		LowPolyMeshes.add_detail(th_root, "TH_CTrim_%s" % str(sx), LowPolyMeshes.beveled_block("th_v3_ctrim", Vector3(0.11, 0.042, 8.68), 0.01), gold_mat, Vector3(sx, CABIN_FLOOR_Y + 0.022, -12.6))
 
-	LowPolyMeshes.add_detail(th_root, "TH_WallN", LowPolyMeshes.beveled_block("th_v3_wn", Vector3(19.4, wing_h, 0.48), 0.03), log_wall_mat, Vector3(0.0, CABIN_FLOOR_Y + wing_h * 0.5, -19.5))
+	# Trophy Hall North Wall with TWO clear see-through panoramic windows flanking the Grand Dais (x = ±7.6)
+	var th_glass_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+		Color(0.76, 0.90, 1.0, 0.14), 0.10, 0.08, Color(0.55, 0.76, 0.95, 1.0), 0.06, true
+	)
+	th_glass_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	LowPolyMeshes.add_detail(th_root, "TH_WallNCenter", LowPolyMeshes.beveled_block("th_v4_wnc", Vector3(13.6, wing_h, 0.48), 0.03), log_wall_mat, Vector3(0.0, CABIN_FLOOR_Y + wing_h * 0.5, -19.5))
+	for nwx in [-7.6, 7.6]:
+		var ntag: String = "L" if nwx < 0.0 else "R"
+		var edge_x: float = -8.95 if nwx < 0.0 else 8.95
+		LowPolyMeshes.add_detail(th_root, "TH_WNEdge_%s" % ntag, LowPolyMeshes.beveled_block("th_v4_wne", Vector3(1.1, wing_h, 0.48), 0.03), log_wall_mat, Vector3(edge_x, CABIN_FLOOR_Y + wing_h * 0.5, -19.5))
+		LowPolyMeshes.add_detail(th_root, "TH_WNLow_%s" % ntag, LowPolyMeshes.beveled_block("th_v4_wnl", Vector3(1.6, 1.35, 0.48), 0.02), log_wall_mat, Vector3(nwx, CABIN_FLOOR_Y + 0.675, -19.5))
+		LowPolyMeshes.add_detail(th_root, "TH_WNUp_%s" % ntag, LowPolyMeshes.beveled_block("th_v4_wnu", Vector3(1.6, 2.35, 0.48), 0.02), log_wall_mat, Vector3(nwx, CABIN_FLOOR_Y + 4.225, -19.5))
+		LowPolyMeshes.add_detail(th_root, "TH_WNGlass_%s" % ntag, LowPolyMeshes.beveled_block("th_v4_wng", Vector3(1.6, 1.70, 0.06), 0.01), th_glass_mat, Vector3(nwx, CABIN_FLOOR_Y + 2.20, -19.5))
+		LowPolyMeshes.add_detail(th_root, "TH_WNMullV_%s" % ntag, LowPolyMeshes.beveled_block("th_v4_wnmv", Vector3(0.10, 1.74, 0.16), 0.01), trim_timber_mat, Vector3(nwx, CABIN_FLOOR_Y + 2.20, -19.5))
+		LowPolyMeshes.add_detail(th_root, "TH_WNSill_%s" % ntag, LowPolyMeshes.beveled_block("th_v4_wns", Vector3(1.86, 0.12, 0.64), 0.02), trim_timber_mat, Vector3(nwx, CABIN_FLOOR_Y + 1.34, -19.5))
+
 	LowPolyMeshes.add_detail(th_root, "TH_WallW", LowPolyMeshes.beveled_block("th_v3_ww", Vector3(0.48, wing_h, 11.4), 0.03), log_wall_mat, Vector3(-9.5, CABIN_FLOOR_Y + wing_h * 0.5, -14.0))
-	LowPolyMeshes.add_detail(th_root, "TH_WallE", LowPolyMeshes.beveled_block("th_v3_we", Vector3(0.48, wing_h, 11.4), 0.03), log_wall_mat, Vector3(9.5, CABIN_FLOOR_Y + wing_h * 0.5, -14.0))
+
+	# Trophy Hall East Wall (x = +9.5) with NEW Panoramic Window (z: -17.6..-15.4) & NEW East Garden Door (z: -13.0..-11.0)!
+	LowPolyMeshes.add_detail(th_root, "TH_WENorth", LowPolyMeshes.beveled_block("th_v4_wen", Vector3(0.48, wing_h, 1.9), 0.03), log_wall_mat, Vector3(9.5, CABIN_FLOOR_Y + wing_h * 0.5, -18.55))
+	LowPolyMeshes.add_detail(th_root, "TH_WEWinLow", LowPolyMeshes.beveled_block("th_v4_wewl", Vector3(0.48, 1.30, 2.2), 0.02), log_wall_mat, Vector3(9.5, CABIN_FLOOR_Y + 0.65, -16.5))
+	LowPolyMeshes.add_detail(th_root, "TH_WEWinUp", LowPolyMeshes.beveled_block("th_v4_wewu", Vector3(0.48, 2.35, 2.2), 0.02), log_wall_mat, Vector3(9.5, CABIN_FLOOR_Y + 4.225, -16.5))
+	LowPolyMeshes.add_detail(th_root, "TH_WEGlass", LowPolyMeshes.beveled_block("th_v4_weg", Vector3(0.06, 1.75, 2.20), 0.01), th_glass_mat, Vector3(9.5, CABIN_FLOOR_Y + 2.175, -16.5))
+	LowPolyMeshes.add_detail(th_root, "TH_WEMullV", LowPolyMeshes.beveled_block("th_v4_wemv", Vector3(0.16, 1.80, 0.10), 0.01), trim_timber_mat, Vector3(9.5, CABIN_FLOOR_Y + 2.175, -16.5))
+	LowPolyMeshes.add_detail(th_root, "TH_WEMullH", LowPolyMeshes.beveled_block("th_v4_wemh", Vector3(0.16, 0.10, 2.26), 0.01), trim_timber_mat, Vector3(9.5, CABIN_FLOOR_Y + 2.175, -16.5))
+	LowPolyMeshes.add_detail(th_root, "TH_WESill", LowPolyMeshes.beveled_block("th_v4_wes", Vector3(0.66, 0.12, 2.48), 0.02), trim_timber_mat, Vector3(9.5, CABIN_FLOOR_Y + 1.29, -16.5))
+	LowPolyMeshes.add_detail(th_root, "TH_WEMid", LowPolyMeshes.beveled_block("th_v4_wem", Vector3(0.48, wing_h, 2.4), 0.03), log_wall_mat, Vector3(9.5, CABIN_FLOOR_Y + wing_h * 0.5, -14.2))
+	LowPolyMeshes.add_detail(th_root, "TH_WEDoorHdr", LowPolyMeshes.beveled_block("th_v4_wedh", Vector3(0.48, 2.50, 2.0), 0.02), log_wall_mat, Vector3(9.5, CABIN_FLOOR_Y + 4.15, -12.0))
+	LowPolyMeshes.add_detail(th_root, "TH_WESouth", LowPolyMeshes.beveled_block("th_v4_wes2", Vector3(0.48, wing_h, 2.5), 0.03), log_wall_mat, Vector3(9.5, CABIN_FLOOR_Y + wing_h * 0.5, -9.75))
+
+	# NEW Door #3: Hinged Trophy Hall East Garden Door (x = +9.5, z: -13.0..-11.0) + Exterior Oak Steps
+	for edz in [-13.0, -11.0]:
+		LowPolyMeshes.add_detail(th_root, "EDoorJamb_%s" % str(edz), LowPolyMeshes.lathe("hc_v4_wdj", [Vector3(0.13, 0.0, 0.85), Vector3(0.11, 2.70, 1.0), Vector3(0.16, 2.86, 1.06)], 8), trim_timber_mat, Vector3(9.5, CABIN_FLOOR_Y, edz))
+	LowPolyMeshes.add_detail(th_root, "EDoorArch", LowPolyMeshes.arch_ring("hc_v4_eda", 2.0, 0.42, 0.16, 0.58, 8, true), trim_timber_mat, Vector3(9.5, CABIN_FLOOR_Y + 2.70, -12.0), Vector3(0.0, 90.0, 0.0))
+	var eg_door_mat: StandardMaterial3D = CabinTextures.make_textured_mat("carved_door", Color(0.46, 0.28, 0.18, 1.0), 0.52, 0.06, 0.72, 1.15)
+	_east_garden_door_pivot = Node3D.new()
+	_east_garden_door_pivot.name = "EastGardenDoorPivot"
+	_east_garden_door_pivot.position = Vector3(9.5, CABIN_FLOOR_Y, -12.96)
+	th_root.add_child(_east_garden_door_pivot)
+	LowPolyMeshes.add_detail(_east_garden_door_pivot, "DoorSlab", LowPolyMeshes.beveled_block("hc_v4_wd_slab", Vector3(0.16, 2.82, 1.92), 0.03), eg_door_mat, Vector3(0.0, 1.42, 0.96))
+	LowPolyMeshes.add_detail(_east_garden_door_pivot, "StrapHi", LowPolyMeshes.beveled_block("hc_v4_wd_st", Vector3(0.20, 0.10, 1.40), 0.015), iron_mat, Vector3(0.0, 2.18, 0.72))
+	LowPolyMeshes.add_detail(_east_garden_door_pivot, "StrapLo", LowPolyMeshes.beveled_block("hc_v4_wd_st", Vector3(0.20, 0.10, 1.40), 0.015), iron_mat, Vector3(0.0, 0.62, 0.72))
+	LowPolyMeshes.add_detail(_east_garden_door_pivot, "HandleOut", LowPolyMeshes.crystal("hc_dhandle", 0.09, 0.20, 6), gold_mat, Vector3(0.14, 1.32, 1.66))
+	LowPolyMeshes.add_detail(_east_garden_door_pivot, "HandleIn", LowPolyMeshes.crystal("hc_dhandle", 0.09, 0.20, 6), gold_mat, Vector3(-0.14, 1.32, 1.66))
+	LowPolyMeshes.add_detail(th_root, "EStepTop", LowPolyMeshes.beveled_block("hc_v4_est", Vector3(0.56, 0.22, 2.4), 0.02), oak_floor_mat, Vector3(9.92, 0.19, -12.0))
+	LowPolyMeshes.add_detail(th_root, "EStepMid", LowPolyMeshes.beveled_block("hc_v4_esm", Vector3(0.56, 0.14, 2.5), 0.02), oak_floor_mat, Vector3(10.42, 0.11, -12.0))
+	LowPolyMeshes.add_detail(th_root, "EStepBot", LowPolyMeshes.beveled_block("hc_v4_esb", Vector3(0.58, 0.08, 2.6), 0.02), oak_floor_mat, Vector3(10.90, 0.04, -12.0))
 
 	# Peaked roof & exposed timber rafters
 	var rslab_m: ArrayMesh = LowPolyMeshes.beveled_block("th_v3_roof_slab", Vector3(11.4, 0.30, 12.6), 0.04)
@@ -1201,9 +1579,10 @@ func _build_fireplace() -> void:
 	var smoke: CPUParticles3D = CPUParticles3D.new()
 	smoke.name = "ChimneySmoke"
 	smoke.position = Vector3(0.72, 8.5, 0.0)
-	smoke.amount = 18
+	smoke.amount = 8 if GameState.is_mobile_platform() else 18
 	smoke.lifetime = 3.8
 	smoke.preprocess = 1.5
+	smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	smoke.direction = Vector3(0.18, 1.0, 0.10)
 	smoke.spread = 18.0
 	smoke.gravity = Vector3(0.12, 0.32, 0.0)
@@ -1211,7 +1590,11 @@ func _build_fireplace() -> void:
 	smoke.initial_velocity_max = 1.15
 	var s_mesh: BoxMesh = BoxMesh.new()
 	s_mesh.size = Vector3(0.42, 0.42, 0.42)
-	s_mesh.material = LowPolyMeshes.make_mat(Color(0.58, 0.60, 0.66, 0.38), 0.0, 0.95, Color.BLACK, 0.0, true)
+	var s_mat: StandardMaterial3D = StandardMaterial3D.new()
+	s_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	s_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	s_mat.albedo_color = Color(0.58, 0.60, 0.66, 0.36)
+	s_mesh.material = s_mat
 	smoke.mesh = s_mesh
 	fp_root.add_child(smoke)
 
@@ -1395,26 +1778,167 @@ func _build_magical_details() -> void:
 		Color(0.82, 0.46, 1.0, 1.0), 0.05, 0.30, Color(0.72, 0.32, 0.98, 1.0), 2.0
 	)
 
-	# 1. Inlaid Arcane Starlight Medallion in the center of the Main Cabin Hall
-	var med_pos: Vector3 = Vector3(0.0, CABIN_FLOOR_Y + 0.044, -1.0)
+	# 1. Grand Redesigned Center Emblem — "Sovereign's Starlight Compass & Runic Sanctum"
+	#    Multi-layered octagonal obsidian & carved granite sanctuary ring, 8 rough-hewn keystone
+	#    compass markers, dual counter-rotating forged-gold astrolabe rings, 8-pointed gilded
+	#    heraldic starburst, hovering faceted starlight heart crystal & rising arcane motes!
+	var med_root: Node3D = Node3D.new()
+	med_root.name = "SovereignCenterEmblem"
+	med_root.position = Vector3(0.0, CABIN_FLOOR_Y + 0.024, -1.0)
+	magic_root.add_child(med_root)
+
+	var obsidian_mat: StandardMaterial3D = CabinTextures.make_textured_mat("river_stone", Color(0.12, 0.13, 0.18, 1.0), 1.3, 0.24, 0.36, 0.90)
+	var granite_mat: StandardMaterial3D = CabinTextures.make_textured_mat("mossy_stone", Color(0.38, 0.37, 0.39, 1.0), 1.1, 0.06, 0.80, 1.15)
+	var rose_gold_mat: StandardMaterial3D = CabinTextures.make_textured_mat("brushed_metal", Color(0.96, 0.66, 0.34, 1.0), 1.8, 0.88, 0.22, 0.55)
+	var rune_gold: StandardMaterial3D = LowPolyMeshes.make_mat(
+		Color(1.0, 0.88, 0.44, 0.96), 0.24, 0.16, Color(1.0, 0.76, 0.22, 1.0), 2.6, true
+	)
+	_emblem_rune_mat = rune_cyan
+
+	# Stepped octagonal dark obsidian & carved granite plinth base (flush, walkable)
 	LowPolyMeshes.add_detail(
-		magic_root, "ArcaneOuterRing",
-		LowPolyMeshes.lathe("hc_v3_med_ring", [Vector3(1.18, -0.012, 0.92), Vector3(1.18, 0.012, 1.08)], 12),
-		gold_mat, med_pos
+		med_root, "SanctumBaseStone",
+		LowPolyMeshes.lathe("hc_v4_em_base", [Vector3(2.38, -0.020, 0.84), Vector3(2.30, 0.014, 1.06)], 8),
+		granite_mat, Vector3.ZERO
 	)
 	LowPolyMeshes.add_detail(
-		magic_root, "ArcaneInnerDisk",
-		LowPolyMeshes.lathe("hc_v3_med_disk", [Vector3(0.96, -0.010, 0.94), Vector3(0.96, 0.014, 1.08)], 12),
-		CabinTextures.make_textured_mat("river_stone", Color(0.14, 0.14, 0.24, 1.0), 1.4, 0.18, 0.60, 0.80),
-		med_pos
+		med_root, "SanctumObsidianWell",
+		LowPolyMeshes.lathe("hc_v4_em_well", [Vector3(2.08, -0.014, 0.86), Vector3(2.02, 0.020, 1.08)], 16),
+		obsidian_mat, Vector3.ZERO
 	)
-	var star_arm_m: ArrayMesh = LowPolyMeshes.beveled_block("hc_v3_star_arm", Vector3(0.14, 0.032, 1.72), 0.008)
-	for si in range(4):
+
+	# 8 Sculpted 3D rough-hewn stone compass keystones around the outer octagonal border + glowing corner runes
+	var keystone_m: ArrayMesh = LowPolyMeshes.rough_hewn_stone("hc_v4_em_keyst", Vector3(0.46, 0.068, 0.34), 1451, 0.12)
+	var pip_gem_m: ArrayMesh = LowPolyMeshes.crystal("hc_v4_em_pip", 0.065, 0.12, 6)
+	for ki in range(8):
+		var ka: float = float(ki) * (TAU / 8.0)
+		var is_cardinal: bool = (ki % 2 == 0)
+		var k_pos: Vector3 = Vector3(sin(ka) * 2.24, 0.018, cos(ka) * 2.24)
 		LowPolyMeshes.add_detail(
-			magic_root, "ArcaneStar_%d" % si, star_arm_m,
-			rune_cyan if (si % 2 == 0) else gold_mat,
-			med_pos + Vector3(0.0, 0.010, 0.0), Vector3(0.0, float(si) * 45.0, 0.0)
+			med_root, "CompassKeystone_%d" % ki, keystone_m,
+			granite_mat, k_pos, Vector3(0.0, rad_to_deg(ka), 0.0),
+			Vector3(1.18 if is_cardinal else 0.88, 1.0, 1.0)
 		)
+		LowPolyMeshes.add_detail(
+			med_root, "CompassPip_%d" % ki, pip_gem_m,
+			rune_gold if is_cardinal else rune_cyan,
+			Vector3(sin(ka) * 2.18, 0.056, cos(ka) * 2.18),
+			Vector3(0.0, rad_to_deg(ka), 0.0),
+			Vector3(1.1, 0.45, 1.1)
+		)
+
+	# Outer Rotating Forged-Gold Astrolabe Ring (16 gilded compass teeth + 8 glowing sapphire rune arcs)
+	_emblem_outer_ring = Node3D.new()
+	_emblem_outer_ring.name = "EmblemOuterAstrolabe"
+	_emblem_outer_ring.position = Vector3(0.0, 0.024, 0.0)
+	med_root.add_child(_emblem_outer_ring)
+
+	var arc_gold_m: ArrayMesh = LowPolyMeshes.beveled_block("hc_v4_em_arcg", Vector3(0.76, 0.026, 0.14), 0.008)
+	var arc_rune_m: ArrayMesh = LowPolyMeshes.beveled_block("hc_v4_em_arcr", Vector3(0.56, 0.022, 0.07), 0.006)
+	var tooth_m: ArrayMesh = LowPolyMeshes.beveled_block("hc_v4_em_tooth", Vector3(0.11, 0.032, 0.18), 0.006)
+	for ai in range(16):
+		var aa: float = float(ai) * (TAU / 16.0)
+		LowPolyMeshes.add_detail(
+			_emblem_outer_ring, "OuterArc_%d" % ai, arc_gold_m, gold_mat,
+			Vector3(sin(aa) * 1.88, 0.0, cos(aa) * 1.88), Vector3(0.0, rad_to_deg(aa), 0.0)
+		)
+		LowPolyMeshes.add_detail(
+			_emblem_outer_ring, "OuterTooth_%d" % ai, tooth_m, rose_gold_mat,
+			Vector3(sin(aa) * 1.98, 0.004, cos(aa) * 1.98), Vector3(0.0, rad_to_deg(aa), 0.0)
+		)
+		if ai % 2 == 0:
+			LowPolyMeshes.add_detail(
+				_emblem_outer_ring, "OuterRune_%d" % ai, arc_rune_m, rune_cyan,
+				Vector3(sin(aa) * 1.72, 0.004, cos(aa) * 1.72), Vector3(0.0, rad_to_deg(aa), 0.0)
+			)
+
+	# Inner Counter-Rotating Filigree Rose-Gold & Violet Arcane Ring
+	_emblem_inner_ring = Node3D.new()
+	_emblem_inner_ring.name = "EmblemInnerFiligree"
+	_emblem_inner_ring.position = Vector3(0.0, 0.028, 0.0)
+	med_root.add_child(_emblem_inner_ring)
+
+	var inner_seg_m: ArrayMesh = LowPolyMeshes.beveled_block("hc_v4_em_inseg", Vector3(0.62, 0.024, 0.09), 0.006)
+	var inner_gem_m: ArrayMesh = LowPolyMeshes.crystal("hc_v4_em_ingem", 0.08, 0.16, 4)
+	for ii in range(12):
+		var ia: float = float(ii) * (TAU / 12.0)
+		LowPolyMeshes.add_detail(
+			_emblem_inner_ring, "InnerSeg_%d" % ii, inner_seg_m, rose_gold_mat,
+			Vector3(sin(ia) * 1.24, 0.0, cos(ia) * 1.24), Vector3(0.0, rad_to_deg(ia), 0.0)
+		)
+		if ii % 3 == 0:
+			LowPolyMeshes.add_detail(
+				_emblem_inner_ring, "InnerShard_%d" % ii, inner_gem_m, rune_violet,
+				Vector3(sin(ia) * 1.24, 0.018, cos(ia) * 1.24), Vector3(90.0, rad_to_deg(ia), 0.0), Vector3(1.0, 1.0, 0.4)
+			)
+
+	# Sculpted 8-Pointed Heraldic Starburst Crest (4 Forged-Gold Cardinal Spears + 4 Sapphire-Violet Diagonal Rays)
+	var cardinal_blade_m: ArrayMesh = LowPolyMeshes.sword_blade("hc_v4_em_cblade", 1.56, 0.24, 0.048, 0.34, 0.0, 1.25)
+	var diag_ray_m: ArrayMesh = LowPolyMeshes.sword_blade("hc_v4_em_dray", 1.18, 0.16, 0.038, 0.38, 0.0, 1.15)
+	for ci in range(4):
+		var ca: float = float(ci) * 90.0
+		var rad: float = deg_to_rad(ca)
+		LowPolyMeshes.add_detail(
+			med_root, "HeraldicSpear_%d" % ci, cardinal_blade_m, gold_mat,
+			Vector3(sin(rad) * 0.92, 0.034, cos(rad) * 0.92), Vector3(0.0, ca + 180.0, 0.0)
+		)
+		var da: float = ca + 45.0
+		var drad: float = deg_to_rad(da)
+		LowPolyMeshes.add_detail(
+			med_root, "ArcaneRay_%d" % ci, diag_ray_m, rune_cyan if (ci % 2 == 0) else rune_violet,
+			Vector3(sin(drad) * 0.72, 0.032, cos(drad) * 0.72), Vector3(0.0, da + 180.0, 0.0)
+		)
+
+	# Raised Sculpted Central Medallion Boss + Hovering Spinning Starlight Heart Crystal
+	LowPolyMeshes.add_detail(
+		med_root, "CenterBossRing",
+		LowPolyMeshes.lathe("hc_v4_em_bossr", [Vector3(0.46, 0.0, 0.88), Vector3(0.38, 0.052, 1.10)], 12),
+		gold_mat, Vector3(0.0, 0.022, 0.0)
+	)
+	LowPolyMeshes.add_detail(
+		med_root, "CenterBossWell",
+		LowPolyMeshes.lathe("hc_v4_em_bossw", [Vector3(0.30, 0.0, 0.90), Vector3(0.28, 0.058, 1.12)], 12),
+		rune_gold, Vector3(0.0, 0.024, 0.0)
+	)
+	_emblem_core_gem = Node3D.new()
+	_emblem_core_gem.name = "CenterStarlightHeart"
+	_emblem_core_gem.position = Vector3(0.0, 0.22, 0.0)
+	med_root.add_child(_emblem_core_gem)
+	LowPolyMeshes.add_detail(_emblem_core_gem, "HeartCore", LowPolyMeshes.crystal("hc_v4_em_heart", 0.14, 0.34, 6), rune_cyan, Vector3.ZERO)
+	LowPolyMeshes.add_detail(_emblem_core_gem, "HeartRing", LowPolyMeshes.lathe("hc_v4_em_hring", [Vector3(0.20, -0.015, 0.9), Vector3(0.20, 0.015, 1.1)], 12), gold_mat, Vector3.ZERO, Vector3(24.0, 0.0, 18.0))
+
+	# Soft rising Starlight Motes drifting upward from the Sovereign Center Emblem
+	var emblem_motes: CPUParticles3D = CPUParticles3D.new()
+	emblem_motes.name = "EmblemStarlightMotes"
+	emblem_motes.position = Vector3(0.0, 0.08, 0.0)
+	emblem_motes.amount = 12 if GameState.is_mobile_platform() else 24
+	emblem_motes.lifetime = 3.2
+	emblem_motes.preprocess = 1.6
+	emblem_motes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	emblem_motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	emblem_motes.emission_ring_axis = Vector3(0.0, 1.0, 0.0)
+	emblem_motes.emission_ring_radius = 1.75
+	emblem_motes.emission_ring_inner_radius = 0.25
+	emblem_motes.emission_ring_height = 0.08
+	emblem_motes.direction = Vector3(0.0, 1.0, 0.0)
+	emblem_motes.spread = 12.0
+	emblem_motes.gravity = Vector3(0.0, 0.04, 0.0)
+	emblem_motes.initial_velocity_min = 0.18
+	emblem_motes.initial_velocity_max = 0.42
+	emblem_motes.scale_amount_min = 0.65
+	emblem_motes.scale_amount_max = 1.25
+	var mote_mesh: SphereMesh = SphereMesh.new()
+	mote_mesh.radius = 0.028
+	mote_mesh.height = 0.056
+	mote_mesh.radial_segments = 8
+	mote_mesh.rings = 4
+	var mote_mat: StandardMaterial3D = StandardMaterial3D.new()
+	mote_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mote_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mote_mat.albedo_color = Color(1.0, 0.88, 0.46, 0.90)
+	mote_mesh.material = mote_mat
+	emblem_motes.mesh = mote_mesh
+	med_root.add_child(emblem_motes)
 
 	# 2. Floating Enchanted Candles gently bobbing under the cabin & Trophy Hall rafters
 	var fc_wax_m: ArrayMesh = LowPolyMeshes.lathe("hc_v3_fc_wax", [Vector3(0.042, 0.0, 0.88), Vector3(0.036, 0.28, 1.04)], 6)
@@ -1490,9 +2014,10 @@ func _build_magical_details() -> void:
 	var wisps: CPUParticles3D = CPUParticles3D.new()
 	wisps.name = "CabinFairyWisps"
 	wisps.position = Vector3(0.0, 1.8, 11.2)
-	wisps.amount = 34
+	wisps.amount = 14 if GameState.is_mobile_platform() else 34
 	wisps.lifetime = 5.2
 	wisps.preprocess = 2.0
+	wisps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	wisps.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	wisps.emission_box_extents = Vector3(11.0, 1.8, 5.2)
 	wisps.direction = Vector3(0.0, 1.0, 0.0)
@@ -1501,8 +2026,12 @@ func _build_magical_details() -> void:
 	wisps.initial_velocity_min = 0.12
 	wisps.initial_velocity_max = 0.34
 	var w_mesh: ArrayMesh = LowPolyMeshes.crystal("hc_v3_wisp_mote", 0.045, 0.11, 4)
-	w_mesh.surface_set_material(0, rune_cyan)
+	var w_mat: StandardMaterial3D = StandardMaterial3D.new()
+	w_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	w_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	w_mat.albedo_color = Color(0.52, 0.94, 1.0, 0.88)
 	wisps.mesh = w_mesh
+	wisps.material_override = w_mat
 	magic_root.add_child(wisps)
 
 
@@ -1510,9 +2039,10 @@ func _build_ambient_embers() -> void:
 	var embers: CPUParticles3D = CPUParticles3D.new()
 	embers.name = "HallEmbers"
 	embers.position = Vector3(0.0, 1.15, -2.0)
-	embers.amount = 52
+	embers.amount = 20 if GameState.is_mobile_platform() else 52
 	embers.lifetime = 4.8
 	embers.preprocess = 1.8
+	embers.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	embers.emission_box_extents = Vector3(8.6, 0.8, 6.2)
 	embers.direction = Vector3(0.0, 1.0, 0.0)
@@ -1521,13 +2051,13 @@ func _build_ambient_embers() -> void:
 	embers.initial_velocity_min = 0.20
 	embers.initial_velocity_max = 0.56
 
-	var e_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
-		Color(1.0, 0.86, 0.46, 0.78), 0.0, 0.25,
-		Color(1.0, 0.72, 0.30, 1.0), 2.8, true
-	)
+	var e_mat: StandardMaterial3D = StandardMaterial3D.new()
+	e_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	e_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	e_mat.albedo_color = Color(1.0, 0.84, 0.44, 0.78)
 	var mote: ArrayMesh = LowPolyMeshes.crystal("hc_v3_ember_mote", 0.036, 0.09, 4)
-	mote.surface_set_material(0, e_mat)
 	embers.mesh = mote
+	embers.material_override = e_mat
 	add_child(embers)
 
 
@@ -1644,15 +2174,19 @@ func _build_achievements_wall() -> void:
 	_achievements_wall_root.add_child(_achievement_plaques_root)
 
 
-func refresh_trophies() -> void:
+func refresh_trophies(force: bool = false) -> void:
+	var sig: String = "%s|%s" % [str(GameState.kill_counts), str(GameState.unlocked_achievements)]
+	if not force and sig == _last_trophy_sig and not _last_trophy_sig.is_empty():
+		return
+	_last_trophy_sig = sig
+
 	for bid in _pedestals.keys():
 		var info: Dictionary = _pedestals[bid]
 		var pivot: Node3D = info["trophy_pivot"]
 		var lbl: Label3D = info["label"]
 		var accent: Color = info["accent"]
 
-		for child in pivot.get_children():
-			child.queue_free()
+		_clear_children(pivot)
 
 		var kills: int = GameState.get_kill_count(bid)
 		var unlocked: bool = kills > 0
@@ -1674,9 +2208,39 @@ func refresh_trophies() -> void:
 	_rebuild_interactables()
 
 
-func refresh_cabin_visuals() -> void:
+func request_refresh_cabin_visuals() -> void:
+	if _refresh_queued:
+		return
+	_refresh_queued = true
+	call_deferred("_flush_cabin_visuals")
+
+
+func _flush_cabin_visuals() -> void:
+	_refresh_queued = false
+	refresh_cabin_visuals()
+
+
+func _compute_cabin_visual_sig() -> String:
+	var gold_bucket: int = 0
+	for thr in [50, 150, 350, 700, 1200, 2000]:
+		if GameState.banked_gold >= thr:
+			gold_bucket += 1
+	return "%s|%s|%d|%s|%s" % [
+		str(GameState.owned_cabin_upgrades),
+		str(GameState.placed_cabin_furniture),
+		gold_bucket,
+		GameState.equipped_cape,
+		GameState.equipped_aura,
+	]
+
+
+func refresh_cabin_visuals(force: bool = false) -> void:
 	if _is_refreshing or _dynamic_wing_root == null:
 		return
+	var sig: String = _compute_cabin_visual_sig()
+	if not force and sig == _last_cabin_sig and not _last_cabin_sig.is_empty():
+		return
+	_last_cabin_sig = sig
 	_is_refreshing = true
 
 	_animated_flames.clear()
@@ -1700,8 +2264,7 @@ func refresh_cabin_visuals() -> void:
 	_rebuild_armory_wing(has_wing)
 	_rebuild_treasure_vault()
 
-	for child in _dynamic_upgrades_root.get_children():
-		child.queue_free()
+	_clear_children(_dynamic_upgrades_root)
 	var up_res: Dictionary = CabinFurnitureBuilder.build_cabin_upgrade_visuals(
 		_dynamic_upgrades_root, has_hearth, has_chandelier, has_timber, has_lanterns, has_blessing
 	)
@@ -1712,8 +2275,7 @@ func refresh_cabin_visuals() -> void:
 	if _central_ceiling_light:
 		_central_ceiling_light.light_energy = 4.0 if has_chandelier else 2.9
 
-	for child in _dynamic_furniture_root.get_children():
-		child.queue_free()
+	_clear_children(_dynamic_furniture_root)
 	for entry in GameState.CABIN_FURNITURE:
 		var fid: String = str(entry["id"])
 		if not GameState.is_cabin_furniture_placed(fid):
@@ -1735,22 +2297,22 @@ func refresh_cabin_visuals() -> void:
 		if anim.has("lute"):
 			_lute_pivot = anim["lute"]
 
-	for child in _dynamic_wardrobe_root.get_children():
-		child.queue_free()
+	_clear_children(_dynamic_wardrobe_root)
 	var wd: Dictionary = CabinFurnitureBuilder.build_wardrobe_stand(_dynamic_wardrobe_root, Vector3(-4.2, CABIN_FLOOR_Y, 5.45))
 	_wardrobe_colliders = wd.get("colliders", [])
 	_wardrobe_interactables = wd.get("interactables", [])
 
 	_rebuild_colliders()
 	_rebuild_interactables()
+	if GameState.is_mobile_platform():
+		_update_mobile_light_budget()
 	_is_refreshing = false
 
 
 func _rebuild_treasure_vault() -> void:
 	if _dynamic_vault_root == null:
 		return
-	for child in _dynamic_vault_root.get_children():
-		child.queue_free()
+	_clear_children(_dynamic_vault_root)
 	var tier: int = GameState.get_treasure_vault_tier()
 	var v_res: Dictionary = CabinFurnitureBuilder.build_treasure_vault_room(
 		_dynamic_vault_root, tier, GameState.banked_gold
@@ -1761,27 +2323,28 @@ func _rebuild_treasure_vault() -> void:
 	if _vault_light:
 		var cx: float = -10.5 + (_vault_west_x + 10.5) * 0.5
 		_vault_light.position = Vector3(cx, 3.6, -2.8)
-		_vault_light.omni_range = 14.0 + float(tier) * 3.8
+		var raw_range: float = 14.0 + float(tier) * 3.8
+		_vault_light.omni_range = minf(raw_range, 16.5) if GameState.is_mobile_platform() else raw_range
 		_vault_light.light_energy = 2.6 + float(tier - 1) * 0.45
 
 
 func _rebuild_armory_wing(unlocked: bool) -> void:
-	for child in _dynamic_wing_root.get_children():
-		child.queue_free()
+	_clear_children(_dynamic_wing_root)
 	_armory_forge_colliders.clear()
 	_armory_forge_interactables.clear()
 
-	var log_wall_mat: StandardMaterial3D = CabinTextures.make_textured_mat("cabin_logs", Color(0.38, 0.23, 0.13, 1.0), 0.42, 0.04, 0.84, 1.35)
-	var forge_floor_mat: StandardMaterial3D = CabinTextures.make_textured_mat("river_stone", Color(0.22, 0.21, 0.24, 1.0), 0.48, 0.10, 0.88, 1.40)
-	var forge_wall_mat: StandardMaterial3D = CabinTextures.make_textured_mat("river_stone", Color(0.24, 0.22, 0.25, 1.0), 0.46, 0.08, 0.90, 1.45)
-	var roof_mat: StandardMaterial3D = CabinTextures.make_textured_mat("roof_shingles", Color(0.18, 0.13, 0.12, 1.0), 0.48, 0.06, 0.88, 1.25)
+	var log_wall_mat: StandardMaterial3D = CabinTextures.make_textured_mat("river_stone", Color(0.25, 0.24, 0.26, 1.0), 0.56, 0.04, 0.90, 1.35)
+	var forge_floor_mat: StandardMaterial3D = CabinTextures.make_textured_mat("mossy_stone", Color(0.24, 0.23, 0.26, 1.0), 0.48, 0.08, 0.88, 1.40)
+	var forge_wall_mat: StandardMaterial3D = CabinTextures.make_textured_mat("river_stone", Color(0.28, 0.26, 0.29, 1.0), 0.46, 0.06, 0.90, 1.45)
+	var roof_mat: StandardMaterial3D = CabinTextures.make_textured_mat("river_stone", Color(0.22, 0.23, 0.27, 1.0), 0.52, 0.06, 0.78, 1.25)
 	var stone_mat: StandardMaterial3D = CabinTextures.make_textured_mat("river_stone", Color(0.30, 0.28, 0.32, 1.0), 0.46, 0.08, 0.88, 1.35)
 	var trim_timber_mat: StandardMaterial3D = CabinTextures.make_textured_mat("dark_timber", Color(0.20, 0.13, 0.09, 1.0), 0.55, 0.04, 0.88, 1.2)
 	var gold_mat: StandardMaterial3D = CabinTextures.make_textured_mat("brushed_metal", Color(0.92, 0.74, 0.28, 1.0), 1.5, 0.78, 0.28, 0.65)
 	var iron_mat: StandardMaterial3D = CabinTextures.make_textured_mat("brushed_metal", Color(0.20, 0.20, 0.25, 1.0), 1.6, 0.76, 0.40, 0.85)
 	var glass_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
-		Color(0.54, 0.52, 0.60, 0.36), 0.12, 0.18, Color(0.40, 0.36, 0.48, 1.0), 0.35, true
+		Color(0.76, 0.90, 1.0, 0.14), 0.10, 0.08, Color(0.50, 0.72, 0.90, 1.0), 0.05, true
 	)
+	glass_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 
 	if not unlocked:
 		LowPolyMeshes.add_detail(
@@ -1938,9 +2501,13 @@ func _rebuild_colliders() -> void:
 	for r in _static_colliders:
 		_all_colliders.append(r)
 
-	# Hinged front door blocks the doorway when closed
+	# Hinged doors block their doorways when closed
 	if not _front_door_open:
 		_all_colliders.append(Rect2(-1.3, 6.28, 2.6, 0.48))
+	if not _west_door_open:
+		_all_colliders.append(Rect2(-10.82, 0.6, 0.60, 2.0))
+	if not _east_garden_door_open:
+		_all_colliders.append(Rect2(9.22, -13.0, 0.56, 2.0))
 
 	# East Armory Wing colliders
 	if GameState.has_cabin_upgrade("cabin_second_wing"):
@@ -1955,7 +2522,7 @@ func _rebuild_colliders() -> void:
 		var p: Vector3 = _pedestals[bid]["pos"]
 		_all_colliders.append(Rect2(p.x - 0.72, p.z - 0.72, 1.44, 1.44))
 
-	for arr in [_furn_colliders, _wardrobe_colliders, _quest_colliders, _stash_colliders, _vault_colliders, _armory_forge_colliders, _shop_colliders, _waygate_colliders]:
+	for arr in [_furn_colliders, _wardrobe_colliders, _quest_colliders, _stash_colliders, _vault_colliders, _armory_forge_colliders, _shop_colliders, _waygate_colliders, _barrier_colliders, _camp_colliders]:
 		for r in arr:
 			_all_colliders.append(r)
 
@@ -1970,6 +2537,24 @@ func _rebuild_interactables() -> void:
 		"kind": "front_door",
 		"title": "Cabin Front Door",
 		"prompt": "Close Cabin Door" if _front_door_open else "Open Cabin Door",
+	})
+
+	_all_interactables.append({
+		"id": "west_door",
+		"pos": Vector3(-CABIN_HALF_W, CABIN_FLOOR_Y + 1.35, 1.6),
+		"radius": 2.9,
+		"kind": "west_door",
+		"title": "West Camp Side Door",
+		"prompt": "Close West Door" if _west_door_open else "Open West Door",
+	})
+
+	_all_interactables.append({
+		"id": "east_garden_door",
+		"pos": Vector3(9.5, CABIN_FLOOR_Y + 1.35, -12.0),
+		"radius": 2.9,
+		"kind": "east_garden_door",
+		"title": "Trophy Hall East Door",
+		"prompt": "Close East Door" if _east_garden_door_open else "Open East Door",
 	})
 
 	_all_interactables.append({
@@ -2036,7 +2621,7 @@ func _rebuild_interactables() -> void:
 				"prompt": "Inspect %s" % str(def.get("name", "Slain Foes")),
 			})
 
-	for arr in [_furn_interactables, _wardrobe_interactables, _quest_interactables, _stash_interactables, _vault_interactables, _armory_forge_interactables, _shop_info.get("interactables", []), _waygate_info.get("interactables", [])]:
+	for arr in [_furn_interactables, _wardrobe_interactables, _quest_interactables, _stash_interactables, _vault_interactables, _armory_forge_interactables, _shop_info.get("interactables", []), _waygate_info.get("interactables", []), _camp_interactables]:
 		for item in arr:
 			_all_interactables.append(item)
 
@@ -2044,8 +2629,7 @@ func _rebuild_interactables() -> void:
 func _rebuild_achievement_plaques() -> void:
 	if _achievement_plaques_root == null:
 		return
-	for child in _achievement_plaques_root.get_children():
-		child.queue_free()
+	_clear_children(_achievement_plaques_root)
 	_achievement_gem_pivots.clear()
 
 	var obsidian_mat: StandardMaterial3D = CabinTextures.make_textured_mat("river_stone", Color(0.12, 0.11, 0.18, 1.0), 1.4, 0.18, 0.74, 0.90)
@@ -2221,8 +2805,7 @@ func _build_boss_trophy_sculpture(parent: Node3D, boss_id: String, unlocked: boo
 func _rebuild_kill_piles() -> void:
 	if _kill_piles_root == null:
 		return
-	for child in _kill_piles_root.get_children():
-		child.queue_free()
+	_clear_children(_kill_piles_root)
 
 	var bone_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.84, 0.80, 0.70, 1.0), 0.08, 0.74)
 	var fang_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.38, 0.96, 0.34, 1.0), 0.12, 0.30, Color(0.24, 0.88, 0.24, 1.0), 1.6)
@@ -2284,6 +2867,22 @@ func set_explore_input_paused(paused: bool) -> void:
 	_explore_paused_input = paused
 	if paused:
 		_touch_move_vec = Vector2.ZERO
+		_dash_queued = false
+		_dash_timer = 0.0
+
+
+func _input(event: InputEvent) -> void:
+	if not _explore_mode or _explore_paused_input or get_tree().paused:
+		return
+	if event is InputEventKey:
+		var ke: InputEventKey = event as InputEventKey
+		if ke.pressed and not ke.echo and (ke.keycode == KEY_SHIFT or ke.physical_keycode == KEY_SHIFT):
+			var now_ms: int = Time.get_ticks_msec()
+			if now_ms - _last_shift_press_ms <= DASH_DOUBLE_TAP_MS:
+				_dash_queued = true
+				_last_shift_press_ms = -10000
+			else:
+				_last_shift_press_ms = now_ms
 
 
 func set_touch_move_vector(vec: Vector2) -> void:
@@ -2312,7 +2911,7 @@ func trigger_explore_jump() -> void:
 	var gy: float = _get_ground_height(_fp_pos.x, _fp_pos.z)
 	if _fp_pos.y <= gy + 0.05:
 		_fp_vel_y = JUMP_VELOCITY
-		SoundManager.play_sfx("jump_whoosh", 0.45, 1.0, 0.05)
+		SoundManager.play_sfx("jump_whoosh", 0.68, 1.0, 0.06)
 
 
 func _get_ground_height(x: float, z: float) -> float:
@@ -2332,14 +2931,24 @@ func _get_ground_height(x: float, z: float) -> float:
 	if absf(x) <= 2.1 and z > PORCH_FRONT_Z and z < STEPS_END_Z:
 		var t: float = (z - PORCH_FRONT_Z) / (STEPS_END_Z - PORCH_FRONT_Z)
 		return lerpf(CABIN_FLOOR_Y, 0.0, t)
+	# West Camp Side Door oak steps ramp (x: -10.5 -> -12.0, z: 0.4..2.8)
+	if z >= 0.4 and z <= 2.8 and x < -10.5 and x > -12.0:
+		var wt: float = (-10.5 - x) / 1.5
+		return lerpf(CABIN_FLOOR_Y, 0.0, wt)
+	# Trophy Hall East Garden Door oak steps ramp (x: 9.5 -> 11.0, z: -13.2..-10.8)
+	if z >= -13.2 and z <= -10.8 and x > 9.5 and x < 11.0:
+		var et: float = (x - 9.5) / 1.5
+		return lerpf(CABIN_FLOOR_Y, 0.0, et)
 	return 0.0
 
 
 func _solve_collisions(pos: Vector2) -> Vector2:
 	var p: Vector2 = pos
-	# Outer bounds covering expanded yard, West Vault, North Trophy Hall & East Forge
-	p.x = clampf(p.x, _vault_west_x + 0.35 if pos.y < 0.7 and pos.y > -6.3 else -13.7, 17.6 if GameState.has_cabin_upgrade("cabin_second_wing") else 13.7)
-	p.y = clampf(p.y, -19.1, 20.5)
+	# Spacious circular Magical Barrier boundary (>2x expanded walkable sanctuary yard!)
+	var offset: Vector2 = p - BARRIER_CENTER
+	var max_r: float = BARRIER_RADIUS - 1.15
+	if offset.length() > max_r:
+		p = BARRIER_CENTER + offset.normalized() * max_r
 
 	for _pass in range(3):
 		for rect_v in _all_colliders:
@@ -2398,15 +3007,33 @@ func _find_best_interactable() -> Dictionary:
 	return best
 
 
+func _is_inside_cabin_footprint(pos: Vector3) -> bool:
+	if pos.z >= -8.5 and pos.z <= 6.5 and pos.x >= -10.5 and pos.x <= 10.5:
+		return true
+	if pos.z >= -19.5 and pos.z <= -8.5 and pos.x >= -9.5 and pos.x <= 9.5:
+		return true
+	if pos.x >= _vault_west_x and pos.x <= -10.5 and pos.z >= -6.3 and pos.z <= 0.7:
+		return true
+	if GameState.has_cabin_upgrade("cabin_second_wing") and pos.x >= 10.5 and pos.x <= 18.0 and pos.z >= -7.5 and pos.z <= -0.1:
+		return true
+	return false
+
+
 func get_zone_label() -> String:
-	if _fp_pos.z > 9.05:
-		if _fp_pos.distance_to(Vector3(7.2, 0.0, 16.4)) < 5.6:
+	if not _is_inside_cabin_footprint(_fp_pos):
+		if _fp_pos.z >= 6.45 and _fp_pos.z <= 9.05 and absf(_fp_pos.x) <= 6.8:
+			return "Cabin Front Porch"
+		if _fp_pos.distance_to(SHOP_POS) < 6.0:
 			return "Oakhaven Outfitter"
-		if _fp_pos.distance_to(Vector3(-7.6, 0.0, 16.0)) < 5.2:
-			return "Whispering Cave Trail"
-		return "Cabin Front Yard"
-	if _fp_pos.z > 6.45:
-		return "Cabin Front Porch"
+		if _fp_pos.distance_to(WAYGATE_POS) < 7.8:
+			return "Ominous Dungeon Portal"
+		if _fp_pos.x < -12.0:
+			return "West Refugee Camp"
+		if _fp_pos.x > 12.0:
+			return "East Refugee Camp"
+		if _fp_pos.z < -18.5:
+			return "North Sanctuary Grounds"
+		return "Sanctuary Camp Yard"
 	if _fp_pos.z < -8.5:
 		return "Trophy Hall"
 	if _fp_pos.x < -10.5:
@@ -2440,6 +3067,23 @@ func trigger_explore_interact() -> void:
 			SoundManager.play_sfx("door_open", 0.72, 1.0 if _front_door_open else 0.88, 0.03)
 			_rebuild_colliders()
 			_rebuild_interactables()
+		"west_door":
+			_west_door_open = not _west_door_open
+			SoundManager.play_sfx("door_open", 0.72, 1.04 if _west_door_open else 0.86, 0.03)
+			_rebuild_colliders()
+			_rebuild_interactables()
+		"east_garden_door":
+			_east_garden_door_open = not _east_garden_door_open
+			SoundManager.play_sfx("door_open", 0.72, 1.04 if _east_garden_door_open else 0.86, 0.03)
+			_rebuild_colliders()
+			_rebuild_interactables()
+		"refugee_talk":
+			SoundManager.play_sfx("ui_click", 0.66, 1.06, 0.04)
+			cabin_inspect_message.emit(
+				str(_best_interactable.get("title", "Refugee")),
+				str(_best_interactable.get("body", "Glad to have shelter inside the barrier.")),
+				Color(0.55, 0.94, 1.0, 1.0)
+			)
 		"cabin_shop":
 			SoundManager.play_sfx("ui_click", 0.68, 1.05, 0.03)
 			cabin_shop_requested.emit()
@@ -2573,6 +3217,22 @@ func _process(delta: float) -> void:
 	if _front_door_pivot:
 		_front_door_pivot.rotation.y = _front_door_angle
 
+	var target_w_ang: float = deg_to_rad(-98.0) if _west_door_open else 0.0
+	_west_door_angle = lerp_angle(_west_door_angle, target_w_ang, minf(1.0, dt * 6.5))
+	if _west_door_pivot:
+		_west_door_pivot.rotation.y = _west_door_angle
+
+	var target_eg_ang: float = deg_to_rad(98.0) if _east_garden_door_open else 0.0
+	_east_garden_door_angle = lerp_angle(_east_garden_door_angle, target_eg_ang, minf(1.0, dt * 6.5))
+	if _east_garden_door_pivot:
+		_east_garden_door_pivot.rotation.y = _east_garden_door_angle
+
+	# Animate Magical Barrier & all 6 Refugee NPC workers in the expanded camp
+	CabinCampBuilder.animate_camp(_barrier_info, _camp_info, _time, dt)
+
+	# Proximity-Activated Ominous Dungeon Portal (lights up & opens swirling center vortex when close, closes when away!)
+	_update_ominous_waygate_portal(dt)
+
 	if _chest_lid_pivot:
 		var target_lid: float = deg_to_rad(-76.0) if _chest_open else 0.0
 		_chest_lid_angle = lerp_angle(_chest_lid_angle, target_lid, minf(1.0, dt * 6.2))
@@ -2612,6 +3272,15 @@ func _process(delta: float) -> void:
 	if _hearthstone_pivot and is_instance_valid(_hearthstone_pivot):
 		_hearthstone_pivot.rotation.y += dt * 1.15
 		_hearthstone_pivot.position.y = CABIN_FLOOR_Y + 2.86 + sin(_time * 2.1) * 0.08
+	if _emblem_outer_ring and is_instance_valid(_emblem_outer_ring):
+		_emblem_outer_ring.rotation.y += dt * 0.14
+	if _emblem_inner_ring and is_instance_valid(_emblem_inner_ring):
+		_emblem_inner_ring.rotation.y -= dt * 0.26
+	if _emblem_core_gem and is_instance_valid(_emblem_core_gem):
+		_emblem_core_gem.rotation.y += dt * 0.85
+		_emblem_core_gem.position.y = 0.22 + sin(_time * 2.2) * 0.045
+	if _emblem_rune_mat:
+		_emblem_rune_mat.emission_energy_multiplier = 2.15 + sin(_time * 2.0) * 0.55
 
 	if _hearth_stoke_timer > 0.0:
 		_hearth_stoke_timer = maxf(0.0, _hearth_stoke_timer - dt)
@@ -2666,6 +3335,35 @@ func _process(delta: float) -> void:
 		_current_look = _current_look.lerp(_target_cam_look, minf(1.0, 4.6 * dt))
 		_cam.look_at(_current_look, Vector3.UP)
 
+	if GameState.is_mobile_platform():
+		_update_mobile_light_budget()
+
+
+func _update_mobile_light_budget() -> void:
+	# Keep at most 4 OmniLight3D nodes active simultaneously on mobile/iOS WebGL2
+	# so unlocking the East Weapons Forge Wing & Tier 3 Vault never overflows
+	# GL Compatibility / Metal ANGLE per-surface light budgets.
+	if _cam == null or not is_instance_valid(_cam):
+		return
+	var ref_pos: Vector3 = _cam.global_position
+	var has_wing: bool = GameState.has_cabin_upgrade("cabin_second_wing")
+	var shop_light: OmniLight3D = _shop_info.get("lantern_light", null) as OmniLight3D
+	var wg_light: OmniLight3D = _waygate_info.get("light", null) as OmniLight3D
+	var candidates: Array = []
+	for l in [_central_ceiling_light, _fireplace_light, _dais_light, _vault_light, _armory_light, _porch_light, shop_light, wg_light]:
+		if l == null or not is_instance_valid(l):
+			continue
+		if l == _armory_light and not has_wing:
+			l.visible = false
+			continue
+		candidates.append({"light": l, "dist_sq": ref_pos.distance_squared_to(l.global_position)})
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["dist_sq"]) < float(b["dist_sq"])
+	)
+	for i in range(candidates.size()):
+		var l_node: OmniLight3D = candidates[i]["light"] as OmniLight3D
+		l_node.visible = (i < 4)
+
 
 func _update_explore_movement(dt: float) -> void:
 	if _cam == null:
@@ -2692,7 +3390,22 @@ func _update_explore_movement(dt: float) -> void:
 	var right: Vector3 = Vector3(cos(_fp_yaw), 0.0, -sin(_fp_yaw))
 	var wish_dir: Vector3 = right * input_vec.x + fwd * (-input_vec.y)
 
-	var next_xz: Vector2 = Vector2(_fp_pos.x + wish_dir.x * spd * dt, _fp_pos.z + wish_dir.z * spd * dt)
+	if _dash_cooldown > 0.0:
+		_dash_cooldown = maxf(0.0, _dash_cooldown - dt)
+	if _dash_queued:
+		_dash_queued = false
+		if _dash_timer <= 0.0 and _dash_cooldown <= 0.0 and not _explore_paused_input:
+			_dash_dir = wish_dir.normalized() if wish_dir.length_squared() > 0.001 else fwd
+			_dash_timer = DASH_DURATION
+			_dash_cooldown = DASH_COOLDOWN
+			SoundManager.play_sfx("dash_whoosh", 0.68, 1.05, 0.06)
+
+	var move_step: Vector3 = wish_dir * spd * dt
+	if _dash_timer > 0.0:
+		_dash_timer = maxf(0.0, _dash_timer - dt)
+		move_step = _dash_dir * DASH_SPEED * dt
+
+	var next_xz: Vector2 = Vector2(_fp_pos.x + move_step.x, _fp_pos.z + move_step.z)
 	var solved_xz: Vector2 = _solve_collisions(next_xz)
 	var moved_dist: float = Vector2(solved_xz.x - _fp_pos.x, solved_xz.y - _fp_pos.z).length()
 	_fp_pos.x = solved_xz.x
@@ -2703,27 +3416,115 @@ func _update_explore_movement(dt: float) -> void:
 		_fp_vel_y -= GRAVITY * dt
 		_fp_pos.y += _fp_vel_y * dt
 		if _fp_pos.y <= ground_y:
+			var impact_vy: float = absf(_fp_vel_y)
 			_fp_pos.y = ground_y
 			_fp_vel_y = 0.0
+			if impact_vy > 2.2:
+				SoundManager.play_landing(_get_explore_surface(), clampf(impact_vy / 7.5, 0.65, 1.18))
 	else:
 		_fp_pos.y = lerpf(_fp_pos.y, ground_y, minf(1.0, dt * 16.0))
 
-	if moved_dist > 0.005 and absf(_fp_pos.y - ground_y) < 0.08:
+	if moved_dist > 0.005 and absf(_fp_pos.y - ground_y) < 0.08 and _dash_timer <= 0.0:
 		_fp_head_bob += dt * (11.5 if is_sprinting else 8.4)
 		_step_accum += moved_dist
-		if _step_accum >= 1.55:
+		var step_stride: float = 1.42 if is_sprinting else 1.55
+		if _step_accum >= step_stride:
 			_step_accum = 0.0
-			SoundManager.play_sfx("footstep_stone", 0.24, 0.92 if _fp_pos.z > 9.0 else 1.06, 0.08)
+			_step_alt = not _step_alt
+			SoundManager.play_footstep(_get_explore_surface(), _step_alt, is_sprinting)
 	else:
 		_fp_head_bob = lerpf(_fp_head_bob, 0.0, minf(1.0, dt * 8.0))
 
-	var bob_y: float = sin(_fp_head_bob) * 0.042 if moved_dist > 0.005 else 0.0
+	var bob_y: float = sin(_fp_head_bob) * 0.042 if (moved_dist > 0.005 and _dash_timer <= 0.0) else 0.0
 	_cam.position = Vector3(_fp_pos.x, _fp_pos.y + PLAYER_EYE_HEIGHT + bob_y, _fp_pos.z)
 	_cam.rotation = Vector3(_fp_pitch, _fp_yaw, 0.0)
+	var base_fov: float = clampf(GameState.camera_fov, 50.0, 130.0)
+	var fov_kick: float = 8.0 if _dash_timer > 0.0 else (4.5 if (is_sprinting and moved_dist > 0.005) else 0.0)
+	_cam.fov = lerpf(_cam.fov, clampf(base_fov + fov_kick, 50.0, 136.0), minf(1.0, dt * 10.0))
 
-	var now_yard: bool = (_fp_pos.z > 7.6)
+	var now_yard: bool = not _is_inside_cabin_footprint(_fp_pos)
 	if now_yard != _in_yard_ambience:
 		_in_yard_ambience = now_yard
 		SoundManager.set_ambient_theme("cabin_yard" if now_yard else "cabin_interior", false)
+
+
+func _get_explore_surface() -> String:
+	if _is_inside_cabin_footprint(_fp_pos):
+		return "wood"
+	if _fp_pos.z >= 6.45 and _fp_pos.z <= 9.05 and absf(_fp_pos.x) <= 6.8:
+		return "wood"
+	if absf(_fp_pos.x) <= 2.1 and _fp_pos.z > PORCH_FRONT_Z and _fp_pos.z < STEPS_END_Z:
+		return "wood"
+	if _fp_pos.z >= 0.4 and _fp_pos.z <= 2.8 and _fp_pos.x < -10.5 and _fp_pos.x > -12.0:
+		return "wood"
+	if Vector2(_fp_pos.x - WAYGATE_POS.x, _fp_pos.z - WAYGATE_POS.z).length() <= 4.4:
+		return "stone"
+	if absf(_fp_pos.x) <= 2.2 and _fp_pos.z >= STEPS_END_Z and _fp_pos.z <= WAYGATE_POS.z + 2.0:
+		return "stone"
+	return "grass"
+
+
+func _update_ominous_waygate_portal(dt: float) -> void:
+	if _waygate_info.is_empty():
+		return
+	var wg_pos: Vector3 = _waygate_info.get("pos", WAYGATE_POS)
+	var dist: float = _fp_pos.distance_to(wg_pos) if _explore_mode else 99.0
+	var want_open: bool = _waygate_was_open
+	if not _waygate_was_open and dist < 8.4:
+		want_open = true
+	elif _waygate_was_open and dist > 9.8:
+		want_open = false
+
+	if want_open != _waygate_was_open:
+		_waygate_was_open = want_open
+		if want_open:
+			SoundManager.play_sfx("cast_void", 0.72, 0.78, 0.02)
+		else:
+			SoundManager.play_sfx("gate_slide", 0.45, 0.72, 0.02)
+
+	var target_open: float = 1.0 if want_open else 0.0
+	_waygate_open_amount = move_toward(_waygate_open_amount, target_open, dt * (1.35 if want_open else 1.05))
+	var eo: float = ease(_waygate_open_amount, 0.55)
+
+	var vortex_root: Node3D = _waygate_info.get("vortex_root", null) as Node3D
+	if vortex_root and is_instance_valid(vortex_root):
+		vortex_root.visible = (_waygate_open_amount > 0.015)
+		var sc: float = maxf(0.001, eo)
+		vortex_root.scale = Vector3(sc, sc, sc)
+
+	var outer_ring: Node3D = _waygate_info.get("outer_ring", null) as Node3D
+	if outer_ring and is_instance_valid(outer_ring):
+		outer_ring.rotation.z += dt * (1.6 + eo * 1.4)
+	var inner_ring: Node3D = _waygate_info.get("inner_ring", null) as Node3D
+	if inner_ring and is_instance_valid(inner_ring):
+		inner_ring.rotation.z -= dt * (2.2 + eo * 1.8)
+	var core_node: Node3D = _waygate_info.get("core_node", null) as Node3D
+	if core_node and is_instance_valid(core_node):
+		var pulse: float = 1.0 + sin(_time * 4.5) * 0.09
+		core_node.scale = Vector3(0.92 * pulse, 1.0 * pulse, 0.22)
+
+	var parts: CPUParticles3D = _waygate_info.get("particles", null) as CPUParticles3D
+	if parts and is_instance_valid(parts):
+		parts.emitting = (_waygate_open_amount > 0.25)
+
+	var rmat: StandardMaterial3D = _waygate_info.get("rune_mat", null) as StandardMaterial3D
+	if rmat:
+		rmat.albedo_color = Color(0.32, 0.36, 0.52, 1.0).lerp(Color(0.96, 0.22, 0.88, 1.0), eo)
+		rmat.emission = Color(0.24, 0.20, 0.44, 1.0).lerp(Color(0.95, 0.16, 0.48, 1.0), eo)
+		rmat.emission_energy_multiplier = lerpf(0.35, 4.6, eo) + sin(_time * 5.2) * 0.35 * eo
+
+	var wg_light: OmniLight3D = _waygate_info.get("light", null) as OmniLight3D
+	if wg_light and is_instance_valid(wg_light):
+		wg_light.light_color = Color(0.45, 0.36, 0.72, 1.0).lerp(Color(0.96, 0.20, 0.58, 1.0), eo)
+		wg_light.light_energy = lerpf(0.45, 4.8, eo) + sin(_time * 6.0) * 0.40 * eo
+
+	var lbl: Label3D = _waygate_info.get("label", null) as Label3D
+	if lbl and is_instance_valid(lbl):
+		if _waygate_open_amount > 0.35:
+			lbl.text = "OMINOUS DUNGEON PORTAL\n[E] Step Into the Darkness"
+			lbl.modulate = Color(1.0, 0.42, 0.78, 1.0)
+		else:
+			lbl.text = "ANCIENT DUNGEON ARCH"
+			lbl.modulate = Color(0.68, 0.72, 0.88, 0.78)
 
 	_best_interactable = _find_best_interactable() if not _explore_paused_input else {}

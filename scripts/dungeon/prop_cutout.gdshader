@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_back, depth_draw_opaque;
+render_mode cull_back, depth_draw_opaque, diffuse_burley, specular_schlick_ggx;
 
 uniform vec4 albedo_color : source_color = vec4(0.5, 0.5, 0.5, 1.0);
 uniform float metallic_val = 0.0;
@@ -109,13 +109,16 @@ void fragment() {
 		}
 	}
 
-	ALBEDO = clamp(albedo_color.rgb * clamp(COLOR.rgb, vec3(0.0), vec3(2.0)), vec3(0.0), vec3(3.0));
+	vec3 raw_alb = clamp(albedo_color.rgb * clamp(COLOR.rgb, vec3(0.0), vec3(2.0)), vec3(0.0), vec3(2.4));
+	float lum = dot(raw_alb, vec3(0.2126, 0.7152, 0.0722));
+	ALBEDO = clamp(mix(vec3(lum), raw_alb, 0.92), vec3(0.0), vec3(2.4));
 	METALLIC = metallic_val;
-	ROUGHNESS = roughness_val;
+	ROUGHNESS = clamp(roughness_val, 0.16, 0.95);
+	SPECULAR = 0.48;
 
 	vec3 emit_col = emission_color.rgb * emission_energy;
 	if (rim_glow > 0.01) {
 		emit_col += vec3(0.35, 0.72, 1.0) * rim_glow;
 	}
-	EMISSION = clamp(emit_col, vec3(0.0), vec3(3.2));
+	EMISSION = clamp(emit_col, vec3(0.0), vec3(2.8));
 }

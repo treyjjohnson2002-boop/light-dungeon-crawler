@@ -51,6 +51,34 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 			LowPolyMeshes.pauldron("hero_base_sh", 0.24, 0.16, 0.28, 0.04),
 			steel_mat, Vector3(0.36, 0.26, 0.0), Vector3(0.0, 180.0, -14.0)
 		)
+		# Sculpted pelvis block bridging the bottom of the torso cleanly into both hip joints
+		LowPolyMeshes.add_detail(
+			body_mesh, "PelvisBridge",
+			LowPolyMeshes.beveled_block("hero_pelvis", Vector3(0.50, 0.20, 0.36), 0.055, Vector2(1.02, 1.0), Vector2(0.84, 0.88)),
+			dark_leather_mat, Vector3(0.0, -0.34, 0.0)
+		)
+		# Medieval forged cloak clasps, cross-chest leather baldric strap & hip armor tassets
+		LowPolyMeshes.add_detail(
+			body_mesh, "CloakClaspL",
+			LowPolyMeshes.sculpted_sphere("hero_clasp_medallion", 0.052, 0.052, 0.026, 8, 14),
+			gold_mat, Vector3(-0.22, 0.30, -0.21)
+		)
+		LowPolyMeshes.add_detail(
+			body_mesh, "CloakClaspR",
+			LowPolyMeshes.sculpted_sphere("hero_clasp_medallion", 0.052, 0.052, 0.026, 8, 14),
+			gold_mat, Vector3(0.22, 0.30, -0.21)
+		)
+		LowPolyMeshes.add_detail(
+			body_mesh, "BaldricStrap",
+			LowPolyMeshes.beveled_block("hero_baldric", Vector3(0.078, 0.72, 0.042), 0.012),
+			dark_leather_mat, Vector3(0.0, 0.02, -0.27), Vector3(0.0, 0.0, 34.0)
+		)
+		for side_t in [-1.0, 1.0]:
+			LowPolyMeshes.add_detail(
+				body_mesh, "HipTasset_%s" % ("L" if side_t < 0.0 else "R"),
+				LowPolyMeshes.beveled_block("hero_tasset", Vector3(0.18, 0.26, 0.22), 0.026, Vector2(0.95, 0.95), Vector2(0.78, 0.84)),
+				steel_mat, Vector3(side_t * 0.29, -0.36, -0.04), Vector3(0.0, 0.0, side_t * -12.0)
+			)
 
 	# 2. Faceted belt + hanging medieval tabard skirt flap
 	var belt_mesh: MeshInstance3D = visual.get_node_or_null("BeltMesh") as MeshInstance3D
@@ -85,53 +113,53 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 			LowPolyMeshes.cape("hero_cape", 0.52, 0.76, 0.94, 0.055, 0.09, 0.10)
 		)
 
-	# 4. Faceted knight greathelm with brow ridge, cheek plates & plume
+	# 4. Expressive Hero Head Rig (Neck bridge + Face + Eyes + Hair + Class Headgear)
+	var hero_head_rig: Dictionary = {}
 	var head_mesh: MeshInstance3D = visual.get_node_or_null("HeadMesh") as MeshInstance3D
 	if head_mesh:
-		LowPolyMeshes.swap_mesh(
-			head_mesh,
-			LowPolyMeshes.lathe("hero_helm", [
-				Vector3(0.19, -0.24, 0.78),
-				Vector3(0.25, -0.14, 0.90),
-				Vector3(0.28, 0.04, 1.00),
-				Vector3(0.26, 0.20, 1.06),
-				Vector3(0.15, 0.28, 1.10),
-				Vector3(0.0, 0.31, 1.12),
-			], 8, 0.96, 1.06, false, true, 0.0, PI / 8.0)
-		)
-		# Helm brow ridge & cheek bevels (children of HeadMesh -> auto-hidden in FP)
-		LowPolyMeshes.add_detail(
-			head_mesh, "HelmBrow",
-			LowPolyMeshes.beveled_block("hero_brow", Vector3(0.42, 0.08, 0.16), 0.025, Vector2(0.9, 0.9), Vector2(1.06, 1.05)),
-			gold_mat, Vector3(0.0, 0.08, -0.22), Vector3(10.0, 0.0, 0.0)
-		)
-		LowPolyMeshes.add_detail(
-			head_mesh, "HelmChinGuard",
-			LowPolyMeshes.beveled_block("hero_chin", Vector3(0.30, 0.15, 0.15), 0.03, Vector2(1.05, 1.0), Vector2(0.68, 0.8)),
-			steel_mat, Vector3(0.0, -0.14, -0.20), Vector3(-12.0, 0.0, 0.0)
-		)
+		# Keep HeadMesh as the head pivot node (so FP visibility hides it automatically),
+		# clear its legacy sphere mesh, and mount HeroLookBuilder directly underneath.
+		head_mesh.mesh = null
+		hero_head_rig = HeroLookBuilder.build_head_rig(head_mesh, "HeroHeadRig")
 
 	var helm_crest: MeshInstance3D = visual.get_node_or_null("HelmCrestMesh") as MeshInstance3D
 	if helm_crest:
-		LowPolyMeshes.swap_mesh(
-			helm_crest,
-			LowPolyMeshes.beveled_block("hero_crest", Vector3(0.10, 0.24, 0.48), 0.03, Vector2(0.65, 1.08), Vector2(1.15, 0.82))
-		)
+		helm_crest.visible = false
 	var visor_bg: MeshInstance3D = visual.get_node_or_null("VisorPlateMesh") as MeshInstance3D
 	if visor_bg:
-		LowPolyMeshes.swap_mesh(
-			visor_bg,
-			LowPolyMeshes.beveled_block("hero_visor_bg", Vector3(0.38, 0.13, 0.12), 0.02)
-		)
+		visor_bg.visible = false
 	var visor_mesh: MeshInstance3D = visual.get_node_or_null("VisorMesh") as MeshInstance3D
 	if visor_mesh:
-		LowPolyMeshes.swap_mesh(
-			visor_mesh,
-			LowPolyMeshes.beveled_block("hero_visor_glow", Vector3(0.30, 0.065, 0.14), 0.015)
-		)
+		visor_mesh.visible = false
 
-	# 5. Sculpted tapered legs, knee cops, and beveled sabaton boots
+	# 5. Sculpted tapered legs with seamless hip & ankle ball joints, knee cops, and beveled boots
+	var joint_sphere_hip: SphereMesh = SphereMesh.new()
+	joint_sphere_hip.radius = 0.135
+	joint_sphere_hip.height = 0.27
+	joint_sphere_hip.radial_segments = 10
+	joint_sphere_hip.rings = 6
+	var joint_sphere_ankle: SphereMesh = SphereMesh.new()
+	joint_sphere_ankle.radius = 0.095
+	joint_sphere_ankle.height = 0.19
+	joint_sphere_ankle.radial_segments = 8
+	joint_sphere_ankle.rings = 5
+
 	for side in ["L", "R"]:
+		var leg_pivot: Node3D = visual.get_node_or_null("LegPivot%s" % side) as Node3D
+		if leg_pivot:
+			var hip_ball: MeshInstance3D = MeshInstance3D.new()
+			hip_ball.name = "HipJoint%s" % side
+			hip_ball.mesh = joint_sphere_hip
+			hip_ball.set_surface_override_material(0, dark_leather_mat)
+			leg_pivot.add_child(hip_ball)
+
+			var ankle_ball: MeshInstance3D = MeshInstance3D.new()
+			ankle_ball.name = "AnkleJoint%s" % side
+			ankle_ball.mesh = joint_sphere_ankle
+			ankle_ball.set_surface_override_material(0, dark_leather_mat)
+			ankle_ball.position = Vector3(0.0, -0.43, 0.0)
+			leg_pivot.add_child(ankle_ball)
+
 		var leg_node: MeshInstance3D = visual.get_node_or_null("LegPivot%s/Leg%s" % [side, side]) as MeshInstance3D
 		if leg_node:
 			LowPolyMeshes.swap_mesh(
@@ -139,7 +167,7 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 				LowPolyMeshes.lathe("hero_leg", [
 					Vector3(0.095, -0.26, 0.80),
 					Vector3(0.12, -0.02, 0.96),
-					Vector3(0.135, 0.25, 1.04),
+					Vector3(0.135, 0.26, 1.04),
 				], 6, 1.0, 1.04)
 			)
 			LowPolyMeshes.add_detail(
@@ -218,7 +246,23 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 			a_sigil.rotation_degrees = Vector3(0.0, 0.0, 0.0)
 			a_sigil.scale = Vector3(1.0, 1.0, 0.48)
 
-	# 7. Articulated Right Sword Arm (shoulder + bent elbow + forearm + wrist WeaponHandPivot + sculpted broadsword)
+	# 7. Articulated Right Sword Arm (seamless shoulder/elbow/wrist joints + wrist WeaponHandPivot)
+	var joint_sphere_sh: SphereMesh = SphereMesh.new()
+	joint_sphere_sh.radius = 0.125
+	joint_sphere_sh.height = 0.25
+	joint_sphere_sh.radial_segments = 10
+	joint_sphere_sh.rings = 6
+	var joint_sphere_el: SphereMesh = SphereMesh.new()
+	joint_sphere_el.radius = 0.102
+	joint_sphere_el.height = 0.204
+	joint_sphere_el.radial_segments = 10
+	joint_sphere_el.rings = 6
+	var joint_sphere_wr: SphereMesh = SphereMesh.new()
+	joint_sphere_wr.radius = 0.078
+	joint_sphere_wr.height = 0.156
+	joint_sphere_wr.radial_segments = 8
+	joint_sphere_wr.rings = 5
+
 	var right_arm_rig: Node3D = null
 	var right_elbow_pivot: Node3D = null
 	var weapon_hand_pivot: Node3D = null
@@ -239,52 +283,69 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 
 		right_arm_rig = Node3D.new()
 		right_arm_rig.name = "RightArmRig"
-		right_arm_rig.position = Vector3(0.41, 0.08, 0.02)
+		right_arm_rig.position = Vector3(0.36, 0.07, 0.0)
 		w_pivot.add_child(right_arm_rig)
 
-		# Upper arm hanging naturally down from the shoulder
+		# Rounded shoulder socket ball so arm stays connected to torso at every angle
+		var sh_ball_r: MeshInstance3D = MeshInstance3D.new()
+		sh_ball_r.name = "ShoulderJointR"
+		sh_ball_r.mesh = joint_sphere_sh
+		sh_ball_r.set_surface_override_material(0, arm_sleeve_mat.duplicate())
+		right_arm_rig.add_child(sh_ball_r)
+
+		# Upper arm aligned directly from shoulder ball (0,0,0) into elbow ball (0,-0.265,0)
 		if r_arm:
 			r_arm.reparent(right_arm_rig, false)
 			LowPolyMeshes.swap_mesh(
 				r_arm,
 				LowPolyMeshes.lathe("hero_upper_arm", [
-					Vector3(0.082, -0.15, 0.84),
-					Vector3(0.098, 0.0, 0.98),
-					Vector3(0.108, 0.14, 1.04),
+					Vector3(0.086, -0.155, 0.86),
+					Vector3(0.100, 0.0, 0.98),
+					Vector3(0.112, 0.155, 1.04),
 				], 6),
 				arm_sleeve_mat.duplicate()
 			)
-			r_arm.position = Vector3(0.0, -0.14, 0.02)
-			r_arm.rotation_degrees = Vector3(-10.0, 0.0, 10.0)
+			r_arm.position = Vector3(0.0, -0.135, 0.0)
+			r_arm.rotation_degrees = Vector3.ZERO
 
-		# Articulated Elbow Pivot bent naturally forward (never sticking straight out!)
+		# Articulated Elbow Pivot centered exactly at the end of the upper arm
 		right_elbow_pivot = Node3D.new()
 		right_elbow_pivot.name = "RightElbowPivot"
-		right_elbow_pivot.position = Vector3(0.03, -0.27, 0.04)
+		right_elbow_pivot.position = Vector3(0.0, -0.265, 0.0)
 		right_arm_rig.add_child(right_elbow_pivot)
+
+		var el_ball_r: MeshInstance3D = MeshInstance3D.new()
+		el_ball_r.name = "ElbowJointR"
+		el_ball_r.mesh = joint_sphere_el
+		el_ball_r.set_surface_override_material(0, arm_sleeve_mat.duplicate())
+		right_elbow_pivot.add_child(el_ball_r)
 
 		LowPolyMeshes.add_detail(
 			right_elbow_pivot, "ElbowCapR",
-			LowPolyMeshes.beveled_block("hero_elbow_cap", Vector3(0.15, 0.14, 0.14), 0.035),
-			steel_mat, Vector3(0.0, 0.0, 0.02)
+			LowPolyMeshes.beveled_block("hero_elbow_cap", Vector3(0.155, 0.145, 0.145), 0.038),
+			steel_mat, Vector3(0.0, 0.0, 0.025)
 		)
 		LowPolyMeshes.add_detail(
 			right_elbow_pivot, "RightForearm",
-			LowPolyMeshes.beveled_block("hero_forearm_gauntlet", Vector3(0.155, 0.155, 0.30), 0.03, Vector2(0.95, 0.95), Vector2(0.82, 0.92)),
-			arm_sleeve_mat.duplicate(), Vector3(0.0, 0.0, -0.14)
+			LowPolyMeshes.beveled_block("hero_forearm_gauntlet", Vector3(0.155, 0.155, 0.31), 0.03, Vector2(0.95, 0.95), Vector2(0.84, 0.92)),
+			arm_sleeve_mat.duplicate(), Vector3(0.0, 0.0, -0.135)
 		)
 		LowPolyMeshes.add_detail(
 			right_elbow_pivot, "GauntletCuffR",
 			LowPolyMeshes.beveled_block("hero_gauntlet_cuff", Vector3(0.185, 0.185, 0.10), 0.025),
-			steel_mat, Vector3(0.0, 0.0, -0.25)
+			steel_mat, Vector3(0.0, 0.0, -0.245)
 		)
+		var wr_ball_r: MeshInstance3D = MeshInstance3D.new()
+		wr_ball_r.name = "WristJointR"
+		wr_ball_r.mesh = joint_sphere_wr
+		wr_ball_r.set_surface_override_material(0, dark_leather_mat)
+		wr_ball_r.position = Vector3(0.0, 0.0, -0.29)
+		right_elbow_pivot.add_child(wr_ball_r)
 
-		# Dedicated wrist/hand socket so every weapon pivots cleanly around the grip
-		# and dynamically orients its blade edge & tip along the motion of attack.
-		# Standard weapon local frame: -Z = length toward tip, -Y = primary cutting edge.
+		# Dedicated wrist/hand socket overlapping the wrist joint ball
 		weapon_hand_pivot = Node3D.new()
 		weapon_hand_pivot.name = "WeaponHandPivot"
-		weapon_hand_pivot.position = Vector3(0.0, 0.0, -0.32)
+		weapon_hand_pivot.position = Vector3(0.0, 0.0, -0.305)
 		right_elbow_pivot.add_child(weapon_hand_pivot)
 
 		# Sculpted Right Gauntlet Fist gripping the weapon handle (matches LeftHandMesh!)
@@ -382,7 +443,7 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 	var ring_gem_mat: StandardMaterial3D = null
 	var c_pivot: Node3D = visual.get_node_or_null("CastArmPivot") as Node3D
 	if c_pivot:
-		c_pivot.position = Vector3(-0.41, 1.16, 0.02)
+		c_pivot.position = Vector3(-0.36, 1.15, 0.0)
 		var l_sleeve_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.22, 0.38, 0.66, 1.0), 0.10, 0.62)
 		var l_arm: MeshInstance3D = c_pivot.get_node_or_null("LeftArmMesh") as MeshInstance3D
 		if l_arm:
@@ -395,29 +456,41 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 			LowPolyMeshes.swap_mesh(
 				l_arm,
 				LowPolyMeshes.lathe("hero_upper_arm", [
-					Vector3(0.082, -0.15, 0.84),
-					Vector3(0.098, 0.0, 0.98),
-					Vector3(0.108, 0.14, 1.04),
+					Vector3(0.086, -0.155, 0.86),
+					Vector3(0.100, 0.0, 0.98),
+					Vector3(0.112, 0.155, 1.04),
 				], 6),
 				l_sleeve_mat.duplicate()
 			)
-			l_arm.position = Vector3(0.0, -0.14, 0.02)
-			l_arm.rotation_degrees = Vector3(-10.0, 0.0, -10.0)
+			l_arm.position = Vector3(0.0, -0.135, 0.0)
+			l_arm.rotation_degrees = Vector3.ZERO
+
+		var sh_ball_l: MeshInstance3D = MeshInstance3D.new()
+		sh_ball_l.name = "ShoulderJointL"
+		sh_ball_l.mesh = joint_sphere_sh
+		sh_ball_l.set_surface_override_material(0, l_sleeve_mat.duplicate())
+		c_pivot.add_child(sh_ball_l)
 
 		left_elbow_pivot = Node3D.new()
 		left_elbow_pivot.name = "LeftElbowPivot"
-		left_elbow_pivot.position = Vector3(-0.03, -0.27, 0.04)
+		left_elbow_pivot.position = Vector3(0.0, -0.265, 0.0)
 		c_pivot.add_child(left_elbow_pivot)
+
+		var el_ball_l: MeshInstance3D = MeshInstance3D.new()
+		el_ball_l.name = "ElbowJointL"
+		el_ball_l.mesh = joint_sphere_el
+		el_ball_l.set_surface_override_material(0, l_sleeve_mat.duplicate())
+		left_elbow_pivot.add_child(el_ball_l)
 
 		LowPolyMeshes.add_detail(
 			left_elbow_pivot, "ElbowCapL",
-			LowPolyMeshes.beveled_block("hero_elbow_cap", Vector3(0.15, 0.14, 0.14), 0.035),
-			steel_mat, Vector3(0.0, 0.0, 0.02)
+			LowPolyMeshes.beveled_block("hero_elbow_cap", Vector3(0.155, 0.145, 0.145), 0.038),
+			steel_mat, Vector3(0.0, 0.0, 0.025)
 		)
 		left_forearm_mesh = LowPolyMeshes.add_detail(
 			left_elbow_pivot, "LeftForearm",
-			LowPolyMeshes.beveled_block("hero_forearm_gauntlet", Vector3(0.155, 0.155, 0.30), 0.03, Vector2(0.95, 0.95), Vector2(0.82, 0.92)),
-			l_sleeve_mat.duplicate(), Vector3(0.0, 0.0, -0.14)
+			LowPolyMeshes.beveled_block("hero_forearm_gauntlet", Vector3(0.155, 0.155, 0.31), 0.03, Vector2(0.95, 0.95), Vector2(0.84, 0.92)),
+			l_sleeve_mat.duplicate(), Vector3(0.0, 0.0, -0.135)
 		)
 
 		var cuff: MeshInstance3D = c_pivot.get_node_or_null("CastCuffMesh") as MeshInstance3D
@@ -432,12 +505,19 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 					Vector3(0.10, 0.05, 0.95),
 				], 8)
 			)
-			cuff.position = Vector3(0.0, 0.0, -0.27)
+			cuff.position = Vector3(0.0, 0.0, -0.255)
 			cuff.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+		var wr_ball_l: MeshInstance3D = MeshInstance3D.new()
+		wr_ball_l.name = "WristJointL"
+		wr_ball_l.mesh = joint_sphere_wr
+		wr_ball_l.set_surface_override_material(0, dark_leather_mat)
+		wr_ball_l.position = Vector3(0.0, 0.0, -0.29)
+		left_elbow_pivot.add_child(wr_ball_l)
+
 		left_hand_mesh = LowPolyMeshes.add_detail(
 			left_elbow_pivot, "LeftHandMesh",
 			LowPolyMeshes.beveled_block("hero_gauntlet_hand", Vector3(0.115, 0.105, 0.115), 0.026, Vector2(0.95, 0.92), Vector2(0.84, 0.86)),
-			dark_leather_mat, Vector3(0.0, 0.0, -0.32)
+			dark_leather_mat, Vector3(0.0, 0.0, -0.305)
 		)
 		if left_hand_mesh:
 			LowPolyMeshes.add_detail(
@@ -513,6 +593,7 @@ static func upgrade_player(player: Node3D) -> Dictionary:
 		slash_arc.visible = false
 
 	return {
+		"hero_head_rig": hero_head_rig,
 		"armor_plate_nodes": armor_plate_nodes,
 		"armor_trim_nodes": armor_trim_nodes,
 		"right_arm_rig": right_arm_rig,
@@ -638,34 +719,57 @@ static func upgrade_rusher(rusher: Node3D, variant_id: String = "base") -> void:
 				iron_mat if use_custom_mats else null
 			)
 
-	# Angular low-poly skull with brow, hollow eye sockets & variant headwear
+	# Realistic anatomical skull with smooth cranium, neck spine, hollow sockets & glowing eye orbs
 	var skull: MeshInstance3D = visual.get_node_or_null("SkullMesh") as MeshInstance3D
 	if skull:
 		LowPolyMeshes.swap_mesh(
 			skull,
-			LowPolyMeshes.lathe("skel_skull", [
-				Vector3(0.13, -0.17, 0.78),
-				Vector3(0.22, -0.05, 0.94),
-				Vector3(0.24, 0.08, 1.04),
-				Vector3(0.19, 0.20, 1.08),
-				Vector3(0.0, 0.24, 1.10),
-			], 7, 0.92, 1.05, false, true),
+			LowPolyMeshes.sculpted_sphere("skel_skull_smooth", 0.22, 0.23, 0.24, 12, 20),
 			bone_mat if use_custom_mats else null
 		)
 		LowPolyMeshes.add_detail(
+			skull, "CervicalSpine",
+			LowPolyMeshes.lathe("skel_neck_spine", [Vector3(0.068, -0.14, 0.85), Vector3(0.058, 0.0, 0.96), Vector3(0.068, 0.10, 1.0)], 8),
+			bone_mat if use_custom_mats else null, Vector3(0.0, -0.22, 0.02)
+		)
+		LowPolyMeshes.add_detail(
 			skull, "SocketL",
-			LowPolyMeshes.beveled_block("skel_socket", Vector3(0.095, 0.085, 0.06), 0.015),
-			socket_mat, Vector3(-0.08, 0.0, -0.20)
+			LowPolyMeshes.sculpted_sphere("skel_socket_sph", 0.052, 0.048, 0.032, 8, 14),
+			socket_mat, Vector3(-0.078, 0.005, -0.195)
 		)
 		LowPolyMeshes.add_detail(
 			skull, "SocketR",
-			LowPolyMeshes.beveled_block("skel_socket", Vector3(0.095, 0.085, 0.06), 0.015),
-			socket_mat, Vector3(0.08, 0.0, -0.20)
+			LowPolyMeshes.sculpted_sphere("skel_socket_sph", 0.052, 0.048, 0.032, 8, 14),
+			socket_mat, Vector3(0.078, 0.005, -0.195)
+		)
+		# Sculpted anatomical brow ridge, cheekbones, hollow nasal cavity & upper teeth row
+		LowPolyMeshes.add_detail(
+			skull, "SkullBrowRidge",
+			LowPolyMeshes.beveled_block("skel_brow_ridge", Vector3(0.32, 0.048, 0.065), 0.014),
+			bone_mat if use_custom_mats else null, Vector3(0.0, 0.068, -0.195), Vector3(10.0, 0.0, 0.0)
 		)
 		LowPolyMeshes.add_detail(
+			skull, "SkullNasalCavity",
+			LowPolyMeshes.crystal("skel_nasal_void", 0.026, 0.072, 3),
+			socket_mat, Vector3(0.0, -0.055, -0.212), Vector3(180.0, 0.0, 0.0)
+		)
+		for side_c in [-1.0, 1.0]:
+			LowPolyMeshes.add_detail(
+				skull, "SkullCheek_%s" % ("L" if side_c < 0.0 else "R"),
+				LowPolyMeshes.sculpted_sphere("skel_cheek_bone", 0.055, 0.038, 0.048, 8, 14),
+				bone_mat if use_custom_mats else null, Vector3(side_c * 0.138, -0.042, -0.155)
+			)
+		for ti in range(5):
+			var tx: float = -0.072 + float(ti) * 0.036
+			LowPolyMeshes.add_detail(
+				skull, "SkullTooth_%d" % ti,
+				LowPolyMeshes.beveled_block("skel_tooth", Vector3(0.024, 0.036, 0.022), 0.006),
+				bone_mat if use_custom_mats else null, Vector3(tx, -0.125, -0.192)
+			)
+		LowPolyMeshes.add_detail(
 			skull, "SkullCrownBand",
-			LowPolyMeshes.beveled_block("skel_band", Vector3(0.36, 0.06, 0.34), 0.02),
-			iron_mat, Vector3(0.0, 0.14, 0.0)
+			LowPolyMeshes.lathe("skel_band_ring", [Vector3(0.228, -0.028, 0.92), Vector3(0.232, 0.028, 1.04)], 10, 0.96, 1.04),
+			iron_mat, Vector3(0.0, 0.125, 0.0)
 		)
 		if variant_id == "ashen":
 			# Curved demon-ember horns curving up from charred skull
@@ -708,7 +812,7 @@ static func upgrade_rusher(rusher: Node3D, variant_id: String = "base") -> void:
 	for eye_name in ["EyeL", "EyeR"]:
 		var eye: MeshInstance3D = visual.get_node_or_null(eye_name) as MeshInstance3D
 		if eye:
-			LowPolyMeshes.swap_mesh(eye, LowPolyMeshes.crystal("skel_eye", 0.048, 0.09, 4), eye_mat)
+			LowPolyMeshes.swap_mesh(eye, LowPolyMeshes.sculpted_sphere("skel_eye_orb", 0.036, 0.036, 0.032, 8, 14), eye_mat)
 
 	# Left arm with battered iron or glacial crystal buckler shield
 	var l_arm: MeshInstance3D = visual.get_node_or_null("LeftArmMesh") as MeshInstance3D

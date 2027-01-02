@@ -41,43 +41,51 @@ func _ready() -> void:
 	_build_cave_and_clearing()
 	_build_fire_pit()
 	_build_hero()
+	RealismPass.enhance_tree(_hero_root, 1.85, 0.0, "", "hero")
 	_build_treasure_chest()
+	RealismPass.enhance_prop(_chest_root)
 	_update_choreography(0.0)
 	GameState.visual_settings_changed.connect(_apply_brightness)
 
 
 func _apply_brightness() -> void:
-	GameState.apply_brightness_to_environment(_env, 1.14, 0.58)
+	GameState.apply_brightness_to_environment(_env, 1.08, 0.80)
 
 
 func _build_environment() -> void:
 	var world_env: WorldEnvironment = WorldEnvironment.new()
 	var env: Environment = Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.04, 0.045, 0.085, 1.0)
+	env.background_mode = Environment.BG_SKY
+	env.sky = RealismPass.create_dda_sky()
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.28, 0.32, 0.45, 1.0)
-	env.ambient_light_energy = 0.58
+	env.ambient_light_color = Color(0.36, 0.38, 0.44, 1.0)
+	env.ambient_light_energy = 0.78
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.14
+	env.tonemap_exposure = 1.02
 	env.glow_enabled = true
-	env.glow_intensity = 0.78
-	env.glow_strength = 1.08
-	env.glow_bloom = 0.30
+	env.glow_intensity = 0.28
+	env.glow_strength = 0.64
+	env.glow_bloom = 0.06
+	env.glow_hdr_threshold = 1.25
+	env.adjustment_enabled = true
+	env.adjustment_brightness = 0.98
+	env.adjustment_contrast = 1.05
+	env.adjustment_saturation = 0.96
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.09, 0.09, 0.14, 1.0)
-	env.fog_density = 0.019
+	env.fog_light_color = Color(0.34, 0.33, 0.36, 1.0)
+	env.fog_density = 0.009
+	RealismPass.configure_pc_ultra_environment(env, "outdoor_twilight")
 	_env = env
 	_apply_brightness()
 	world_env.environment = env
 	add_child(world_env)
 
 	var moon: DirectionalLight3D = DirectionalLight3D.new()
-	moon.light_color = Color(0.76, 0.84, 1.0, 1.0)
-	moon.light_energy = 0.65
-	moon.shadow_enabled = true
-	moon.shadow_blur = 1.8
-	moon.rotation_degrees = Vector3(-40.0, -28.0, 0.0)
+	moon.light_color = Color(1.0, 0.90, 0.72, 1.0)
+	moon.light_energy = 0.90
+	moon.shadow_enabled = not GameState.is_mobile_platform()
+	moon.shadow_blur = 2.0
+	moon.rotation_degrees = Vector3(-38.0, -28.0, 0.0)
 	add_child(moon)
 
 	_cam = Camera3D.new()
@@ -90,19 +98,18 @@ func _build_environment() -> void:
 
 func _build_cave_and_clearing() -> void:
 	var stone_mat: StandardMaterial3D = StandardMaterial3D.new()
-	stone_mat.albedo_color = Color(0.34, 0.31, 0.29, 1.0)
-	stone_mat.roughness = 0.88
-	DungeonTextures.apply_wall_texture(stone_mat, 0.44, "cave")
+	stone_mat.albedo_color = Color(0.88, 0.78, 0.64, 1.0)
+	stone_mat.roughness = 0.68
+	DungeonTextures.apply_wall_texture(stone_mat, 0.38, "fortress")
 
 	var dark_stone_mat: StandardMaterial3D = StandardMaterial3D.new()
-	dark_stone_mat.albedo_color = Color(0.19, 0.18, 0.20, 1.0)
-	dark_stone_mat.roughness = 0.92
-	DungeonTextures.apply_wall_texture(dark_stone_mat, 0.40, "cave")
+	dark_stone_mat.albedo_color = Color(0.74, 0.64, 0.56, 1.0)
+	dark_stone_mat.roughness = 0.72
+	DungeonTextures.apply_wall_texture(dark_stone_mat, 0.36, "cave")
 
-	var ground_mat: StandardMaterial3D = StandardMaterial3D.new()
-	ground_mat.albedo_color = Color(0.24, 0.26, 0.21, 1.0)
-	ground_mat.roughness = 0.93
-	DungeonTextures.apply_floor_texture(ground_mat, "cave")
+	var ground_mat: StandardMaterial3D = CabinTextures.make_textured_mat(
+		"meadow_grass", Color(0.40, 0.66, 0.24, 1.0), 0.32, 0.0, 0.78, 0.45
+	)
 
 	var ground_box: BoxMesh = BoxMesh.new()
 	ground_box.size = Vector3(28.0, 0.6, 24.0)
@@ -130,15 +137,15 @@ func _build_cave_and_clearing() -> void:
 	cave_root.add_child(tunnel_mi)
 
 	var crags: Array = [
-		{"key": "vc_pil_l", "pos": Vector3(-2.85, 2.1, 0.0), "sz": Vector3(2.6, 4.6, 3.2), "rot": Vector3(0.0, 14.0, -6.0), "mat": stone_mat},
-		{"key": "vc_pil_r", "pos": Vector3(2.85, 2.2, 0.1), "sz": Vector3(2.6, 4.8, 3.2), "rot": Vector3(0.0, -12.0, 6.0), "mat": stone_mat},
-		{"key": "vc_brow", "pos": Vector3(0.0, 4.55, 0.25), "sz": Vector3(5.8, 1.85, 3.0), "rot": Vector3(5.0, 2.0, -2.0), "mat": stone_mat},
-		{"key": "vc_cliff_l", "pos": Vector3(-5.6, 3.0, -0.7), "sz": Vector3(4.8, 6.4, 4.4), "rot": Vector3(-4.0, 22.0, -8.0), "mat": dark_stone_mat},
-		{"key": "vc_cliff_r", "pos": Vector3(5.6, 3.1, -0.6), "sz": Vector3(5.0, 6.6, 4.4), "rot": Vector3(-3.0, -20.0, 9.0), "mat": dark_stone_mat},
-		{"key": "vc_crown", "pos": Vector3(0.1, 6.0, -0.8), "sz": Vector3(9.2, 2.8, 4.6), "rot": Vector3(4.0, -4.0, 1.5), "mat": dark_stone_mat},
+		{"key": "vc_pil_l", "pos": Vector3(-3.05, 2.0, 0.1), "sz": Vector3(3.4, 5.2, 3.8), "rot": Vector3(4.0, 18.0, -9.0), "mat": stone_mat, "seed": 701},
+		{"key": "vc_pil_r", "pos": Vector3(3.05, 2.1, 0.15), "sz": Vector3(3.5, 5.4, 3.8), "rot": Vector3(-3.0, -16.0, 8.0), "mat": stone_mat, "seed": 719},
+		{"key": "vc_brow", "pos": Vector3(0.0, 4.65, 0.25), "sz": Vector3(6.8, 2.35, 3.6), "rot": Vector3(7.0, 4.0, -3.0), "mat": stone_mat, "seed": 733},
+		{"key": "vc_cliff_l", "pos": Vector3(-5.9, 2.9, -0.7), "sz": Vector3(5.8, 7.2, 5.2), "rot": Vector3(-5.0, 26.0, -10.0), "mat": dark_stone_mat, "seed": 751},
+		{"key": "vc_cliff_r", "pos": Vector3(5.9, 3.0, -0.6), "sz": Vector3(6.0, 7.4, 5.2), "rot": Vector3(-4.0, -24.0, 11.0), "mat": dark_stone_mat, "seed": 769},
+		{"key": "vc_crown", "pos": Vector3(0.1, 6.2, -0.8), "sz": Vector3(10.6, 3.6, 5.4), "rot": Vector3(5.0, -6.0, 2.5), "mat": dark_stone_mat, "seed": 787},
 	]
 	for sp in crags:
-		var m: ArrayMesh = LowPolyMeshes.beveled_block(sp["key"], sp["sz"], 0.34, Vector2(0.76, 0.80), Vector2(1.08, 1.08))
+		var m: ArrayMesh = LowPolyMeshes.organic_rock(sp["key"], sp["sz"], int(sp["seed"]), 0.28, 12, 18, true)
 		var mi: MeshInstance3D = MeshInstance3D.new()
 		mi.mesh = m
 		mi.set_surface_override_material(0, sp["mat"])
@@ -353,55 +360,60 @@ func _build_hero() -> void:
 		cape_mat, Vector3(0.0, -0.44, 0.06)
 	)
 
-	# Helmet
+	# Expressive Hero Head Rig (Neck + Face + Eyes + Hair + Class Headgear)
 	_head_pivot = Node3D.new()
-	_head_pivot.position = Vector3(0.0, 0.62, -0.02)
+	_head_pivot.position = Vector3(0.0, 0.58, -0.02)
 	torso.add_child(_head_pivot)
+	var v_head_rig: Dictionary = HeroLookBuilder.build_head_rig(_head_pivot, "HeroHeadRig")
+	HeroLookBuilder.apply_look(v_head_rig, cape_cfg, aura_cfg, GameState.get_hero_appearance())
+
+	# Pelvis bridge & connected shoulder/hand joints
 	LowPolyMeshes.add_detail(
-		_head_pivot, "Helm",
-		LowPolyMeshes.lathe("vc_hero_helm", [
-			Vector3(0.19, -0.24, 0.78),
-			Vector3(0.25, -0.14, 0.90),
-			Vector3(0.28, 0.04, 1.00),
-			Vector3(0.26, 0.20, 1.06),
-			Vector3(0.15, 0.28, 1.10),
-			Vector3(0.0, 0.31, 1.12),
-		], 8, 0.96, 1.06, false, true, 0.0, PI / 8.0),
-		steel_mat, Vector3.ZERO
+		torso, "PelvisBridge",
+		LowPolyMeshes.beveled_block("vc_hero_pelvis", Vector3(0.48, 0.18, 0.34), 0.05),
+		leather_mat, Vector3(0.0, -0.34, 0.0)
 	)
-	LowPolyMeshes.add_detail(
-		_head_pivot, "Crest",
-		LowPolyMeshes.beveled_block("vc_hero_crest", Vector3(0.10, 0.24, 0.48), 0.03, Vector2(0.65, 1.08), Vector2(1.15, 0.82)),
-		crest_mat, Vector3(0.0, 0.28, 0.06)
-	)
-	LowPolyMeshes.add_detail(
-		_head_pivot, "VisorBg",
-		LowPolyMeshes.beveled_block("vc_visor_bg", Vector3(0.38, 0.13, 0.12), 0.02),
-		dark_metal_mat, Vector3(0.0, 0.02, -0.22)
-	)
-	LowPolyMeshes.add_detail(
-		_head_pivot, "VisorGlow",
-		LowPolyMeshes.beveled_block("vc_visor_glow", Vector3(0.30, 0.065, 0.14), 0.015),
-		visor_mat, Vector3(0.0, 0.02, -0.23)
-	)
+	var v_sh_ball: SphereMesh = SphereMesh.new()
+	v_sh_ball.radius = 0.115
+	v_sh_ball.height = 0.23
+	v_sh_ball.radial_segments = 10
+	v_sh_ball.rings = 6
 
 	# Arms
 	_arm_l = Node3D.new()
-	_arm_l.position = Vector3(-0.38, 0.22, 0.0)
+	_arm_l.position = Vector3(-0.35, 0.22, 0.0)
 	torso.add_child(_arm_l)
+	var sh_l_mi: MeshInstance3D = MeshInstance3D.new()
+	sh_l_mi.mesh = v_sh_ball
+	sh_l_mi.set_surface_override_material(0, steel_mat)
+	_arm_l.add_child(sh_l_mi)
 	LowPolyMeshes.add_detail(
 		_arm_l, "ArmL",
-		LowPolyMeshes.lathe("vc_hero_arm", [Vector3(0.082, -0.28, 0.84), Vector3(0.102, 0.22, 1.02)], 6),
+		LowPolyMeshes.lathe("vc_hero_arm", [Vector3(0.082, -0.28, 0.84), Vector3(0.102, 0.24, 1.02)], 6),
 		steel_mat, Vector3(0.0, -0.22, 0.0)
+	)
+	LowPolyMeshes.add_detail(
+		_arm_l, "HandL",
+		LowPolyMeshes.beveled_block("vc_hero_hand", Vector3(0.12, 0.12, 0.12), 0.028),
+		dark_metal_mat, Vector3(0.0, -0.49, 0.0)
 	)
 
 	_arm_r = Node3D.new()
-	_arm_r.position = Vector3(0.38, 0.22, 0.0)
+	_arm_r.position = Vector3(0.35, 0.22, 0.0)
 	torso.add_child(_arm_r)
+	var sh_r_mi: MeshInstance3D = MeshInstance3D.new()
+	sh_r_mi.mesh = v_sh_ball
+	sh_r_mi.set_surface_override_material(0, steel_mat)
+	_arm_r.add_child(sh_r_mi)
 	LowPolyMeshes.add_detail(
 		_arm_r, "ArmR",
-		LowPolyMeshes.lathe("vc_hero_arm", [Vector3(0.082, -0.28, 0.84), Vector3(0.102, 0.22, 1.02)], 6),
+		LowPolyMeshes.lathe("vc_hero_arm", [Vector3(0.082, -0.28, 0.84), Vector3(0.102, 0.24, 1.02)], 6),
 		steel_mat, Vector3(0.0, -0.22, 0.0)
+	)
+	LowPolyMeshes.add_detail(
+		_arm_r, "HandR",
+		LowPolyMeshes.beveled_block("vc_hero_hand", Vector3(0.12, 0.12, 0.12), 0.028),
+		dark_metal_mat, Vector3(0.0, -0.49, 0.0)
 	)
 
 	# Broadsword slung across the back while dragging, then raised in right hand during celebration!

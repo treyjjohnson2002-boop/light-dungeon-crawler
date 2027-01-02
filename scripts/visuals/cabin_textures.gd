@@ -5,7 +5,7 @@ extends RefCounted
 ## All LowPolyMeshes geometry uses triplanar projection since procedural meshes
 ## do not emit UV coordinates.
 
-const TEX_SIZE: int = 128
+const TEX_SIZE: int = 256
 
 static var _cache: Dictionary = {}
 
@@ -22,14 +22,24 @@ static func make_textured_mat(
 	transparent: bool = false
 ) -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = albedo
-	mat.metallic = metallic
-	mat.roughness = clampf(roughness_scale, 0.05, 1.0)
+	# Grounded photorealistic PC Forward+ PBR calibration (Burley diffuse + GGX specular, zero cartoon rim)
+	var pbr_albedo: Color = Color.from_hsv(
+		albedo.h,
+		clampf(albedo.s * 0.84, 0.0, 0.82),
+		clampf(albedo.v * 0.96, 0.04, 0.95),
+		albedo.a
+	)
+	mat.albedo_color = pbr_albedo
+	mat.metallic = clampf(metallic, 0.0, 0.94)
+	mat.roughness = clampf(roughness_scale, 0.20, 0.94)
+	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_BURLEY
+	mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+	mat.rim_enabled = false
 	mat.vertex_color_use_as_albedo = true
 	if emission_energy > 0.0:
 		mat.emission_enabled = true
 		mat.emission = emission_col
-		mat.emission_energy_multiplier = emission_energy
+		mat.emission_energy_multiplier = minf(emission_energy, 2.2)
 	if transparent:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	apply_texture(mat, kind, uv_scale, normal_strength)
@@ -44,16 +54,37 @@ static func apply_texture(
 ) -> void:
 	if mat == null:
 		return
+	# Prefer 2K photorealistic PBR + packed ORM texture sets on PC for stone, wood, slate, fabric & metal
+	var pbr_id: String = ""
+	match kind:
+		"river_stone", "roof_shingles":
+			pbr_id = "dungeon_stone"
+		"mossy_stone", "flagstone":
+			pbr_id = "mossy_flagstone"
+		"oak_planks", "cabin_logs", "dark_timber", "carved_door":
+			pbr_id = "aged_wood"
+		"brushed_metal":
+			pbr_id = "aged_gold" if (mat.albedo_color.h >= 0.05 and mat.albedo_color.h <= 0.19 and mat.albedo_color.s > 0.20) else "forged_steel"
+		"woven_fabric":
+			pbr_id = "woven_cloth"
+		"leather":
+			pbr_id = "worn_leather"
+	if not pbr_id.is_empty():
+		var pbr: Dictionary = RealismPass.get_pbr_set(pbr_id)
+		if not pbr.is_empty():
+			RealismPass.apply_pbr_set(mat, pbr_id, uv_scale * 1.15, clampf(normal_strength * 0.72, 0.35, 1.15), true)
+			return
 	var tex: Dictionary = _get_set(kind)
 	mat.albedo_texture = tex["albedo"]
 	mat.normal_enabled = true
 	mat.normal_texture = tex["normal"]
 	mat.normal_scale = normal_strength
 	mat.roughness_texture = tex["roughness"]
-	mat.metallic_specular = 0.52 if mat.metallic > 0.3 else 0.38
+	mat.metallic_specular = 0.52 if mat.metallic > 0.3 else 0.42
 	mat.uv1_triplanar = true
+	mat.uv1_triplanar_sharpness = 3.2
 	mat.uv1_scale = Vector3(uv_scale, uv_scale, uv_scale)
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 
 static func _get_set(kind: String) -> Dictionary:

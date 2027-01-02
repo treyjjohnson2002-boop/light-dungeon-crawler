@@ -97,6 +97,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 			if _state_timer <= 0.0 and dist <= preferred_max_range + 3.5:
 				_state = State.CHARGE
 				_state_timer = charge_duration
+				SoundManager.play_enemy_windup("spell", global_position, false)
 
 		State.CHARGE:
 			velocity.x = move_toward(velocity.x, 0.0, 24.0 * delta)

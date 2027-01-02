@@ -59,6 +59,13 @@ static func build_weapon(
 		"wand":
 			_build_wand(parent, weapon_id, primary, trim, rarity, trim_mat, wood_mat, active_spell_color, out)
 
+	# Attach signature elemental aura VFX onto any elemental weapon so its element is unmistakable
+	var w_elem: String = str(def.get("weapon_element", ""))
+	if w_elem in ["fire", "frost", "lightning", "poison", "void"]:
+		var tip_anchor: Node3D = out.get("tip_marker", null) as Node3D
+		var vfx_host: Node3D = tip_anchor if tip_anchor != null else parent
+		ElementalVFX.attach_element_vfx(vfx_host, w_elem, 0.14, false, "WeaponElementVFX")
+
 	return out
 
 
@@ -769,8 +776,8 @@ static func _build_staff(
 			var halo: TorusMesh = TorusMesh.new()
 			halo.inner_radius = 0.20
 			halo.outer_radius = 0.245
-			halo.rings = 14
-			halo.ring_segments = 6
+			halo.rings = 36
+			halo.ring_segments = 16
 			var halo_mi: MeshInstance3D = MeshInstance3D.new()
 			halo_mi.name = "ArchHalo"
 			halo_mi.mesh = halo

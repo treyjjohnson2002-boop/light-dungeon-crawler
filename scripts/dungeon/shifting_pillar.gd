@@ -43,33 +43,41 @@ func _build_nodes() -> void:
 	_body.collision_mask = 0
 	add_child(_body)
 
-	var box_mesh: BoxMesh = BoxMesh.new()
-	box_mesh.size = pillar_size
 	var stone_mat: ShaderMaterial = DungeonTextures.create_cutout_wall_material(_stone_color.lightened(0.18), 0.52, 0.08 if _theme_id == "citadel" else 0.0, _theme_id)
-	box_mesh.material = stone_mat
+	var p_key: String = "%s_%d_%d_%d" % [_theme_id, int(round(pillar_size.x * 10.0)), int(round(pillar_size.y * 10.0)), int(round(pillar_size.z * 10.0))]
 
 	_mesh = MeshInstance3D.new()
-	_mesh.mesh = box_mesh
+	if _theme_id == "cave":
+		_mesh.mesh = LowPolyMeshes.organic_rock("sp_cave_" + p_key, pillar_size * Vector3(1.12, 1.04, 1.12), 1301, 0.26, 10, 16, true)
+		_mesh.rotation_degrees = Vector3(randf_range(-3.5, 3.5), randf_range(0.0, 360.0), randf_range(-3.5, 3.5))
+	else:
+		_mesh.mesh = LowPolyMeshes.rough_hewn_stone("sp_stone_" + p_key, pillar_size * Vector3(1.04, 1.0, 1.04), 1327, 0.14)
+		_mesh.rotation_degrees = Vector3(randf_range(-1.5, 1.5), randf_range(-10.0, 10.0), randf_range(-1.5, 1.5))
+	_mesh.set_surface_override_material(0, stone_mat)
 	_body.add_child(_mesh)
 
-	# Glowing rune band or crystal collar near top of pillar
-	var trim_box: BoxMesh = BoxMesh.new()
-	trim_box.size = Vector3(pillar_size.x + 0.08, 0.22, pillar_size.z + 0.08)
+	# Glowing sculpted rune collar near top of pillar
 	var trim_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(_glow_color, 0.12, 0.35, _glow_color, 1.6)
-	trim_box.material = trim_mat
-
+	var collar_r: float = maxf(pillar_size.x, pillar_size.z) * 0.56
 	_trim_mesh = MeshInstance3D.new()
-	_trim_mesh.mesh = trim_box
-	_trim_mesh.position = Vector3(0.0, pillar_size.y * 0.36, 0.0)
+	_trim_mesh.mesh = LowPolyMeshes.lathe("sp_collar_%d" % int(round(collar_r * 100.0)), [
+		Vector3(collar_r * 0.96, -0.11, 0.9),
+		Vector3(collar_r * 1.04, 0.0, 1.08),
+		Vector3(collar_r * 0.96, 0.11, 0.9),
+	], 8)
+	_trim_mesh.set_surface_override_material(0, trim_mat)
+	_trim_mesh.position = Vector3(0.0, pillar_size.y * 0.34, 0.0)
 	_body.add_child(_trim_mesh)
 
-	# Base plinth or rocky skirt for visual grounding
-	var plinth_box: BoxMesh = BoxMesh.new()
-	plinth_box.size = Vector3(pillar_size.x + 0.32, 0.34, pillar_size.z + 0.32)
-	plinth_box.material = stone_mat
+	# Organic rough-hewn stone plinth / rocky skirt for visual grounding
 	var plinth_inst: MeshInstance3D = MeshInstance3D.new()
-	plinth_inst.mesh = plinth_box
-	plinth_inst.position = Vector3(0.0, -pillar_size.y * 0.5 + 0.17, 0.0)
+	if _theme_id == "cave":
+		plinth_inst.mesh = LowPolyMeshes.organic_rock("sp_cbase_" + p_key, Vector3(pillar_size.x + 0.65, 0.68, pillar_size.z + 0.65), 1361, 0.28, 8, 14, true)
+		plinth_inst.position = Vector3(0.0, -pillar_size.y * 0.5 + 0.28, 0.0)
+	else:
+		plinth_inst.mesh = LowPolyMeshes.rough_hewn_stone("sp_sbase_" + p_key, Vector3(pillar_size.x + 0.44, 0.46, pillar_size.z + 0.44), 1381, 0.15)
+		plinth_inst.position = Vector3(0.0, -pillar_size.y * 0.5 + 0.22, 0.0)
+	plinth_inst.set_surface_override_material(0, stone_mat)
 	_body.add_child(plinth_inst)
 
 	var shape: BoxShape3D = BoxShape3D.new()

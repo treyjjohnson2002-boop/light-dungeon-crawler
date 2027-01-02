@@ -424,7 +424,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 				_state = State.NOVA_STRIKE
 				_state_timer = 0.24
 				telegraph_ring.visible = false
-				shockwave_mesh.visible = true
+				shockwave_mesh.visible = false
 				shockwave_mesh.scale = Vector3(0.45, 1.0, 0.45)
 				nova_hitbox.activate()
 				GameState.request_camera_shake(0.54, 0.32)
@@ -492,15 +492,17 @@ func _pick_next_attack(dist: float) -> void:
 func _start_nova_windup() -> void:
 	_state = State.NOVA_WINDUP
 	_state_timer = 0.95
-	telegraph_ring.visible = true
+	telegraph_ring.visible = false
 	telegraph_ring.scale = Vector3(0.28, 1.0, 0.28)
+	SoundManager.play_enemy_windup("spell", global_position, true)
 
 
 func _start_spiral_cast() -> void:
 	_state = State.SPIRAL_CAST
 	_state_timer = 0.78
-	telegraph_ring.visible = true
+	telegraph_ring.visible = false
 	telegraph_ring.scale = Vector3(0.25, 1.0, 0.25)
+	SoundManager.play_enemy_windup("spell", global_position, true)
 
 
 func _start_recover(duration: float) -> void:
@@ -526,6 +528,8 @@ func _perform_abyssal_blink() -> void:
 	var scene_root: Node = get_tree().current_scene
 	if scene_root:
 		ElementalVFX.spawn_impact_burst(scene_root, global_position + Vector3(0.0, 2.0, 0.0), "lightning", 1.2)
+	SoundManager.play_sfx_at("cast_void", global_position, 0.90, 0.86, 0.05)
+	SoundManager.play_sfx_at("dash_whoosh", global_position, 0.76, 0.72, 0.05)
 	global_position = best
 	if scene_root:
 		ElementalVFX.spawn_impact_burst(scene_root, global_position + Vector3(0.0, 2.0, 0.0), "lightning", 1.3)

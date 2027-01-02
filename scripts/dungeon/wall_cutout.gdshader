@@ -1,9 +1,13 @@
 shader_type spatial;
-render_mode cull_back, depth_draw_opaque;
+render_mode cull_back, depth_draw_opaque, diffuse_burley, specular_schlick_ggx;
 
-uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap, repeat_enable;
-uniform sampler2D roughness_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D roughness_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D height_tex : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float use_orm = 0.0;
+uniform float use_height_tex = 0.0;
+uniform float wetness = 0.22;
 uniform vec4 albedo_color : source_color = vec4(0.35, 0.34, 0.4, 1.0);
 uniform float uv_scale = 0.48;
 uniform float normal_strength = 1.45;
@@ -51,8 +55,28 @@ float bayer4x4(vec2 p) {
 }
 
 vec2 parallax_offset(vec2 base_uv, vec2 view_tan, float view_n, float depth) {
-	float denom = max(abs(view_n), 0.35);
+	if (depth <= 0.0005) {
+		return base_uv;
+	}
+	float denom = max(abs(view_n), 0.38);
 	vec2 dir = (view_tan / denom) * depth;
+	if (use_height_tex > 0.5) {
+		// 4-step Steep Parallax Occlusion Mapping for PC Forward+ stone masonry depth
+		float num_layers = 4.0;
+		float layer_depth = 1.0 / num_layers;
+		vec2 delta_uv = dir / num_layers;
+		vec2 cur_uv = base_uv;
+		float cur_layer = 0.0;
+		float h = texture(height_tex, cur_uv).r;
+		for (int i = 0; i < 4; i++) {
+			if (cur_layer < (1.0 - h)) {
+				cur_uv -= delta_uv;
+				h = texture(height_tex, cur_uv).r;
+				cur_layer += layer_depth;
+			}
+		}
+		return cur_uv;
+	}
 	float h1 = texture(normal_tex, base_uv).a;
 	return base_uv + dir * (h1 - 0.45);
 }
@@ -135,19 +159,21 @@ void fragment() {
 
 	vec3 to_cam = cam_world - v_world_pos;
 	vec3 view_w = to_cam / max(length(to_cam), 0.0001);
-	float p_depth = parallax_depth * (1.0 - ceiling_prop * 0.65);
+	// Enable Deep Steep Parallax when dedicated height_tex is bound (PC Ultra), otherwise legacy alpha height
+	float p_enable = max(use_height_tex, 1.0 - use_orm);
+	float p_depth = parallax_depth * (1.0 - ceiling_prop * 0.65) * p_enable;
 
 	vec3 tex_alb = vec3(0.0);
-	float tex_rough = 0.0;
+	vec3 tex_orm = vec3(0.0);
 	float h_tri = 0.0;
 	vec3 accum_wn = vec3(0.0);
 
 	if (blend.x > 0.02) {
 		vec2 uv_x = parallax_offset(v_world_pos.zy * uv_scale, view_w.zy, wn.x, p_depth);
 		tex_alb += texture(albedo_tex, uv_x).rgb * blend.x;
-		tex_rough += texture(roughness_tex, uv_x).r * blend.x;
+		tex_orm += texture(roughness_tex, uv_x).rgb * blend.x;
 		vec4 nx_s = texture(normal_tex, uv_x);
-		h_tri += nx_s.a * blend.x;
+		h_tri += (use_height_tex > 0.5 ? texture(height_tex, uv_x).r : nx_s.a) * blend.x;
 		vec3 nx = (nx_s.rgb * 2.0 - 1.0) * vec3(normal_strength, normal_strength, 1.0);
 		vec3 vx = vec3(wn.x, nx.y, nx.x);
 		accum_wn += (vx / max(length(vx), 0.0001)) * blend.x;
@@ -155,9 +181,9 @@ void fragment() {
 	if (blend.y > 0.02) {
 		vec2 uv_y = parallax_offset(v_world_pos.xz * uv_scale, view_w.xz, wn.y, p_depth * 0.55);
 		tex_alb += texture(albedo_tex, uv_y).rgb * blend.y;
-		tex_rough += texture(roughness_tex, uv_y).r * blend.y;
+		tex_orm += texture(roughness_tex, uv_y).rgb * blend.y;
 		vec4 ny_s = texture(normal_tex, uv_y);
-		h_tri += ny_s.a * blend.y;
+		h_tri += (use_height_tex > 0.5 ? texture(height_tex, uv_y).r : ny_s.a) * blend.y;
 		vec3 ny = (ny_s.rgb * 2.0 - 1.0) * vec3(normal_strength, normal_strength, 1.0);
 		vec3 vy = vec3(ny.x, wn.y, ny.y);
 		accum_wn += (vy / max(length(vy), 0.0001)) * blend.y;
@@ -165,9 +191,9 @@ void fragment() {
 	if (blend.z > 0.02) {
 		vec2 uv_z = parallax_offset(v_world_pos.xy * uv_scale, view_w.xy, wn.z, p_depth);
 		tex_alb += texture(albedo_tex, uv_z).rgb * blend.z;
-		tex_rough += texture(roughness_tex, uv_z).r * blend.z;
+		tex_orm += texture(roughness_tex, uv_z).rgb * blend.z;
 		vec4 nz_s = texture(normal_tex, uv_z);
-		h_tri += nz_s.a * blend.z;
+		h_tri += (use_height_tex > 0.5 ? texture(height_tex, uv_z).r : nz_s.a) * blend.z;
 		vec3 nz = (nz_s.rgb * 2.0 - 1.0) * vec3(normal_strength, normal_strength, 1.0);
 		vec3 vz = vec3(nz.x, nz.y, wn.z);
 		accum_wn += (vz / max(length(vz), 0.0001)) * blend.z;
@@ -175,19 +201,27 @@ void fragment() {
 
 	vec3 final_wn = accum_wn / max(length(accum_wn), 0.0001);
 
-	// Cavity AO: deeply recessed mortar stays dark while protruding stone faces pop brightly
-	float cavity_ao = mix(0.46, 1.12, smoothstep(0.05, 0.58, h_tri));
+	// Physically-based realistic stonework with packed ORM (R=AO, G=Roughness, B=Metallic)
+	// + subtle dungeon base moisture/dampness near the floor & stone mortar crevices
+	float ao_val = mix(mix(0.70, 1.0, smoothstep(0.10, 0.58, h_tri)), mix(0.58, 1.0, tex_orm.r), use_orm);
+	float damp_band = smoothstep(1.6, 0.05, v_world_pos.y) * smoothstep(0.62, 0.22, h_tri) * wetness;
+	float base_rough = mix(clamp(tex_orm.r * 0.88, 0.50, 0.92), clamp(tex_orm.g, 0.56, 0.94), use_orm);
+	float rough_val = clamp(mix(base_rough, 0.22, damp_band), 0.18, 0.95);
+	float metal_val = mix(metallic_val, max(metallic_val, tex_orm.b), use_orm);
 
-	vec3 final_albedo = clamp(tex_alb * albedo_color.rgb * cavity_ao, vec3(0.0), vec3(3.0));
+	vec3 damp_darken = mix(vec3(1.0), vec3(0.76, 0.78, 0.82), damp_band);
+	vec3 final_albedo = clamp(tex_alb * albedo_color.rgb * damp_darken * mix(1.0, ao_val, 0.52), vec3(0.0), vec3(2.2));
 	ALBEDO = final_albedo;
-	ROUGHNESS = clamp(tex_rough, 0.42, 0.99);
-	METALLIC = metallic_val;
-	SPECULAR = mix(0.18, 0.62, smoothstep(0.12, 0.65, h_tri));
+	AO = ao_val;
+	AO_LIGHT_AFFECT = 0.72;
+	ROUGHNESS = rough_val;
+	METALLIC = metal_val;
+	SPECULAR = mix(0.46, 0.68, damp_band);
 	vec3 view_n = (VIEW_MATRIX * vec4(final_wn, 0.0)).xyz;
 	NORMAL = view_n / max(length(view_n), 0.0001);
 	vec3 emit_col = final_albedo * self_illumination;
 	if (rim_glow > 0.01) {
 		emit_col += vec3(0.35, 0.72, 1.0) * rim_glow;
 	}
-	EMISSION = clamp(emit_col, vec3(0.0), vec3(3.2));
+	EMISSION = clamp(emit_col, vec3(0.0), vec3(2.5));
 }

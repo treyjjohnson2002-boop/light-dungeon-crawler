@@ -16,6 +16,7 @@ var _spark_particles: CPUParticles3D
 var _hero_root: Node3D
 var _hero_torso: Node3D
 var _hero_head: Node3D
+var _hero_head_rig: Dictionary = {}
 var _hero_cape: Node3D
 var _left_upper_arm: Node3D
 var _left_forearm: Node3D
@@ -50,188 +51,245 @@ func _ready() -> void:
 	_build_cave_terrain()
 	_build_campfire()
 	_build_seated_hero()
+	RealismPass.enhance_tree(_hero_root, 2.0, 0.56, "actor")
 	refresh_hero_look()
 	GameState.visual_settings_changed.connect(_apply_brightness)
 
 
 func _apply_brightness() -> void:
-	GameState.apply_brightness_to_environment(_env, 1.12, 0.56)
+	GameState.apply_brightness_to_environment(_env, 1.08, 0.82)
 
 
 func _build_environment() -> void:
 	var world_env: WorldEnvironment = WorldEnvironment.new()
 	var env: Environment = Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.035, 0.045, 0.082, 1.0)
+	env.background_mode = Environment.BG_SKY
+	env.sky = RealismPass.create_dda_sky()
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.24, 0.30, 0.44, 1.0)
-	env.ambient_light_energy = 0.56
+	env.ambient_light_color = Color(0.28, 0.28, 0.38, 1.0)
+	env.ambient_light_energy = 0.68
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.12
+	env.tonemap_exposure = 1.02
 	env.glow_enabled = true
-	env.glow_intensity = 0.72
-	env.glow_strength = 1.05
-	env.glow_bloom = 0.28
+	env.glow_intensity = 0.32
+	env.glow_strength = 0.68
+	env.glow_bloom = 0.08
+	env.glow_hdr_threshold = 1.15
+	env.adjustment_enabled = true
+	env.adjustment_brightness = 0.98
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.02
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.07, 0.09, 0.14, 1.0)
-	env.fog_density = 0.022
+	env.fog_light_color = Color(0.20, 0.16, 0.26, 1.0)
+	env.fog_density = 0.0065
+	RealismPass.configure_pc_ultra_environment(env, "outdoor_twilight")
 	_env = env
 	_apply_brightness()
 	world_env.environment = env
 	add_child(world_env)
 
-	# Cool silver-blue moonlight rim light
-	var moon: DirectionalLight3D = DirectionalLight3D.new()
-	moon.light_color = Color(0.68, 0.80, 1.0, 1.0)
-	moon.light_energy = 0.65
-	moon.shadow_enabled = true
-	moon.shadow_blur = 1.8
-	moon.rotation_degrees = Vector3(-42.0, -32.0, 0.0)
-	add_child(moon)
+	# Dramatic dusk rim light casting long ruined-alley shadows
+	var sun: DirectionalLight3D = DirectionalLight3D.new()
+	sun.light_color = Color(1.0, 0.78, 0.58, 1.0)
+	sun.light_energy = 0.76
+	sun.shadow_enabled = not GameState.is_mobile_platform()
+	sun.shadow_blur = 2.0
+	sun.rotation_degrees = Vector3(-28.0, -36.0, 0.0)
+	add_child(sun)
 
-	# Camera positioned so the Hero + Cave Mouth + Fire sit nicely on the left half of the screen
+	# Camera framed down the ruined castle alley looking toward the four distant fortresses
 	_cam = Camera3D.new()
 	_cam.current = true
-	_cam.fov = 52.0
+	_cam.fov = 54.0
 	add_child(_cam)
 	_cam.position = _cam_base_pos
 	_cam.look_at(_cam_look_at, Vector3.UP)
 
 
 func _build_cave_terrain() -> void:
-	var stone_mat: StandardMaterial3D = StandardMaterial3D.new()
-	stone_mat.albedo_color = Color(0.32, 0.30, 0.28, 1.0)
-	stone_mat.roughness = 0.88
-	DungeonTextures.apply_wall_texture(stone_mat, 0.44, "cave")
+	# Ruined medieval castle stone materials
+	var castle_stone_mat: StandardMaterial3D = StandardMaterial3D.new()
+	castle_stone_mat.albedo_color = Color(0.48, 0.45, 0.48, 1.0)
+	castle_stone_mat.roughness = 0.80
+	DungeonTextures.apply_wall_texture(castle_stone_mat, 0.36, "fortress")
 
-	var dark_stone_mat: StandardMaterial3D = StandardMaterial3D.new()
-	dark_stone_mat.albedo_color = Color(0.18, 0.17, 0.19, 1.0)
-	dark_stone_mat.roughness = 0.92
-	DungeonTextures.apply_wall_texture(dark_stone_mat, 0.40, "cave")
+	var trim_stone_mat: StandardMaterial3D = StandardMaterial3D.new()
+	trim_stone_mat.albedo_color = Color(0.60, 0.56, 0.56, 1.0)
+	trim_stone_mat.roughness = 0.72
+	DungeonTextures.apply_wall_texture(trim_stone_mat, 0.42, "citadel")
 
-	var ground_mat: StandardMaterial3D = StandardMaterial3D.new()
-	ground_mat.albedo_color = Color(0.22, 0.25, 0.20, 1.0)
-	ground_mat.roughness = 0.94
-	DungeonTextures.apply_floor_texture(ground_mat, "cave")
+	var rubble_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.36, 0.34, 0.38, 1.0), 0.04, 0.88)
+	var scorch_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.18, 0.15, 0.18, 1.0), 0.05, 0.90)
+	var banner_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.56, 0.14, 0.20, 1.0), 0.0, 0.82)
+	var iron_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.22, 0.24, 0.28, 1.0), 0.72, 0.42)
+	var torch_glow_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
+		Color(1.0, 0.68, 0.22, 1.0), 0.0, 0.2, Color(1.0, 0.54, 0.14, 1.0), 2.8
+	)
 
-	# Rocky mossy clearing floor
+	# Cracked cobblestone alley ground & distant ash valley floor
+	var cobble_mat: StandardMaterial3D = StandardMaterial3D.new()
+	cobble_mat.albedo_color = Color(0.46, 0.43, 0.46, 1.0)
+	cobble_mat.roughness = 0.76
+	DungeonTextures.apply_floor_texture(cobble_mat, "fortress")
+
 	var ground_box: BoxMesh = BoxMesh.new()
-	ground_box.size = Vector3(26.0, 0.6, 20.0)
-	ground_box.material = ground_mat
+	ground_box.size = Vector3(64.0, 0.6, 76.0)
+	ground_box.material = cobble_mat
 	var ground_mi: MeshInstance3D = MeshInstance3D.new()
 	ground_mi.mesh = ground_box
-	ground_mi.position = Vector3(0.0, -0.3, 1.5)
+	ground_mi.position = Vector3(0.0, -0.3, -14.0)
 	add_child(ground_mi)
 
-	# Worn flat flagstone approach path leading into the cave mouth
-	var slab_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.30, 0.29, 0.27, 1.0), 0.04, 0.86)
+	# Organic cracked & tilted medieval stone pavers leading down the ruined castle alley
 	var slab_specs: Array = [
-		{"pos": Vector3(-0.3, 0.04, -0.4), "sz": Vector3(1.8, 0.12, 1.2), "ry": 8.0},
-		{"pos": Vector3(-0.6, 0.04, 1.1), "sz": Vector3(1.5, 0.10, 1.1), "ry": -12.0},
-		{"pos": Vector3(0.7, 0.04, 1.7), "sz": Vector3(1.3, 0.10, 0.95), "ry": 18.0},
+		{"pos": Vector3(-0.2, 0.02, 2.2), "sz": Vector3(3.4, 0.16, 2.0), "rot": Vector3(0.8, -7.0, 1.8), "seed": 811},
+		{"pos": Vector3(0.15, 0.02, 0.1), "sz": Vector3(3.8, 0.16, 2.2), "rot": Vector3(-0.6, 5.0, -1.4), "seed": 827},
+		{"pos": Vector3(-0.3, 0.02, -2.4), "sz": Vector3(3.6, 0.16, 2.4), "rot": Vector3(-1.2, -4.0, 1.1), "seed": 853},
+		{"pos": Vector3(0.05, 0.02, -5.2), "sz": Vector3(4.0, 0.16, 2.5), "rot": Vector3(0.9, 8.0, -1.5), "seed": 877},
 	]
 	for i in range(slab_specs.size()):
 		var sp: Dictionary = slab_specs[i]
 		LowPolyMeshes.add_detail(
-			self, "PathSlab_%d" % i,
-			LowPolyMeshes.beveled_block("mc_slab_%d" % i, sp["sz"], 0.03, Vector2(0.88, 0.88), Vector2(1.04, 1.04)),
-			slab_mat, sp["pos"], Vector3(0.0, float(sp["ry"]), 0.0)
+			self, "AlleySlab_%d" % i,
+			LowPolyMeshes.organic_rock("mc_aslab_org_%d" % i, sp["sz"], int(sp["seed"]), 0.16, 8, 14, true),
+			trim_stone_mat, sp["pos"], sp["rot"]
 		)
 
-	# Massive sculpted rocky hillside & Cave Mouth archway centered at x = -0.35, z = -3.4
-	var cave_root: Node3D = Node3D.new()
-	cave_root.name = "CaveMouth"
-	cave_root.position = Vector3(-0.35, 0.0, -3.4)
-	add_child(cave_root)
+	# ── RUINED CASTLE ALLEY WALLS (Left & Right Flanking Masonry, Broken Archway & Rubble) ──
+	var alley_root: Node3D = Node3D.new()
+	alley_root.name = "RuinedCastleAlley"
+	add_child(alley_root)
 
-	# Dark cave interior tunnel behind the arch
-	var void_mat: StandardMaterial3D = StandardMaterial3D.new()
-	void_mat.albedo_color = Color(0.02, 0.025, 0.04, 1.0)
-	void_mat.roughness = 1.0
-	var tunnel_back: BoxMesh = BoxMesh.new()
-	tunnel_back.size = Vector3(5.6, 4.8, 4.5)
-	tunnel_back.material = void_mat
-	var tunnel_mi: MeshInstance3D = MeshInstance3D.new()
-	tunnel_mi.mesh = tunnel_back
-	tunnel_mi.position = Vector3(0.0, 2.2, -2.2)
-	cave_root.add_child(tunnel_mi)
-
-	# Left & Right rocky arch pillars + massive overhanging cliff crags
-	var crag_specs: Array = [
-		{"key": "mc_pillar_l", "pos": Vector3(-2.65, 2.0, 0.0), "sz": Vector3(2.4, 4.4, 3.0), "rot": Vector3(0.0, 12.0, -6.0), "mat": stone_mat},
-		{"key": "mc_pillar_r", "pos": Vector3(2.65, 2.1, 0.1), "sz": Vector3(2.5, 4.6, 3.0), "rot": Vector3(0.0, -14.0, 7.0), "mat": stone_mat},
-		{"key": "mc_brow_c", "pos": Vector3(0.0, 4.35, 0.25), "sz": Vector3(5.4, 1.75, 2.9), "rot": Vector3(6.0, 2.0, -2.0), "mat": stone_mat},
-		{"key": "mc_cliff_l", "pos": Vector3(-5.2, 2.9, -0.7), "sz": Vector3(4.6, 6.2, 4.2), "rot": Vector3(-4.0, 20.0, -8.0), "mat": dark_stone_mat},
-		{"key": "mc_cliff_r", "pos": Vector3(5.3, 3.0, -0.5), "sz": Vector3(4.8, 6.4, 4.2), "rot": Vector3(-3.0, -18.0, 9.0), "mat": dark_stone_mat},
-		{"key": "mc_crown", "pos": Vector3(0.2, 5.75, -0.8), "sz": Vector3(8.6, 2.6, 4.4), "rot": Vector3(4.0, -5.0, 1.5), "mat": dark_stone_mat},
-		{"key": "mc_shoulder_l", "pos": Vector3(-3.8, 0.9, 1.75), "sz": Vector3(2.2, 1.8, 2.0), "rot": Vector3(0.0, 28.0, 0.0), "mat": stone_mat},
-		{"key": "mc_shoulder_r", "pos": Vector3(3.9, 1.0, 1.85), "sz": Vector3(2.4, 2.0, 2.1), "rot": Vector3(0.0, -24.0, 0.0), "mat": stone_mat},
+	var wall_specs: Array = [
+		# Left ruined alley wall segments (staggered broken heights)
+		{"key": "al_l1", "pos": Vector3(-4.6, 2.3, 3.2), "sz": Vector3(1.8, 4.6, 4.2), "rot": Vector3(0.0, 4.0, 0.0), "mat": castle_stone_mat},
+		{"key": "al_l2", "pos": Vector3(-4.8, 3.1, -1.2), "sz": Vector3(1.9, 6.2, 4.6), "rot": Vector3(0.0, -2.0, 1.5), "mat": castle_stone_mat},
+		{"key": "al_l3", "pos": Vector3(-4.7, 1.8, -5.8), "sz": Vector3(1.8, 3.6, 4.0), "rot": Vector3(0.0, 6.0, -2.0), "mat": scorch_mat},
+		{"key": "al_l4", "pos": Vector3(-5.2, 2.6, -10.0), "sz": Vector3(2.2, 5.2, 3.6), "rot": Vector3(0.0, 10.0, 0.0), "mat": castle_stone_mat},
+		# Right ruined alley wall segments
+		{"key": "al_r1", "pos": Vector3(4.6, 2.6, 3.0), "sz": Vector3(1.8, 5.2, 4.2), "rot": Vector3(0.0, -5.0, 0.0), "mat": castle_stone_mat},
+		{"key": "al_r2", "pos": Vector3(4.8, 2.0, -1.4), "sz": Vector3(1.9, 4.0, 4.4), "rot": Vector3(0.0, 3.0, -1.8), "mat": scorch_mat},
+		{"key": "al_r3", "pos": Vector3(4.7, 3.2, -5.8), "sz": Vector3(1.8, 6.4, 4.2), "rot": Vector3(0.0, -4.0, 1.2), "mat": castle_stone_mat},
+		{"key": "al_r4", "pos": Vector3(5.2, 1.9, -10.0), "sz": Vector3(2.2, 3.8, 3.6), "rot": Vector3(0.0, -10.0, 0.0), "mat": castle_stone_mat},
+		# Broken stone archway pillars & half-collapsed lintel framing the distant fortresses
+		{"key": "arch_l", "pos": Vector3(-3.3, 2.8, -7.2), "sz": Vector3(1.3, 5.6, 1.5), "rot": Vector3(0.0, 0.0, -3.0), "mat": trim_stone_mat},
+		{"key": "arch_r", "pos": Vector3(3.3, 3.2, -7.2), "sz": Vector3(1.3, 6.4, 1.5), "rot": Vector3(0.0, 0.0, 2.0), "mat": trim_stone_mat},
+		{"key": "arch_top_r", "pos": Vector3(1.5, 5.9, -7.2), "sz": Vector3(3.6, 1.05, 1.4), "rot": Vector3(0.0, 0.0, -9.0), "mat": trim_stone_mat},
 	]
-	for sp in crag_specs:
-		var m: ArrayMesh = LowPolyMeshes.beveled_block(sp["key"], sp["sz"], 0.32, Vector2(0.76, 0.80), Vector2(1.08, 1.08))
-		var mi: MeshInstance3D = MeshInstance3D.new()
-		mi.mesh = m
-		mi.set_surface_override_material(0, sp["mat"])
-		mi.position = sp["pos"]
-		mi.rotation_degrees = sp["rot"]
-		cave_root.add_child(mi)
+	for wsp in wall_specs:
+		var wm: ArrayMesh = LowPolyMeshes.beveled_block(wsp["key"], wsp["sz"], 0.12, Vector2(0.95, 0.95), Vector2(1.03, 1.03))
+		var wmi: MeshInstance3D = MeshInstance3D.new()
+		wmi.mesh = wm
+		wmi.set_surface_override_material(0, wsp["mat"])
+		wmi.position = wsp["pos"]
+		wmi.rotation_degrees = wsp["rot"]
+		alley_root.add_child(wmi)
 
-	# Hanging stalactite teeth across the cave mouth arch
-	var stal_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.24, 0.23, 0.25, 1.0), 0.05, 0.88)
-	var stal_x: Array = [-1.45, -0.68, 0.18, 0.95, 1.55]
-	var stal_h: Array = [0.95, 0.68, 1.05, 0.72, 0.88]
-	for i in range(stal_x.size()):
-		LowPolyMeshes.add_detail(
-			cave_root, "Stalactite_%d" % i,
-			LowPolyMeshes.crystal("mc_stal_%d" % i, 0.18, stal_h[i], 5),
-			stal_mat, Vector3(stal_x[i], 3.45 - stal_h[i] * 0.35, 1.15), Vector3(180.0, float(i) * 32.0, 0.0)
-		)
-
-	# Eerie cyan-teal bioluminescent dungeon crystals peeking from inside the cave
-	var crys_mat: StandardMaterial3D = LowPolyMeshes.make_mat(
-		Color(0.38, 0.88, 1.0, 1.0), 0.15, 0.22, Color(0.28, 0.82, 1.0, 1.0), 2.4
-	)
-	var crys_specs: Array = [
-		{"pos": Vector3(-1.45, 0.42, -0.55), "rot": Vector3(10.0, 22.0, -18.0), "sc": Vector3.ONE * 1.1},
-		{"pos": Vector3(-1.22, 0.28, -0.32), "rot": Vector3(-8.0, -15.0, -28.0), "sc": Vector3.ONE * 0.72},
-		{"pos": Vector3(1.52, 0.45, -0.68), "rot": Vector3(12.0, -18.0, 20.0), "sc": Vector3.ONE * 1.05},
-	]
-	for i in range(crys_specs.size()):
-		var cs: Dictionary = crys_specs[i]
-		LowPolyMeshes.add_detail(
-			cave_root, "CaveCrystal_%d" % i,
-			LowPolyMeshes.crystal("mc_crys", 0.16, 0.76, 5),
-			crys_mat, cs["pos"], cs["rot"], cs["sc"]
-		)
-
-	_cave_glow_light = OmniLight3D.new()
-	_cave_glow_light.position = Vector3(0.0, 1.6, -0.8)
-	_cave_glow_light.light_color = Color(0.32, 0.76, 1.0, 1.0)
-	_cave_glow_light.light_energy = 2.4
-	_cave_glow_light.omni_range = 8.5
-	cave_root.add_child(_cave_glow_light)
-
-	# Stylized dark pine trees flanking the outer cliff edges
-	var trunk_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.24, 0.16, 0.11, 1.0), 0.0, 0.90)
-	var pine_mat: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.11, 0.22, 0.16, 1.0), 0.0, 0.85)
-	var tree_positions: Array = [Vector3(-5.0, 0.0, 0.2), Vector3(-6.2, 0.0, -2.0), Vector3(4.8, 0.0, -0.8)]
-	for ti in range(tree_positions.size()):
-		var t_root: Node3D = Node3D.new()
-		t_root.position = tree_positions[ti]
-		add_child(t_root)
-		LowPolyMeshes.add_detail(
-			t_root, "Trunk",
-			LowPolyMeshes.lathe("mc_trunk", [Vector3(0.22, 0.0, 0.76), Vector3(0.14, 1.4, 0.96)], 6),
-			trunk_mat, Vector3.ZERO
-		)
-		for tier in range(3):
-			var r_cone: float = 1.25 - float(tier) * 0.28
-			var y_cone: float = 1.35 + float(tier) * 0.92
+	# Alley wall buttresses, broken crenellations & tattered royal banners
+	for side in [-1.0, 1.0]:
+		for bz in [1.4, -3.4, -8.2]:
 			LowPolyMeshes.add_detail(
-				t_root, "Foliage_%d" % tier,
-				LowPolyMeshes.lathe("mc_pine_%d" % tier, [Vector3(r_cone, 0.0, 0.78), Vector3(0.0, 1.45, 1.08)], 6),
-				pine_mat, Vector3(0.0, y_cone, 0.0), Vector3(0.0, float(tier) * 28.0, 0.0)
+				alley_root, "Buttress_%d_%d" % [int(side), int(bz)],
+				LowPolyMeshes.beveled_block("mc_buttress", Vector3(0.75, 3.6, 0.85), 0.08),
+				trim_stone_mat, Vector3(side * 3.85, 1.8, float(bz))
 			)
+		# Tattered crimson castle banner hanging from broken stone
+		LowPolyMeshes.add_detail(
+			alley_root, "TatteredBanner_%d" % int(side),
+			LowPolyMeshes.beveled_block("mc_banner", Vector3(0.08, 2.1, 0.82), 0.02),
+			banner_mat, Vector3(side * 3.65, 3.1, -1.2), Vector3(0.0, 0.0, side * 5.0)
+		)
+		# Wall-mounted wrought-iron alley torch sconce
+		var tx: float = side * 3.68
+		LowPolyMeshes.add_detail(
+			alley_root, "TorchBracket_%d" % int(side),
+			LowPolyMeshes.beveled_block("mc_tbrack", Vector3(0.32, 0.55, 0.16), 0.03),
+			iron_mat, Vector3(tx, 2.55, 0.4)
+		)
+		LowPolyMeshes.add_detail(
+			alley_root, "TorchFlame_%d" % int(side),
+			LowPolyMeshes.crystal("mc_tflame", 0.14, 0.42, 6),
+			torch_glow_mat, Vector3(side * 3.48, 2.95, 0.4)
+		)
+
+	# Fallen masonry rubble piles & toppled pillar chunks along the alley edges
+	var rubble_specs: Array = [
+		{"pos": Vector3(-3.2, 0.35, 2.4), "sz": Vector3(1.1, 0.65, 0.9), "rot": Vector3(12.0, 28.0, 18.0)},
+		{"pos": Vector3(-3.4, 0.28, -2.8), "sz": Vector3(1.3, 0.55, 1.1), "rot": Vector3(-8.0, 44.0, -14.0)},
+		{"pos": Vector3(-2.6, 0.25, -6.2), "sz": Vector3(1.4, 0.52, 0.85), "rot": Vector3(16.0, -22.0, 25.0)},
+		{"pos": Vector3(3.1, 0.38, 1.6), "sz": Vector3(1.2, 0.72, 1.0), "rot": Vector3(-10.0, 36.0, -15.0)},
+		{"pos": Vector3(3.3, 0.30, -3.6), "sz": Vector3(1.4, 0.60, 1.2), "rot": Vector3(8.0, -32.0, 12.0)},
+		{"pos": Vector3(2.4, 0.24, -6.6), "sz": Vector3(1.1, 0.48, 0.9), "rot": Vector3(-14.0, 18.0, -20.0)},
+	]
+	for ri in range(rubble_specs.size()):
+		var rsp: Dictionary = rubble_specs[ri]
+		LowPolyMeshes.add_detail(
+			alley_root, "Rubble_%d" % ri,
+			LowPolyMeshes.beveled_block("mc_rub_%d" % ri, rsp["sz"], 0.08, Vector2(0.84, 0.86), Vector2(1.06, 1.04)),
+			rubble_mat if (ri % 2 == 0) else castle_stone_mat, rsp["pos"], rsp["rot"]
+		)
+
+	# ── THE FOUR BOSS FORTRESSES TOWERING IN THE BACKGROUND BEYOND THE RUINED ALLEY ──
+	var fort_root: Node3D = Node3D.new()
+	fort_root.name = "DistantBossFortresses"
+	add_child(fort_root)
+
+	# 1. Far Left: Frostpeak Glacial Fortress (Cyan ice spires & beacon)
+	var frost_stone: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.24, 0.38, 0.54, 1.0), 0.15, 0.42)
+	var frost_glow: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.46, 0.94, 1.0, 1.0), 0.1, 0.2, Color(0.40, 0.92, 1.0, 1.0), 2.8)
+	var f_frost: Node3D = Node3D.new()
+	f_frost.position = Vector3(-10.5, 0.0, -25.0)
+	fort_root.add_child(f_frost)
+	LowPolyMeshes.add_detail(f_frost, "Keep", LowPolyMeshes.beveled_block("f_fr_k", Vector3(4.6, 8.2, 4.2), 0.2), frost_stone, Vector3(0.0, 4.1, 0.0))
+	LowPolyMeshes.add_detail(f_frost, "SpireC", LowPolyMeshes.crystal("f_fr_sc", 1.5, 7.6, 6), frost_stone, Vector3(0.0, 10.6, 0.0))
+	LowPolyMeshes.add_detail(f_frost, "SpireL", LowPolyMeshes.crystal("f_fr_sl", 0.9, 5.2, 5), frost_glow, Vector3(-2.1, 7.4, 0.4), Vector3(0.0, 0.0, 12.0))
+	LowPolyMeshes.add_detail(f_frost, "SpireR", LowPolyMeshes.crystal("f_fr_sr", 0.9, 5.0, 5), frost_glow, Vector3(2.1, 7.2, 0.4), Vector3(0.0, 0.0, -12.0))
+	LowPolyMeshes.add_detail(f_frost, "Beacon", LowPolyMeshes.crystal("f_fr_b", 0.45, 2.6, 6), frost_glow, Vector3(0.0, 14.8, 0.0))
+
+	# 2. Center-Left: Whispering Void Citadel (Obsidian gothic spire + floating violet Void Halo)
+	var void_stone: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.18, 0.13, 0.28, 1.0), 0.22, 0.52)
+	var void_glow: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.84, 0.36, 1.0, 1.0), 0.1, 0.2, Color(0.82, 0.32, 1.0, 1.0), 3.0)
+	var f_void: Node3D = Node3D.new()
+	f_void.position = Vector3(-3.2, 0.0, -28.0)
+	fort_root.add_child(f_void)
+	LowPolyMeshes.add_detail(f_void, "Base", LowPolyMeshes.beveled_block("f_vd_b", Vector3(5.2, 9.6, 4.8), 0.2), void_stone, Vector3(0.0, 4.8, 0.0))
+	LowPolyMeshes.add_detail(f_void, "Tower", LowPolyMeshes.lathe("f_vd_t", [Vector3(2.1, 0.0, 1.0), Vector3(1.5, 6.8, 1.0), Vector3(0.3, 11.2, 1.0), Vector3(0.0, 12.6, 1.0)], 8), void_stone, Vector3(0.0, 8.2, 0.0))
+	LowPolyMeshes.add_detail(f_void, "Win", LowPolyMeshes.beveled_block("f_vd_w", Vector3(0.8, 3.2, 0.4), 0.05), void_glow, Vector3(0.0, 7.6, 2.4))
+	# Floating Void Halo ring above the citadel
+	for hi in range(8):
+		var ha: float = float(hi) * (TAU / 8.0)
+		LowPolyMeshes.add_detail(f_void, "Halo_%d" % hi, LowPolyMeshes.beveled_block("f_vd_h", Vector3(0.95, 0.36, 0.36), 0.05), void_glow, Vector3(cos(ha) * 2.2, 17.4 + sin(ha) * 2.2, 0.0), Vector3(0.0, 0.0, rad_to_deg(ha) + 90.0))
+
+	# 3. Center-Right: Obsidian Crucible Foundry (Volcanic basalt fortress + blazing magma chimney)
+	var fire_stone: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.22, 0.16, 0.16, 1.0), 0.18, 0.65)
+	var fire_glow: StandardMaterial3D = LowPolyMeshes.make_mat(Color(1.0, 0.42, 0.12, 1.0), 0.0, 0.2, Color(1.0, 0.38, 0.08, 1.0), 3.2)
+	var f_fire: Node3D = Node3D.new()
+	f_fire.position = Vector3(3.8, 0.0, -27.0)
+	fort_root.add_child(f_fire)
+	LowPolyMeshes.add_detail(f_fire, "Bastion", LowPolyMeshes.beveled_block("f_fi_b", Vector3(5.8, 8.8, 4.6), 0.2), fire_stone, Vector3(0.0, 4.4, 0.0))
+	LowPolyMeshes.add_detail(f_fire, "StackL", LowPolyMeshes.beveled_block("f_fi_sl", Vector3(1.5, 6.2, 1.5), 0.12), fire_stone, Vector3(-2.0, 10.6, 0.0))
+	LowPolyMeshes.add_detail(f_fire, "StackR", LowPolyMeshes.beveled_block("f_fi_sr", Vector3(1.5, 6.8, 1.5), 0.12), fire_stone, Vector3(2.0, 10.9, 0.0))
+	LowPolyMeshes.add_detail(f_fire, "LavaFall", LowPolyMeshes.beveled_block("f_fi_lv", Vector3(1.2, 7.2, 0.35), 0.05), fire_glow, Vector3(0.0, 4.8, 2.35))
+	LowPolyMeshes.add_detail(f_fire, "FurnaceCrown", LowPolyMeshes.crystal("f_fi_cr", 1.1, 2.8, 6), fire_glow, Vector3(0.0, 10.4, 0.0))
+
+	# 4. Far Right: Overgrown Briar Sanctum (Stepped temple ziggurat + glowing emerald briars)
+	var briar_stone: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.20, 0.28, 0.22, 1.0), 0.05, 0.78)
+	var briar_glow: StandardMaterial3D = LowPolyMeshes.make_mat(Color(0.32, 0.96, 0.44, 1.0), 0.05, 0.25, Color(0.28, 0.94, 0.42, 1.0), 2.6)
+	var f_briar: Node3D = Node3D.new()
+	f_briar.position = Vector3(11.0, 0.0, -24.5)
+	fort_root.add_child(f_briar)
+	LowPolyMeshes.add_detail(f_briar, "Tier1", LowPolyMeshes.beveled_block("f_br_1", Vector3(5.6, 4.2, 4.8), 0.18), briar_stone, Vector3(0.0, 2.1, 0.0))
+	LowPolyMeshes.add_detail(f_briar, "Tier2", LowPolyMeshes.beveled_block("f_br_2", Vector3(4.0, 4.2, 3.6), 0.16), briar_stone, Vector3(0.0, 6.0, 0.0))
+	LowPolyMeshes.add_detail(f_briar, "Crown", LowPolyMeshes.crystal("f_br_c", 1.35, 5.2, 6), briar_glow, Vector3(0.0, 10.4, 0.0))
+	LowPolyMeshes.add_detail(f_briar, "Gate", LowPolyMeshes.beveled_block("f_br_g", Vector3(1.1, 2.8, 0.4), 0.05), briar_glow, Vector3(0.0, 3.4, 2.45))
+
+	# Atmospheric distant fortress horizon light (keeps _cave_glow_light pulsing cleanly!)
+	_cave_glow_light = OmniLight3D.new()
+	_cave_glow_light.position = Vector3(0.0, 5.2, -16.0)
+	_cave_glow_light.light_color = Color(0.86, 0.48, 1.0, 1.0)
+	_cave_glow_light.light_energy = 2.4
+	_cave_glow_light.omni_range = 24.0
+	fort_root.add_child(_cave_glow_light)
 
 
 func _build_campfire() -> void:
@@ -276,10 +334,10 @@ func _build_campfire() -> void:
 
 	_fire_light = OmniLight3D.new()
 	_fire_light.position = Vector3(0.0, 1.05, 0.0)
-	_fire_light.light_color = Color(1.0, 0.56, 0.20, 1.0)
-	_fire_light.light_energy = 4.2
-	_fire_light.omni_range = 12.0
-	_fire_light.shadow_enabled = true
+	_fire_light.light_color = Color(1.0, 0.62, 0.26, 1.0)
+	_fire_light.light_energy = 2.0
+	_fire_light.omni_range = 10.0
+	_fire_light.shadow_enabled = false
 	pit.add_child(_fire_light)
 
 
@@ -368,55 +426,68 @@ func _build_seated_hero() -> void:
 		_cape_mat, Vector3(0.0, -0.44, 0.06)
 	)
 
-	# 3. Knight Greathelm looking down at the sword blade
+	# 3. Expressive Hero Head Rig (Neck bridge + Face + Eyes + Hair + Class Headgear)
 	_hero_head = Node3D.new()
-	_hero_head.position = Vector3(0.0, 0.62, -0.04)
+	_hero_head.position = Vector3(0.0, 0.58, -0.02)
 	_hero_head.rotation_degrees = Vector3(-18.0, -8.0, 0.0)
 	torso.add_child(_hero_head)
-	LowPolyMeshes.add_detail(
-		_hero_head, "Helm",
-		LowPolyMeshes.lathe("mc_hero_helm", [
-			Vector3(0.19, -0.24, 0.78),
-			Vector3(0.25, -0.14, 0.90),
-			Vector3(0.28, 0.04, 1.00),
-			Vector3(0.26, 0.20, 1.06),
-			Vector3(0.15, 0.28, 1.10),
-			Vector3(0.0, 0.31, 1.12),
-		], 8, 0.96, 1.06, false, true, 0.0, PI / 8.0),
-		steel_mat, Vector3.ZERO
-	)
-	LowPolyMeshes.add_detail(
-		_hero_head, "Crest",
-		LowPolyMeshes.beveled_block("mc_hero_crest", Vector3(0.10, 0.24, 0.48), 0.03, Vector2(0.65, 1.08), Vector2(1.15, 0.82)),
-		_crest_mat, Vector3(0.0, 0.28, 0.06)
-	)
-	LowPolyMeshes.add_detail(
-		_hero_head, "VisorPlate",
-		LowPolyMeshes.beveled_block("mc_visor_bg", Vector3(0.38, 0.13, 0.12), 0.02),
-		dark_metal_mat, Vector3(0.0, 0.02, -0.22)
-	)
-	LowPolyMeshes.add_detail(
-		_hero_head, "VisorGlow",
-		LowPolyMeshes.beveled_block("mc_visor_glow", Vector3(0.30, 0.065, 0.14), 0.015),
-		_visor_mat, Vector3(0.0, 0.02, -0.23)
-	)
+	_hero_head_rig = HeroLookBuilder.build_head_rig(_hero_head, "HeroHeadRig")
 
-	# 4. Seated legs (thighs forward on boulder, shins angled down to boots planted on ground)
+	# Pelvis & Shoulder Socket Balls so seated torso connects seamlessly into hips & arms
+	LowPolyMeshes.add_detail(
+		torso, "PelvisBridge",
+		LowPolyMeshes.beveled_block("mc_hero_pelvis", Vector3(0.48, 0.18, 0.36), 0.05),
+		leather_mat, Vector3(0.0, -0.34, 0.0)
+	)
+	var sh_ball_mesh: SphereMesh = SphereMesh.new()
+	sh_ball_mesh.radius = 0.115
+	sh_ball_mesh.height = 0.23
+	sh_ball_mesh.radial_segments = 10
+	sh_ball_mesh.rings = 6
+	for sh_side in [-1.0, 1.0]:
+		var sh_mi: MeshInstance3D = MeshInstance3D.new()
+		sh_mi.name = "ShoulderBall_%s" % ("L" if sh_side < 0.0 else "R")
+		sh_mi.mesh = sh_ball_mesh
+		sh_mi.set_surface_override_material(0, steel_mat)
+		sh_mi.position = Vector3(sh_side * 0.35, 0.22, -0.04)
+		torso.add_child(sh_mi)
+
+	# 4. Seated legs with connected hip, knee, and ankle joints + boots attached to shins
+	var leg_joint_mesh: SphereMesh = SphereMesh.new()
+	leg_joint_mesh.radius = 0.115
+	leg_joint_mesh.height = 0.23
+	leg_joint_mesh.radial_segments = 10
+	leg_joint_mesh.rings = 6
 	for side_sign in [-1.0, 1.0]:
+		var side_tag: String = "L" if side_sign < 0.0 else "R"
+		var hip_ball: MeshInstance3D = MeshInstance3D.new()
+		hip_ball.name = "HipBall_%s" % side_tag
+		hip_ball.mesh = leg_joint_mesh
+		hip_ball.set_surface_override_material(0, leather_mat)
+		hip_ball.position = Vector3(side_sign * 0.18, 0.08, -0.04)
+		_hero_root.add_child(hip_ball)
+
 		var thigh: MeshInstance3D = LowPolyMeshes.add_detail(
-			_hero_root, "Thigh_%s" % ("L" if side_sign < 0.0 else "R"),
-			LowPolyMeshes.lathe("mc_hero_thigh", [Vector3(0.11, -0.22, 0.84), Vector3(0.125, 0.22, 1.02)], 6),
+			_hero_root, "Thigh_%s" % side_tag,
+			LowPolyMeshes.lathe("mc_hero_thigh", [Vector3(0.11, -0.24, 0.84), Vector3(0.125, 0.24, 1.02)], 6),
 			leather_mat, Vector3(side_sign * 0.20, 0.08, -0.22), Vector3(84.0, side_sign * 14.0, 0.0)
 		)
-		LowPolyMeshes.add_detail(
+		var knee_ball: MeshInstance3D = MeshInstance3D.new()
+		knee_ball.name = "KneeBall_%s" % side_tag
+		knee_ball.mesh = leg_joint_mesh
+		knee_ball.set_surface_override_material(0, steel_mat)
+		knee_ball.position = Vector3(0.0, -0.23, 0.02)
+		thigh.add_child(knee_ball)
+
+		var shin: MeshInstance3D = LowPolyMeshes.add_detail(
 			thigh, "Shin",
-			LowPolyMeshes.lathe("mc_hero_shin", [Vector3(0.095, -0.24, 0.82), Vector3(0.105, 0.24, 1.02)], 6),
-			steel_mat, Vector3(0.0, -0.26, 0.22), Vector3(-76.0, 0.0, 0.0)
+			LowPolyMeshes.lathe("mc_hero_shin", [Vector3(0.095, -0.25, 0.82), Vector3(0.108, 0.25, 1.02)], 6),
+			steel_mat, Vector3(0.0, -0.25, 0.23), Vector3(-76.0, 0.0, 0.0)
 		)
 		LowPolyMeshes.add_detail(
-			_hero_root, "Boot_%s" % ("L" if side_sign < 0.0 else "R"),
-			LowPolyMeshes.beveled_block("mc_hero_boot", Vector3(0.19, 0.14, 0.32), 0.03),
-			dark_metal_mat, Vector3(side_sign * 0.28, -0.52, -0.52), Vector3(0.0, side_sign * 14.0, 0.0)
+			shin, "Boot_%s" % side_tag,
+			LowPolyMeshes.beveled_block("mc_hero_boot", Vector3(0.19, 0.15, 0.32), 0.03),
+			dark_metal_mat, Vector3(0.0, -0.27, -0.05), Vector3(-8.0, 0.0, 0.0)
 		)
 
 	# 5. Broadsword resting across the hero's lap/knees
@@ -626,6 +697,7 @@ func _update_arm_ik(stroke_t: float, is_scraping: bool) -> void:
 func refresh_hero_look() -> void:
 	var cape_cfg: Dictionary = GameState.get_cape_cosmetic()
 	var aura_cfg: Dictionary = GameState.get_aura_cosmetic()
+	var appearance: Dictionary = GameState.get_hero_appearance()
 
 	if _tunic_mat:
 		_tunic_mat.albedo_color = cape_cfg["tunic_color"]
@@ -645,6 +717,8 @@ func refresh_hero_look() -> void:
 	if _hero_aura_light:
 		_hero_aura_light.light_color = aura_cfg["light_color"]
 		_hero_aura_light.light_energy = float(aura_cfg["light_energy"]) * 1.1
+
+	HeroLookBuilder.apply_look(_hero_head_rig, cape_cfg, aura_cfg, appearance)
 
 	# Show armor plates if any starter armor is currently enabled
 	var armor_def: Dictionary = {}
@@ -677,8 +751,8 @@ func _process(delta: float) -> void:
 
 	# Warm crackling firelight & cave crystal breathing
 	if _fire_light:
-		var flicker: float = sin(_time * 8.4) * 0.35 + sin(_time * 15.2) * 0.22
-		_fire_light.light_energy = 4.2 + flicker
+		var flicker: float = sin(_time * 8.4) * 0.22 + sin(_time * 15.2) * 0.14
+		_fire_light.light_energy = 2.0 + flicker
 	if _cave_glow_light:
 		_cave_glow_light.light_energy = 2.2 + sin(_time * 1.8) * 0.35
 

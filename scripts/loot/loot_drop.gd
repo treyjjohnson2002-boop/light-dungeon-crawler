@@ -78,7 +78,9 @@ static var _shared_torus_meshes: Dictionary = {}
 static func _get_cached_item_mat(col: Color) -> StandardMaterial3D:
 	var key: String = "%d_%d_%d" % [int(round(col.r * 255.0)), int(round(col.g * 255.0)), int(round(col.b * 255.0))]
 	if not _shared_item_mats.has(key):
-		_shared_item_mats[key] = LowPolyMeshes.make_mat(col, 0.48, 0.28, col, 1.85)
+		var im: StandardMaterial3D = LowPolyMeshes.make_mat(col, 0.48, 0.28, col, 1.85)
+		RealismPass.enhance_material(im, 2.0, 0.65, "weapon")
+		_shared_item_mats[key] = im
 	return _shared_item_mats[key] as StandardMaterial3D
 
 

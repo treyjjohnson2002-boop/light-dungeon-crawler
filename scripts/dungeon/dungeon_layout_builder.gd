@@ -20,6 +20,8 @@ static func generate_layout(zone: Dictionary, zone_idx: int) -> Dictionary:
 
 	if is_boss:
 		return _build_boss_layout(zone, wall_h)
+	if str(zone.get("layout_style", "")) == "training_grounds":
+		return _build_training_grounds_layout(zone, wall_h)
 
 	if theme_id == "cave":
 		return _build_cave_layout(zone, zone_idx, wall_h, enemy_list)
@@ -80,6 +82,34 @@ static func _build_boss_layout(zone: Dictionary, wall_h: float) -> Dictionary:
 		"sub_rooms": {},
 		"hall_enemies": (zone.get("enemies", []) as Array).duplicate(true),
 		"pillars": (zone.get("pillars", []) as Array).duplicate(true),
+		"hazards": [],
+		"extra_lights": [],
+		"avoid_points": [],
+	}
+
+
+static func _build_training_grounds_layout(zone: Dictionary, wall_h: float) -> Dictionary:
+	var base_size: Vector2 = zone.get("base_size", Vector2(36.0, 36.0))
+	var half_w: float = base_size.x * 0.5
+	var half_d: float = base_size.y * 0.5
+	var walls: Array = []
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			walls.append({
+				"pos": Vector3(sx * (half_w - 1.4), wall_h * 0.5, sz * (half_d - 1.4)),
+				"size": Vector3(2.2, wall_h, 2.2),
+				"style": "wall",
+				"has_collision": true,
+			})
+	return {
+		"room_size": base_size,
+		"wall_height": wall_h,
+		"layout_name": "Proving Grounds Courtyard",
+		"wall_rects": walls,
+		"doors": [],
+		"sub_rooms": {},
+		"hall_enemies": [],
+		"pillars": [],
 		"hazards": [],
 		"extra_lights": [],
 		"avoid_points": [],
@@ -844,70 +874,83 @@ static func _build_crucible_cross_layout(zone: Dictionary, _zone_idx: int, wall_
 
 
 static func _build_temple_maze_layout(zone: Dictionary, _zone_idx: int, wall_h: float, enemy_list: Array) -> Dictionary:
-	# Interlocking moss-stone temple maze with east/west corridors & gated reliquary rooms
-	var room_w: float = randf_range(36.0, 40.0)
+	# Reworked Overgrown Labyrinth: completely open, doorless moss-stone temple maze!
+	# Flowing open archways, staggered hedge/stone baffles, and open side shrines — ZERO doors.
+	var room_w: float = randf_range(38.0, 42.0)
 	var room_d: float = randf_range(38.0, 42.0)
 	var half_w: float = room_w * 0.5
 	var half_d: float = room_d * 0.5
 	var walls: Array = []
-	var doors: Array = []
-	var sub_rooms: Dictionary = {}
 	var pillars: Array = []
 	var extra_lights: Array = []
 	var avoid_pts: Array = []
 	var torch_col: Color = zone.get("torch_color", Color(0.42, 0.96, 0.56, 1.0))
 
-	# West & East temple divider walls with open maze doorways leading into flanking wings
-	var z_top: float = -half_d + 7.2
-	var z_bot: float = half_d - 7.8
-	var z_mid: float = (z_top + z_bot) * 0.5
-	var corr_hw: float = 6.2
-	for sp in [
-		{"id": "maze_w", "title": "West Briar Shrine", "side": -1.0},
-		{"id": "maze_e", "title": "East Spore Vault", "side": 1.0},
-	]:
-		var s: float = float(sp["side"])
-		var wx: float = s * corr_hw
-		var ox: float = s * (half_w - 0.5)
-		var door_z: float = z_mid + randf_range(-2.0, 2.0)
-		_add_ns_wall_with_door(walls, wx, z_top, z_bot, door_z, wall_h)
-		var x0: float = minf(wx, ox)
-		var x1: float = maxf(wx, ox)
-		var cx: float = (x0 + x1) * 0.5
-		doors.append({
-			"room_id": str(sp["id"]),
-			"room_title": str(sp["title"]),
-			"pos": Vector3(wx, 0.0, door_z),
-			"rot_y": PI * 0.5,
-			"width": DOOR_WIDTH,
-			"height": DOOR_HEIGHT,
-			"swing_sign": s,
+	# Open staggered moss-stone labyrinth walls with wide doorless passages (4.5m+ clearance)
+	var flip: float = -1.0 if randf() < 0.5 else 1.0
+	var baffle_specs: Array = [
+		{"pos": Vector3(-7.5 * flip, wall_h * 0.5, -7.5), "size": Vector3(WALL_THICK, wall_h, 8.2)},
+		{"pos": Vector3(7.5 * flip, wall_h * 0.5, 6.5), "size": Vector3(WALL_THICK, wall_h, 8.2)},
+		{"pos": Vector3(9.8 * flip, wall_h * 0.5, -6.2), "size": Vector3(7.6, wall_h, WALL_THICK)},
+		{"pos": Vector3(-9.8 * flip, wall_h * 0.5, 5.8), "size": Vector3(7.6, wall_h, WALL_THICK)},
+	]
+	for b in baffle_specs:
+		walls.append({
+			"pos": b["pos"],
+			"size": b["size"],
+			"style": "wall",
+			"has_collision": true,
 		})
-		sub_rooms[str(sp["id"])] = {
-			"title": str(sp["title"]),
-			"center": Vector3(cx, 0.2, z_mid),
-			"min_x": x0 + 1.8, "max_x": x1 - 1.8,
-			"min_z": z_top + 1.8, "max_z": z_bot - 1.8,
-			"enemies": [],
-		}
-		extra_lights.append({"pos": Vector3(cx, 2.8, z_mid), "color": torch_col, "energy": 2.6})
-		avoid_pts.append(Vector3(cx, 0.0, z_mid))
 
-	# Central courtyard shrine pillars for weaving cover
-	for pz in [-4.5, 4.5]:
-		pillars.append({"pos": Vector3(0.0, 0.0, pz), "size": Vector3(1.8, 4.0, 1.8)})
+	# Vine-draped sanctuary pillars & glowing emerald shrine lights in open alcoves
+	for p_pos in [
+		Vector3(0.0, 0.0, -5.2),
+		Vector3(0.0, 0.0, 5.2),
+		Vector3(-12.2, 0.0, 0.0),
+		Vector3(12.2, 0.0, 0.0),
+	]:
+		pillars.append({"pos": p_pos, "size": Vector3(1.8, 4.2, 1.8)})
 
-	var hall_enemies: Array = _distribute_enemies_to_hall_and_rooms(enemy_list, sub_rooms, half_w, half_d, corr_hw - 1.0, false)
-	for he in hall_enemies:
-		avoid_pts.append(he["pos"])
+	for l_pos in [
+		Vector3(-12.5, 2.8, -8.0),
+		Vector3(12.5, 2.8, -8.0),
+		Vector3(-12.5, 2.8, 8.0),
+		Vector3(12.5, 2.8, 8.0),
+		Vector3(0.0, 3.0, 0.0),
+	]:
+		extra_lights.append({"pos": l_pos, "color": torch_col, "energy": 2.7})
+		avoid_pts.append(Vector3(l_pos.x, 0.0, l_pos.z))
+
+	# Distribute all enemies openly across the doorless labyrinth corridors & shrines
+	var open_spots: Array = [
+		Vector3(-4.0, 0.2, -9.5),
+		Vector3(4.0, 0.2, -9.5),
+		Vector3(-12.5, 0.2, -4.5),
+		Vector3(12.5, 0.2, -4.5),
+		Vector3(-4.2, 0.2, -1.5),
+		Vector3(4.2, 0.2, -1.5),
+		Vector3(-12.0, 0.2, 3.5),
+		Vector3(12.0, 0.2, 3.5),
+		Vector3(0.0, 0.2, -11.5),
+	]
+	var hall_enemies: Array = []
+	for i in range(enemy_list.size()):
+		var spec: Dictionary = enemy_list[i]
+		var e_type: String = str(spec["type"])
+		var e_var: String = str(spec.get("variant", "normal" if e_type == "spider_nest" else "base"))
+		var base_p: Vector3 = open_spots[i % open_spots.size()]
+		var ep: Vector3 = base_p + Vector3(randf_range(-1.2, 1.2), 0.0, randf_range(-1.2, 1.2))
+		ep.y = 0.0 if (e_type == "spider_nest" or e_type == "cultist_spawner") else 0.2
+		hall_enemies.append({"type": e_type, "variant": e_var, "pos": ep})
+		avoid_pts.append(ep)
 
 	return {
 		"room_size": Vector2(room_w, room_d),
 		"wall_height": wall_h,
-		"layout_name": "Briar Temple Maze",
+		"layout_name": "Open Briar Labyrinth",
 		"wall_rects": walls,
-		"doors": doors,
-		"sub_rooms": sub_rooms,
+		"doors": [],
+		"sub_rooms": {},
 		"hall_enemies": hall_enemies,
 		"pillars": pillars,
 		"hazards": (zone.get("hazards", []) as Array).duplicate(true),

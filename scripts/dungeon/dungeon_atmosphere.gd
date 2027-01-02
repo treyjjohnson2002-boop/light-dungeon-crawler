@@ -94,6 +94,8 @@ func rebuild_for_room(
 	if not is_boss and not skip_random_terrain:
 		_build_randomized_terrain_features(half_w, half_d, theme_id, wall_color, accent_color, avoid_points)
 	_build_braziers(half_w, half_d, theme_id, torch_color, torch_energy)
+	if not GameState.is_mobile_platform():
+		_dynamic_root.add_child(RealismPass.create_room_reflection_probe(room_size, wall_height, wall_color))
 	RealismPass.enhance_tree(_dynamic_root, 1.2)
 
 	if _dust_particles:
@@ -218,7 +220,7 @@ func _build_ceiling_and_vaults(
 			cone.top_radius = st_r
 			cone.bottom_radius = 0.04
 			cone.height = st_h
-			cone.radial_segments = 6
+			cone.radial_segments = 16
 			cone.material = rib_mat
 			var st_inst: MeshInstance3D = MeshInstance3D.new()
 			st_inst.mesh = cone
@@ -414,8 +416,8 @@ func _spawn_chandelier(anchor_pos: Vector3, theme_id: String, torch_color: Color
 	var candle_mesh: SphereMesh = SphereMesh.new()
 	candle_mesh.radius = 0.11
 	candle_mesh.height = 0.24
-	candle_mesh.radial_segments = 8
-	candle_mesh.rings = 4
+	candle_mesh.radial_segments = 16
+	candle_mesh.rings = 10
 	candle_mesh.material = flame_mat
 
 	for i in range(6):
@@ -447,32 +449,56 @@ func _build_architectural_trim(half_w: float, half_d: float, wall_height: float,
 	var trim_mat: ShaderMaterial = DungeonTextures.create_cutout_wall_material(
 		trim_tint,
 		0.62,
-		0.22 if theme_id != "cave" else 0.02,
+		0.18 if theme_id != "cave" else 0.02,
 		theme_id
 	)
 	var room_w: float = half_w * 2.0
 	var room_d: float = half_d * 2.0
-	var door_half: float = 2.2
-	var north_seg_w: float = maxf(0.8, half_w - door_half + 0.6)
-	var north_seg_x: float = door_half + north_seg_w * 0.5
 
+	# Organic corner boulder / rough-hewn masonry clusters breaking up all 4 sharp 90-degree room corners!
+	var corner_rock_m: ArrayMesh = LowPolyMeshes.organic_rock("da_corner_crag", Vector3(2.35, 2.25, 2.35), 611, 0.30, 10, 16, true)
+	var corner_stone_m: ArrayMesh = LowPolyMeshes.rough_hewn_stone("da_corner_stone", Vector3(1.85, 1.35, 1.85), 619, 0.16)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			var c_inst: MeshInstance3D = MeshInstance3D.new()
+			if theme_id == "cave":
+				c_inst.mesh = corner_rock_m
+				c_inst.position = Vector3(sx * (half_w - 0.65), randf_range(0.75, 1.15), sz * (half_d - 0.65))
+				c_inst.scale = Vector3(randf_range(0.95, 1.35), randf_range(0.95, 1.65), randf_range(0.95, 1.35))
+				c_inst.rotation_degrees = Vector3(randf_range(-8.0, 8.0), randf_range(0.0, 360.0), randf_range(-8.0, 8.0))
+			else:
+				c_inst.mesh = corner_stone_m
+				c_inst.position = Vector3(sx * (half_w - 0.72), 0.58, sz * (half_d - 0.72))
+				c_inst.rotation_degrees = Vector3(randf_range(-3.0, 3.0), 45.0 + randf_range(-8.0, 8.0), randf_range(-3.0, 3.0))
+				c_inst.scale = Vector3(randf_range(0.90, 1.18), randf_range(0.85, 1.35), randf_range(0.90, 1.18))
+			c_inst.set_surface_override_material(0, trim_mat)
+			c_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_dynamic_root.add_child(c_inst)
+
+	if theme_id == "cave":
+		# Irregular perimeter floor boulders hugging the cave walls instead of flat geometric curbs
+		var bank_m: ArrayMesh = LowPolyMeshes.organic_rock("da_cave_bank", Vector3(1.85, 0.92, 2.35), 641, 0.28, 8, 14, true)
+		var side_cnt: int = maxi(4, int(round(room_d / 3.8)))
+		for sx in [-1.0, 1.0]:
+			for i in range(side_cnt):
+				var pz: float = lerpf(-half_d + 2.2, half_d - 2.2, (float(i) + 0.5) / float(side_cnt)) + randf_range(-0.5, 0.5)
+				var bmi: MeshInstance3D = MeshInstance3D.new()
+				bmi.mesh = bank_m
+				bmi.set_surface_override_material(0, trim_mat)
+				bmi.position = Vector3(sx * (half_w - 0.52), randf_range(0.28, 0.48), pz)
+				bmi.rotation_degrees = Vector3(randf_range(-7.0, 7.0), randf_range(-28.0, 28.0), sx * randf_range(-10.0, 8.0))
+				bmi.scale = Vector3(randf_range(0.75, 1.15), randf_range(0.70, 1.35), randf_range(0.85, 1.28))
+				bmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				_dynamic_root.add_child(bmi)
+		return
+
+	# Non-cave biomes: upper cornice + staggered 3D rough-hewn perimeter plinth stones (breaks up straight base seams)
 	var strips: Array = [
-		# Upper cornice molding along ceiling seam
 		{"pos": Vector3(-half_w + 0.35, wall_height - 0.22, 0.0), "size": Vector3(0.65, 0.34, room_d + 0.4)},
 		{"pos": Vector3(half_w - 0.35, wall_height - 0.22, 0.0), "size": Vector3(0.65, 0.34, room_d + 0.4)},
 		{"pos": Vector3(0.0, wall_height - 0.22, half_d - 0.35), "size": Vector3(room_w + 0.4, 0.34, 0.65)},
 		{"pos": Vector3(0.0, wall_height - 0.22, -half_d + 0.35), "size": Vector3(room_w + 0.4, 0.34, 0.65)},
-		# Floor perimeter stone curb
-		{"pos": Vector3(-half_w + 0.65, 0.14, 0.0), "size": Vector3(0.38, 0.28, room_d - 0.8)},
-		{"pos": Vector3(half_w - 0.65, 0.14, 0.0), "size": Vector3(0.38, 0.28, room_d - 0.8)},
-		{"pos": Vector3(-north_seg_x, 0.14, -half_d + 0.65), "size": Vector3(north_seg_w, 0.28, 0.38)},
-		{"pos": Vector3(north_seg_x, 0.14, -half_d + 0.65), "size": Vector3(north_seg_w, 0.28, 0.38)},
 	]
-	if has_open_south_entry:
-		strips.append({"pos": Vector3(-north_seg_x, 0.14, half_d - 0.65), "size": Vector3(north_seg_w, 0.28, 0.38)})
-		strips.append({"pos": Vector3(north_seg_x, 0.14, half_d - 0.65), "size": Vector3(north_seg_w, 0.28, 0.38)})
-	else:
-		strips.append({"pos": Vector3(0.0, 0.14, half_d - 0.65), "size": Vector3(room_w - 0.8, 0.28, 0.38)})
 	for spec in strips:
 		var box: BoxMesh = BoxMesh.new()
 		box.size = spec["size"]
@@ -483,10 +509,48 @@ func _build_architectural_trim(half_w: float, half_d: float, wall_height: float,
 		inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_dynamic_root.add_child(inst)
 
+	var curb_stone_m: ArrayMesh = LowPolyMeshes.rough_hewn_stone("da_curb_stone", Vector3(0.76, 0.42, 1.85), 653, 0.14)
+	var side_n: int = maxi(4, int(round(room_d / 2.2)))
+	for sx in [-1.0, 1.0]:
+		for i in range(side_n):
+			var pz: float = lerpf(-half_d + 1.6, half_d - 1.6, (float(i) + 0.5) / float(side_n))
+			var smi: MeshInstance3D = MeshInstance3D.new()
+			smi.mesh = curb_stone_m
+			smi.set_surface_override_material(0, trim_mat)
+			smi.position = Vector3(sx * (half_w - 0.58 + randf_range(-0.06, 0.06)), 0.18 + randf_range(-0.03, 0.04), pz)
+			smi.rotation_degrees = Vector3(randf_range(-2.0, 2.0), randf_range(-4.0, 4.0), randf_range(-2.5, 2.5))
+			smi.scale = Vector3(randf_range(0.88, 1.16), randf_range(0.86, 1.24), randf_range(0.88, 1.12))
+			smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_dynamic_root.add_child(smi)
+	var ns_n: int = maxi(3, int(round((half_w - 3.0) / 2.1)))
+	for sz in [-1.0, 1.0]:
+		if sz > 0.0 and not has_open_south_entry:
+			var full_n: int = maxi(5, int(round(room_w / 2.2)))
+			for i in range(full_n):
+				var px: float = lerpf(-half_w + 1.6, half_w - 1.6, (float(i) + 0.5) / float(full_n))
+				var smi: MeshInstance3D = MeshInstance3D.new()
+				smi.mesh = curb_stone_m
+				smi.set_surface_override_material(0, trim_mat)
+				smi.position = Vector3(px, 0.18, sz * (half_d - 0.58))
+				smi.rotation_degrees = Vector3(randf_range(-2.0, 2.0), 90.0 + randf_range(-4.0, 4.0), randf_range(-2.0, 2.0))
+				smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				_dynamic_root.add_child(smi)
+		else:
+			for side_x in [-1.0, 1.0]:
+				for i in range(ns_n):
+					var px: float = side_x * lerpf(3.2, half_w - 1.6, (float(i) + 0.5) / float(ns_n))
+					var smi: MeshInstance3D = MeshInstance3D.new()
+					smi.mesh = curb_stone_m
+					smi.set_surface_override_material(0, trim_mat)
+					smi.position = Vector3(px, 0.18, sz * (half_d - 0.58))
+					smi.rotation_degrees = Vector3(randf_range(-2.0, 2.0), 90.0 + randf_range(-4.0, 4.0), randf_range(-2.0, 2.0))
+					smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					_dynamic_root.add_child(smi)
+
 
 func _build_south_entrance_arch(half_d: float, theme_id: String, wall_color: Color, is_entrance_room: bool, has_open_south_entry: bool = false) -> void:
-	# Decorative entrance archway framing the south wall (left open when connected to a stone hallway!)
-	var arch_mat: ShaderMaterial = DungeonTextures.create_cutout_wall_material(wall_color.lightened(0.08), 0.54, 0.1, theme_id)
+	# Sculpted stone archway framing the south entrance (organic crags in cave, pointed Gothic stone arch in dungeon!)
+	var arch_mat: ShaderMaterial = DungeonTextures.create_cutout_wall_material(wall_color.lightened(0.08), 0.54, 0.08, theme_id)
 	var recess_col: Color = Color(0.18, 0.26, 0.34, 1.0) if is_entrance_room else Color(0.04, 0.04, 0.06, 1.0)
 	var recess_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(
 		recess_col,
@@ -497,22 +561,21 @@ func _build_south_entrance_arch(half_d: float, theme_id: String, wall_color: Col
 	)
 
 	var z_pos: float = half_d - 0.45
-	var jamb: BoxMesh = BoxMesh.new()
-	jamb.size = Vector3(0.62, 3.6, 0.85)
-	jamb.material = arch_mat
+	var jamb_m: ArrayMesh = LowPolyMeshes.organic_rock("da_sarch_cave_j", Vector3(1.05, 3.85, 1.25), 677, 0.24, 8, 14, true) if theme_id == "cave" else LowPolyMeshes.rough_hewn_stone("da_sarch_jamb", Vector3(0.76, 3.55, 0.96), 683, 0.12)
 	for side in [-1.0, 1.0]:
 		var j_inst: MeshInstance3D = MeshInstance3D.new()
-		j_inst.mesh = jamb
-		j_inst.position = Vector3(side * 2.54, 1.8, z_pos)
+		j_inst.mesh = jamb_m
+		j_inst.set_surface_override_material(0, arch_mat)
+		j_inst.position = Vector3(side * 2.58, 1.78, z_pos)
+		j_inst.rotation_degrees = Vector3(0.0, side * (8.0 if theme_id == "cave" else 2.0), side * (-4.0 if theme_id == "cave" else 0.0))
 		j_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_dynamic_root.add_child(j_inst)
 
-	var lintel: BoxMesh = BoxMesh.new()
-	lintel.size = Vector3(5.8, 0.68, 0.95)
-	lintel.material = arch_mat
+	var arch_ring_m: ArrayMesh = LowPolyMeshes.arch_ring("da_sarch_ring", 5.0, 0.92, 0.48, 0.98, 12, theme_id != "cave")
 	var l_inst: MeshInstance3D = MeshInstance3D.new()
-	l_inst.mesh = lintel
-	l_inst.position = Vector3(0.0, 3.65, z_pos)
+	l_inst.mesh = arch_ring_m
+	l_inst.set_surface_override_material(0, arch_mat)
+	l_inst.position = Vector3(0.0, 3.25, z_pos)
 	l_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_dynamic_root.add_child(l_inst)
 
@@ -538,52 +601,69 @@ func _build_wall_depth_relief(
 	var stone_mat: ShaderMaterial = DungeonTextures.create_cutout_wall_material(wall_color.lightened(0.14), 0.50, 0.06, theme_id)
 
 	if theme_id == "cave":
-		# Organic jagged rock wall outcrops & glowing cave crystal clusters along West/East walls
+		# Organic sculpted rock cliff outcrops & glowing mineral crystals along West, East, and North/South cave walls
 		var crystal_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(
 			accent_color.lightened(0.25), 0.08, 0.22, accent_color, 1.9
 		)
+		var rock_variants: Array = [
+			LowPolyMeshes.organic_rock("da_cave_wall_0", Vector3(1.85, 3.4, 3.2), 701, 0.30, 10, 16, true),
+			LowPolyMeshes.organic_rock("da_cave_wall_1", Vector3(2.15, 2.8, 2.9), 733, 0.32, 10, 16, true),
+			LowPolyMeshes.organic_rock("da_cave_wall_2", Vector3(1.65, 4.1, 3.5), 761, 0.28, 10, 16, true),
+		]
 
-		var count_per_side: int = maxi(3, int(round(half_d / 3.4)))
+		var count_per_side: int = maxi(5, int(round(half_d / 2.6)))
 		for side in [-1.0, 1.0]:
 			for i in range(count_per_side):
 				var t: float = (float(i) + 0.5) / float(count_per_side)
-				var z_pos: float = lerpf(-half_d + 2.6, half_d - 2.6, t) + randf_range(-0.6, 0.6)
-				var rw: float = randf_range(0.85, 1.35)
-				var rh: float = randf_range(1.4, minf(wall_height - 0.8, 3.8))
-				var rd: float = randf_range(1.6, 2.8)
-				var rock_mesh: BoxMesh = BoxMesh.new()
-				rock_mesh.size = Vector3(rw, rh, rd)
-				rock_mesh.material = stone_mat
+				var z_pos: float = lerpf(-half_d + 2.0, half_d - 2.0, t) + randf_range(-0.55, 0.55)
+				var rh_scl: float = randf_range(0.65, minf((wall_height - 0.5) / 3.4, 1.45))
 				var rock: MeshInstance3D = MeshInstance3D.new()
-				rock.mesh = rock_mesh
-				rock.position = Vector3(side * (half_w - rw * 0.18), rh * 0.48, z_pos)
-				rock.rotation = Vector3(randf_range(-0.08, 0.08), randf_range(-0.22, 0.22), side * randf_range(-0.12, 0.06))
+				rock.mesh = rock_variants[i % rock_variants.size()]
+				rock.set_surface_override_material(0, stone_mat)
+				rock.scale = Vector3(randf_range(0.75, 1.25), rh_scl, randf_range(0.85, 1.32))
+				rock.position = Vector3(side * (half_w - 0.42), rh_scl * 1.45, z_pos)
+				rock.rotation_degrees = Vector3(randf_range(-9.0, 9.0), randf_range(-24.0, 24.0), side * randf_range(-12.0, 8.0))
 				rock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				_dynamic_root.add_child(rock)
 
-				# Add glowing mineral crystal spires on ~60% of cave wall outcrops
-				if randf() < 0.62:
+				if randf() < 0.55:
 					for c in range(2):
 						var spire: CylinderMesh = CylinderMesh.new()
 						spire.top_radius = 0.02
 						spire.bottom_radius = randf_range(0.10, 0.16)
 						spire.height = randf_range(0.55, 1.05)
-						spire.radial_segments = 5
+						spire.radial_segments = 12
 						spire.material = crystal_mat
 						var c_inst: MeshInstance3D = MeshInstance3D.new()
 						c_inst.mesh = spire
 						c_inst.position = Vector3(
-							side * (half_w - rw * 0.72),
-							randf_range(0.55, 1.55),
-							z_pos + randf_range(-0.55, 0.55)
+							side * (half_w - 0.95),
+							randf_range(0.55, 1.65),
+							z_pos + randf_range(-0.65, 0.65)
 						)
 						c_inst.rotation = Vector3(randf_range(-0.35, 0.35), randf() * TAU, side * randf_range(0.25, 0.55))
 						c_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 						_dynamic_root.add_child(c_inst)
 
+		# North & South cave wall crags flanking the doorways so north/south walls aren't flat planes either
+		for sz in [-1.0, 1.0]:
+			for sx in [-1.0, 1.0]:
+				var nx_cnt: int = maxi(2, int(round((half_w - 3.6) / 3.4)))
+				for i in range(nx_cnt):
+					var px: float = sx * lerpf(4.2, half_w - 2.0, (float(i) + 0.5) / float(nx_cnt))
+					var rock: MeshInstance3D = MeshInstance3D.new()
+					rock.mesh = rock_variants[(i + 1) % rock_variants.size()]
+					rock.set_surface_override_material(0, stone_mat)
+					var rh_scl: float = randf_range(0.65, minf((wall_height - 0.6) / 3.4, 1.35))
+					rock.scale = Vector3(randf_range(0.75, 1.15), rh_scl, randf_range(0.85, 1.25))
+					rock.position = Vector3(px, rh_scl * 1.4, sz * (half_d - 0.42))
+					rock.rotation_degrees = Vector3(sz * randf_range(-10.0, 8.0), 90.0 + randf_range(-22.0, 22.0), randf_range(-8.0, 8.0))
+					rock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					_dynamic_root.add_child(rock)
+
 	else:
-		# Architectural stone wall pilasters/buttresses along West & East walls
-		var pilaster_count: int = maxi(2, int(round((half_d * 2.0) / 6.8)))
+		# Weathered stacked 3D rough-hewn medieval stone buttresses + protruding 3D wall stones along West/East walls
+		var pilaster_count: int = maxi(3, int(round((half_d * 2.0) / 5.8)))
 		var banner_mat: ShaderMaterial = DungeonTextures.create_cutout_prop_material(
 			Color(0.58, 0.12, 0.18, 1.0) if theme_id == "citadel" else Color(0.18, 0.28, 0.54, 1.0),
 			0.0, 0.85
@@ -595,10 +675,8 @@ func _build_wall_depth_relief(
 			accent_color, 0.1, 0.3, accent_color, 1.6
 		)
 
-		var pil_box: BoxMesh = BoxMesh.new()
-		pil_box.size = Vector3(0.75, wall_height - 0.3, 0.85)
-		pil_box.material = stone_mat
-
+		var pil_stone_m: ArrayMesh = LowPolyMeshes.rough_hewn_stone("da_pil_stone", Vector3(0.96, 1.22, 1.08), 809, 0.14)
+		var wall_boss_m: ArrayMesh = LowPolyMeshes.rough_hewn_stone("da_wall_boss", Vector3(0.46, 0.68, 1.38), 821, 0.15)
 		var strip_box: BoxMesh = BoxMesh.new()
 		strip_box.size = Vector3(0.08, wall_height - 1.6, 0.12)
 		strip_box.material = rune_strip_mat
@@ -611,21 +689,43 @@ func _build_wall_depth_relief(
 		rod.size = Vector3(0.14, 0.1, 1.32)
 		rod.material = gold_mat
 
+		var stack_rows: int = maxi(3, int(ceil((wall_height - 0.4) / 1.15)))
 		for side in [-1.0, 1.0]:
 			for i in range(pilaster_count):
 				var t: float = float(i + 1) / float(pilaster_count + 1)
 				var pz: float = lerpf(-half_d + 2.0, half_d - 2.0, t)
 
-				var pil: MeshInstance3D = MeshInstance3D.new()
-				pil.mesh = pil_box
-				pil.position = Vector3(side * (half_w - 0.58), (wall_height - 0.3) * 0.5, pz)
-				pil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				_dynamic_root.add_child(pil)
+				# Stacked slightly irregular rough-hewn stone buttress blocks tapering subtly upward
+				for r in range(stack_rows):
+					var taper: float = lerpf(1.12, 0.86, float(r) / float(maxi(1, stack_rows - 1)))
+					var pil: MeshInstance3D = MeshInstance3D.new()
+					pil.mesh = pil_stone_m
+					pil.set_surface_override_material(0, stone_mat)
+					pil.position = Vector3(side * (half_w - 0.56), 0.56 + float(r) * 1.12, pz)
+					pil.scale = Vector3(taper, 1.0, taper * randf_range(0.94, 1.08))
+					pil.rotation_degrees = Vector3(randf_range(-2.0, 2.0), randf_range(-4.0, 4.0), randf_range(-2.0, 2.0))
+					pil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					_dynamic_root.add_child(pil)
+
+				# Scatter a couple of protruding 3D rough-hewn wall stones between pilasters
+				for bi in range(2):
+					var b_inst: MeshInstance3D = MeshInstance3D.new()
+					b_inst.mesh = wall_boss_m
+					b_inst.set_surface_override_material(0, stone_mat)
+					b_inst.position = Vector3(
+						side * (half_w - 0.48),
+						randf_range(0.9, wall_height - 1.1),
+						pz + randf_range(-2.2, 2.2)
+					)
+					b_inst.rotation_degrees = Vector3(randf_range(-3.0, 3.0), randf_range(-4.0, 4.0), randf_range(-3.0, 3.0))
+					b_inst.scale = Vector3(1.0, randf_range(0.85, 1.25), randf_range(0.85, 1.30))
+					b_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					_dynamic_root.add_child(b_inst)
 
 				if theme_id == "citadel":
 					var strip: MeshInstance3D = MeshInstance3D.new()
 					strip.mesh = strip_box
-					strip.position = Vector3(side * (half_w - 0.98), wall_height * 0.48, pz)
+					strip.position = Vector3(side * (half_w - 1.04), wall_height * 0.48, pz)
 					strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 					_dynamic_root.add_child(strip)
 
@@ -674,7 +774,7 @@ func _build_floor_relief_and_runes(
 			disc.top_radius = r
 			disc.bottom_radius = r * 1.06
 			disc.height = 0.03
-			disc.radial_segments = 9
+			disc.radial_segments = 24
 			disc.material = puddle_mat if (i % 2 == 0) else moss_mat
 			var d_inst: MeshInstance3D = MeshInstance3D.new()
 			d_inst.mesh = disc
@@ -757,20 +857,24 @@ func _build_floor_relief_and_runes(
 			seg.rotation.y = angle
 			_dynamic_root.add_child(seg)
 
-	# Scattered low-profile floor stone slabs / pebbles for micro-depth in every biome
+	# Scattered organic uneven floor stones, cracked flagstones & rubble pebbles (zero flat boxes!)
 	var chip_mat: StandardMaterial3D = StandardMaterial3D.new()
-	chip_mat.albedo_color = wall_color.darkened(0.08)
-	chip_mat.roughness = 0.9
-	for i in range(8):
-		var sx: float = randf_range(-half_w + 1.8, half_w - 1.8)
-		var sz: float = randf_range(-half_d + 1.8, half_d - 1.8)
-		var chip: BoxMesh = BoxMesh.new()
-		chip.size = Vector3(randf_range(0.32, 0.72), randf_range(0.05, 0.10), randf_range(0.28, 0.68))
-		chip.material = chip_mat
+	chip_mat.albedo_color = wall_color.darkened(0.06)
+	chip_mat.roughness = 0.86
+	var slab_meshes: Array = [
+		LowPolyMeshes.organic_rock("da_floor_slab_0", Vector3(0.85, 0.11, 0.68), 911, 0.22, 8, 14, true),
+		LowPolyMeshes.organic_rock("da_floor_slab_1", Vector3(0.62, 0.14, 0.58), 929, 0.26, 8, 14, true),
+		LowPolyMeshes.organic_rock("da_floor_slab_2", Vector3(1.12, 0.09, 0.82), 947, 0.18, 8, 14, true),
+	]
+	for i in range(16):
+		var sx: float = randf_range(-half_w + 1.6, half_w - 1.6)
+		var sz: float = randf_range(-half_d + 1.6, half_d - 1.6)
 		var c_inst: MeshInstance3D = MeshInstance3D.new()
-		c_inst.mesh = chip
-		c_inst.position = Vector3(sx, 0.03, sz)
-		c_inst.rotation.y = randf() * TAU
+		c_inst.mesh = slab_meshes[i % slab_meshes.size()]
+		c_inst.set_surface_override_material(0, chip_mat)
+		c_inst.position = Vector3(sx, 0.025, sz)
+		c_inst.rotation_degrees = Vector3(randf_range(-4.0, 4.0), randf_range(0.0, 360.0), randf_range(-4.0, 4.0))
+		c_inst.scale = Vector3(randf_range(0.75, 1.35), randf_range(0.75, 1.25), randf_range(0.75, 1.35))
 		c_inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_dynamic_root.add_child(c_inst)
 
@@ -831,27 +935,24 @@ func _spawn_terrain_cluster(pos: Vector3, theme_id: String, prop_mat: Material, 
 
 	var col_shape: BoxShape3D = BoxShape3D.new()
 	if theme_id == "cave":
-		# Layered jagged boulder & stalagmite outcrop with crystal accent
+		# Organic multi-boulder sculpted cave rock crag with natural mineral crystal cluster
 		col_shape.size = Vector3(1.55, 1.5, 1.55)
-		var main_rock: CylinderMesh = CylinderMesh.new()
-		main_rock.top_radius = 0.34
-		main_rock.bottom_radius = 0.84
-		main_rock.height = randf_range(1.25, 1.85)
-		main_rock.radial_segments = 7
-		main_rock.material = prop_mat
+		var main_rock: ArrayMesh = LowPolyMeshes.organic_rock("da_cl_rock_main", Vector3(1.65, 1.75, 1.52), 971, 0.30, 10, 16, true)
 		var m_inst: MeshInstance3D = MeshInstance3D.new()
 		m_inst.mesh = main_rock
-		m_inst.position = Vector3(0.0, main_rock.height * 0.48, 0.0)
-		m_inst.rotation.y = randf() * TAU
+		m_inst.set_surface_override_material(0, prop_mat)
+		var h_scl: float = randf_range(0.82, 1.24)
+		m_inst.scale = Vector3(randf_range(0.88, 1.12), h_scl, randf_range(0.88, 1.12))
+		m_inst.position = Vector3(0.0, 0.76 * h_scl, 0.0)
+		m_inst.rotation_degrees = Vector3(randf_range(-8.0, 8.0), randf_range(0.0, 360.0), randf_range(-8.0, 8.0))
 		body.add_child(m_inst)
 
-		var sub_rock: BoxMesh = BoxMesh.new()
-		sub_rock.size = Vector3(0.85, 0.68, 0.78)
-		sub_rock.material = prop_mat
+		var sub_rock: ArrayMesh = LowPolyMeshes.organic_rock("da_cl_rock_sub", Vector3(1.05, 0.82, 0.96), 991, 0.28, 8, 14, true)
 		var s_inst: MeshInstance3D = MeshInstance3D.new()
 		s_inst.mesh = sub_rock
-		s_inst.position = Vector3(0.42, 0.32, 0.36)
-		s_inst.rotation = Vector3(0.14, randf() * TAU, -0.12)
+		s_inst.set_surface_override_material(0, prop_mat)
+		s_inst.position = Vector3(0.46, 0.34, 0.38)
+		s_inst.rotation_degrees = Vector3(randf_range(-10.0, 10.0), randf_range(0.0, 360.0), randf_range(-10.0, 10.0))
 		body.add_child(s_inst)
 
 		var crystal: CylinderMesh = CylinderMesh.new()
@@ -867,54 +968,60 @@ func _spawn_terrain_cluster(pos: Vector3, theme_id: String, prop_mat: Material, 
 		body.add_child(cr_inst)
 
 	elif theme_id == "ruins":
-		# Shattered ancient column drum + crumbled masonry base
+		# Shattered leaning ancient column drum + tumbled rough-hewn stone ruins
 		col_shape.size = Vector3(1.5, 1.4, 1.5)
-		var plinth: BoxMesh = BoxMesh.new()
-		plinth.size = Vector3(1.45, 0.42, 1.45)
-		plinth.material = prop_mat
+		var plinth: ArrayMesh = LowPolyMeshes.rough_hewn_stone("da_ruin_plinth", Vector3(1.62, 0.52, 1.58), 1013, 0.16)
 		var p_inst: MeshInstance3D = MeshInstance3D.new()
 		p_inst.mesh = plinth
-		p_inst.position = Vector3(0.0, 0.21, 0.0)
-		p_inst.rotation.y = randf_range(-0.3, 0.3)
+		p_inst.set_surface_override_material(0, prop_mat)
+		p_inst.position = Vector3(0.0, 0.24, 0.0)
+		p_inst.rotation_degrees = Vector3(randf_range(-3.0, 3.0), randf_range(-28.0, 28.0), randf_range(-3.0, 3.0))
 		body.add_child(p_inst)
 
 		var stump: CylinderMesh = CylinderMesh.new()
-		stump.top_radius = 0.46
-		stump.bottom_radius = 0.52
-		stump.height = randf_range(0.9, 1.45)
-		stump.radial_segments = 10
+		stump.top_radius = 0.44
+		stump.bottom_radius = 0.54
+		stump.height = randf_range(0.95, 1.50)
+		stump.radial_segments = 20
 		stump.material = prop_mat
 		var st_inst: MeshInstance3D = MeshInstance3D.new()
 		st_inst.mesh = stump
 		st_inst.position = Vector3(-0.08, 0.42 + stump.height * 0.45, 0.05)
-		st_inst.rotation = Vector3(randf_range(-0.14, 0.14), 0.0, randf_range(-0.14, 0.14))
+		st_inst.rotation = Vector3(randf_range(-0.18, 0.18), 0.0, randf_range(-0.18, 0.18))
 		body.add_child(st_inst)
 
+		var fallen: ArrayMesh = LowPolyMeshes.organic_rock("da_ruin_fallen", Vector3(0.82, 0.56, 0.72), 1031, 0.24, 8, 14, true)
+		var f_inst: MeshInstance3D = MeshInstance3D.new()
+		f_inst.mesh = fallen
+		f_inst.set_surface_override_material(0, prop_mat)
+		f_inst.position = Vector3(0.54, 0.24, 0.42)
+		f_inst.rotation_degrees = Vector3(randf_range(-8.0, 8.0), randf_range(0.0, 360.0), randf_range(-8.0, 8.0))
+		body.add_child(f_inst)
+
 	else:
-		# Fortress / Citadel carved stepped stone battlement plinth with glowing rune cap
+		# Fortress / Citadel stacked rough-hewn medieval stone monolith with weathered bevels & rune cap
 		col_shape.size = Vector3(1.5, 1.5, 1.5)
-		var base_box: BoxMesh = BoxMesh.new()
-		base_box.size = Vector3(1.5, 0.42, 1.5)
-		base_box.material = prop_mat
+		var base_st: ArrayMesh = LowPolyMeshes.rough_hewn_stone("da_fort_base", Vector3(1.66, 0.50, 1.66), 1051, 0.14)
 		var b_inst: MeshInstance3D = MeshInstance3D.new()
-		b_inst.mesh = base_box
-		b_inst.position = Vector3(0.0, 0.21, 0.0)
+		b_inst.mesh = base_st
+		b_inst.set_surface_override_material(0, prop_mat)
+		b_inst.position = Vector3(0.0, 0.24, 0.0)
+		b_inst.rotation_degrees = Vector3(0.0, randf_range(-16.0, 16.0), 0.0)
 		body.add_child(b_inst)
 
-		var mid_box: BoxMesh = BoxMesh.new()
-		mid_box.size = Vector3(1.08, 1.05, 1.08)
-		mid_box.material = prop_mat
+		var mid_st: ArrayMesh = LowPolyMeshes.rough_hewn_stone("da_fort_mid", Vector3(1.18, 1.12, 1.18), 1069, 0.14)
 		var m_inst: MeshInstance3D = MeshInstance3D.new()
-		m_inst.mesh = mid_box
-		m_inst.position = Vector3(0.0, 0.92, 0.0)
+		m_inst.mesh = mid_st
+		m_inst.set_surface_override_material(0, prop_mat)
+		m_inst.position = Vector3(0.0, 0.94, 0.0)
+		m_inst.rotation_degrees = Vector3(randf_range(-2.5, 2.5), randf_range(-14.0, 14.0), randf_range(-2.5, 2.5))
 		body.add_child(m_inst)
 
-		var cap_box: BoxMesh = BoxMesh.new()
-		cap_box.size = Vector3(1.18, 0.14, 1.18)
-		cap_box.material = accent_mat
+		var cap_st: ArrayMesh = LowPolyMeshes.rough_hewn_stone("da_fort_cap", Vector3(1.24, 0.18, 1.24), 1087, 0.10)
 		var c_inst: MeshInstance3D = MeshInstance3D.new()
-		c_inst.mesh = cap_box
-		c_inst.position = Vector3(0.0, 1.46, 0.0)
+		c_inst.mesh = cap_st
+		c_inst.set_surface_override_material(0, accent_mat)
+		c_inst.position = Vector3(0.0, 1.50, 0.0)
 		body.add_child(c_inst)
 
 	var col: CollisionShape3D = CollisionShape3D.new()
@@ -938,14 +1045,14 @@ func _build_braziers(half_w: float, half_d: float, theme_id: String, torch_color
 	stand_mesh.top_radius = 0.16
 	stand_mesh.bottom_radius = 0.28
 	stand_mesh.height = 1.65
-	stand_mesh.radial_segments = 8
+	stand_mesh.radial_segments = 18
 	stand_mesh.material = iron_mat
 
 	var bowl_mesh: CylinderMesh = CylinderMesh.new()
 	bowl_mesh.top_radius = 0.46
 	bowl_mesh.bottom_radius = 0.24
 	bowl_mesh.height = 0.34
-	bowl_mesh.radial_segments = 8
+	bowl_mesh.radial_segments = 20
 	bowl_mesh.material = iron_mat
 
 	var flame_mesh: BoxMesh = BoxMesh.new()
@@ -998,8 +1105,16 @@ func _build_braziers(half_w: float, half_d: float, theme_id: String, torch_color
 			light = OmniLight3D.new()
 			light.position = Vector3(0.0, 2.75, 0.0)
 			light.light_color = torch_color
-			light.light_energy = torch_energy * 1.15
-			light.omni_range = maxf(16.0, maxf(half_w, half_d) * 1.35)
+			light.light_energy = torch_energy * 1.20
+			light.omni_range = maxf(16.0, maxf(half_w, half_d) * 1.38)
+			light.omni_attenuation = 1.15
+			light.light_volumetric_fog_energy = 1.65
+			# On PC Forward+, let diagonal key braziers cast real-time flickering soft shadows!
+			if not GameState.is_mobile_platform() and (i == 0 or i == 3):
+				light.shadow_enabled = true
+				light.shadow_blur = 2.0
+				light.shadow_bias = 0.08
+				light.shadow_normal_bias = 1.4
 			root.add_child(light)
 
 		_braziers.append({"light": light, "flame": flame})
@@ -1060,7 +1175,7 @@ func _build_boss_room_decor(half_w: float, half_d: float, wall_height: float, bo
 			pool_disc.top_radius = 2.6
 			pool_disc.bottom_radius = 2.8
 			pool_disc.height = 0.04
-			pool_disc.radial_segments = 8
+			pool_disc.radial_segments = 24
 			pool_disc.material = magma_mat
 			for p_pos in [Vector3(-7.0, 0.02, -4.5), Vector3(7.0, 0.02, -4.5), Vector3(0.0, 0.02, 5.2)]:
 				var lmi: MeshInstance3D = MeshInstance3D.new()
@@ -1129,7 +1244,7 @@ func _build_boss_room_decor(half_w: float, half_d: float, wall_height: float, bo
 			disc.top_radius = 2.4
 			disc.bottom_radius = 2.6
 			disc.height = 0.03
-			disc.radial_segments = 8
+			disc.radial_segments = 24
 			disc.material = pool_mat
 			for p_pos in [Vector3(-6.2, 0.02, -4.5), Vector3(6.2, 0.02, -4.5), Vector3(0.0, 0.02, 4.8)]:
 				var mi: MeshInstance3D = MeshInstance3D.new()
@@ -1155,7 +1270,7 @@ func _build_boss_room_decor(half_w: float, half_d: float, wall_height: float, bo
 			basin.top_radius = 8.4
 			basin.bottom_radius = 8.6
 			basin.height = 0.028
-			basin.radial_segments = 12
+			basin.radial_segments = 24
 			basin.material = water_mat
 			var b_mi: MeshInstance3D = MeshInstance3D.new()
 			b_mi.mesh = basin
@@ -1319,8 +1434,8 @@ func _build_boss_flair(half_w: float, half_d: float, wall_height: float, accent:
 		var rr: float = base_r * (0.55 + 0.3 * float(ri))
 		ring.inner_radius = rr - 0.07
 		ring.outer_radius = rr + 0.07
-		ring.rings = 32
-		ring.ring_segments = 6
+		ring.rings = 40
+		ring.ring_segments = 14
 		ring.material = glow_mat
 		var rmi: MeshInstance3D = MeshInstance3D.new()
 		rmi.mesh = ring

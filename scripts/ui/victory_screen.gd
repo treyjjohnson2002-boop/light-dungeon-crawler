@@ -21,6 +21,12 @@ func _ready() -> void:
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	GameState.clear_mobile_inputs()
+	if GameState.is_mobile_platform():
+		var vvp: SubViewport = get_node_or_null("VictoryViewportContainer/VictoryViewport") as SubViewport
+		if vvp:
+			vvp.msaa_3d = SubViewport.MSAA_DISABLED
+			vvp.screen_space_aa = SubViewport.SCREEN_SPACE_AA_DISABLED
+			vvp.use_hdr_2d = false
 
 	var summary: Dictionary = GameState.last_victory_summary
 	var cleared_name: String = str(summary.get("cleared_tier_name", GameState.get_difficulty_info()["name"]))
@@ -46,15 +52,27 @@ func _ready() -> void:
 		("   |   Stashed: +%d Gear" % extracted) if extracted > 0 else "",
 	]
 
+	var newly_unlocked_map_id: String = str(summary.get("newly_unlocked_dungeon_id", ""))
+	var unlock_lines: Array = []
+	var unlock_col: Color = Color(0.46, 0.94, 1.0, 1.0)
+	if not newly_unlocked_map_id.is_empty():
+		var m_def: Dictionary = GameState.get_dungeon_def(newly_unlocked_map_id)
+		unlock_lines.append("NEW MAP UNLOCKED: %s!" % str(m_def.get("name", newly_unlocked_map_id)))
+		unlock_col = m_def.get("color", unlock_col)
 	if newly_unlocked > 0:
 		var u_info: Dictionary = GameState.get_difficulty_info(newly_unlocked)
-		unlock_label.visible = true
-		unlock_label.text = "NEW DIFFICULTY UNLOCKED: Tier %d — %s!" % [newly_unlocked, str(u_info["name"])]
-		unlock_label.add_theme_color_override("font_color", u_info["color"])
+		unlock_lines.append("NEW DIFFICULTY UNLOCKED: Tier %d — %s!" % [newly_unlocked, str(u_info["name"])])
+		unlock_col = u_info["color"]
 		_selected_tier = newly_unlocked
 	else:
-		unlock_label.visible = false
 		_selected_tier = GameState.current_difficulty_tier
+
+	if not unlock_lines.is_empty():
+		unlock_label.visible = true
+		unlock_label.text = "   |   ".join(unlock_lines)
+		unlock_label.add_theme_color_override("font_color", unlock_col)
+	else:
+		unlock_label.visible = false
 
 	keep_gear_check.visible = false
 	keep_gear_check.button_pressed = false

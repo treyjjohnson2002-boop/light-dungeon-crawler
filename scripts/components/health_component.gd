@@ -9,6 +9,10 @@ signal died(source_id: int)
 @export var max_health: int = 100
 @export var invuln_duration: float = 0.25
 @export var damage_reduction: int = 0
+@export var is_player_health: bool = false
+
+const ARMOR_K: float = 30.0
+const MAX_ARMOR_MITIGATION: float = 0.58
 
 var current_health: int = 100
 var is_dead: bool = false
@@ -31,11 +35,26 @@ func is_invulnerable() -> bool:
 	return is_dead or external_invulnerable or _invuln_timer > 0.0
 
 
+static func compute_mitigation_ratio(def_val: float, armor_pen: float = 0.0) -> float:
+	var eff_def: float = maxf(0.0, def_val * (1.0 - clampf(armor_pen, 0.0, 0.75)))
+	if eff_def <= 0.0:
+		return 0.0
+	return clampf(eff_def / (eff_def + ARMOR_K), 0.0, MAX_ARMOR_MITIGATION)
+
+
+func _get_incoming_armor_pen() -> float:
+	if not is_player_health:
+		return 0.0
+	return float(GameState.get_difficulty_info().get("armor_pen", 0.0))
+
+
 func take_damage(amount: int, knockback: Vector3 = Vector3.ZERO, source_id: int = 0) -> bool:
 	if amount <= 0 or is_invulnerable():
 		return false
 
-	var final_damage: int = maxi(1, amount - maxi(0, damage_reduction))
+	# Diminishing-returns percentage armor mitigation (prevents high DEF from collapsing hits to 1 DMG)
+	var mit: float = compute_mitigation_ratio(float(maxi(0, damage_reduction)), _get_incoming_armor_pen())
+	var final_damage: int = maxi(1, int(round(float(amount) * (1.0 - mit))))
 	current_health = maxi(0, current_health - final_damage)
 	if invuln_duration > 0.0:
 		_invuln_timer = invuln_duration
@@ -55,7 +74,8 @@ func take_dot_damage(amount: int, source_id: int = 0) -> bool:
 	if amount <= 0 or is_dead or external_invulnerable:
 		return false
 
-	var final_damage: int = maxi(1, amount - int(maxi(0, damage_reduction) / 3))
+	var mit: float = compute_mitigation_ratio(float(maxi(0, damage_reduction)), _get_incoming_armor_pen()) * 0.50
+	var final_damage: int = maxi(1, int(round(float(amount) * (1.0 - mit))))
 	current_health = maxi(0, current_health - final_damage)
 	health_changed.emit(current_health, max_health)
 

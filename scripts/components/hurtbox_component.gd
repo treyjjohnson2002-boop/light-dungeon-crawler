@@ -20,7 +20,7 @@ func receive_hit(amount: int, knockback: Vector3, source_id: int = 0, damage_typ
 	if damage_type != "physical":
 		var owner_actor: Node = get_parent()
 		if owner_actor != null and owner_actor.has_method("get_elemental_resistance"):
-			var res: float = clampf(float(owner_actor.get_elemental_resistance(damage_type)), 0.0, 0.75)
+			var res: float = clampf(float(owner_actor.get_elemental_resistance(damage_type)), 0.0, 0.60)
 			if res > 0.0:
 				adjusted = maxi(1, int(round(float(amount) * (1.0 - res))))
 	if health_component.take_damage(adjusted, knockback, source_id):

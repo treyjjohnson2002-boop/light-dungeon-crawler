@@ -5,6 +5,7 @@ extends Node
 
 const MIN_ISO_PITCH := -0.63 # ~ -36 deg
 const MAX_ISO_PITCH := 0.84  # ~ +48 deg
+const DASH_DOUBLE_TAP_MS := 320
 
 var move_vector: Vector2 = Vector2.ZERO
 var aim_direction: Vector3 = Vector3.FORWARD
@@ -12,6 +13,7 @@ var aim_direction_3d: Vector3 = Vector3.FORWARD
 var aim_pitch: float = 0.0
 var melee_pressed: bool = false
 var ranged_pressed: bool = false
+var sprint_held: bool = false
 var dash_pressed: bool = false
 var jump_pressed: bool = false
 var cycle_spell_pressed: bool = false
@@ -20,6 +22,22 @@ var use_mana_potion_pressed: bool = false
 
 var _manual_iso_pitch: float = 0.0
 var _prev_mana_key_held: bool = false
+var _last_shift_press_ms: int = -10000
+var _queued_double_tap_dash: bool = false
+
+
+func _input(event: InputEvent) -> void:
+	if get_tree().paused:
+		return
+	if event is InputEventKey:
+		var ke: InputEventKey = event as InputEventKey
+		if ke.pressed and not ke.echo and (ke.keycode == KEY_SHIFT or ke.physical_keycode == KEY_SHIFT):
+			var now_ms: int = Time.get_ticks_msec()
+			if now_ms - _last_shift_press_ms <= DASH_DOUBLE_TAP_MS:
+				_queued_double_tap_dash = true
+				_last_shift_press_ms = -10000
+			else:
+				_last_shift_press_ms = now_ms
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -47,7 +65,9 @@ func poll_local_input(camera: Camera3D, origin: Vector3) -> void:
 	else:
 		melee_pressed = Input.is_action_pressed("attack_melee") or GameState.mobile_melee_held
 		ranged_pressed = Input.is_action_pressed("attack_ranged") or GameState.mobile_ranged_held
-	dash_pressed = Input.is_action_just_pressed("dash") or GameState.mobile_dash_queued
+	sprint_held = Input.is_action_pressed("dash") or Input.is_key_pressed(KEY_SHIFT)
+	dash_pressed = _queued_double_tap_dash or GameState.mobile_dash_queued
+	_queued_double_tap_dash = false
 	jump_pressed = Input.is_action_just_pressed("jump") or GameState.mobile_jump_queued
 	cycle_spell_pressed = Input.is_action_just_pressed("cycle_spell") or GameState.mobile_cycle_spell_queued
 	use_potion_pressed = Input.is_action_just_pressed("use_potion") or GameState.mobile_use_potion_queued

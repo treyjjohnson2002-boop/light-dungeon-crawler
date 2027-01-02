@@ -85,6 +85,8 @@ func _build_chest() -> void:
 			gold_mat, Vector3(band_x, 0.0, 0.50)
 		)
 
+	RealismPass.enhance_prop(_body_root)
+
 	_glow_light = OmniLight3D.new()
 	_glow_light.light_color = Color(1.0, 0.82, 0.3, 1.0)
 	_glow_light.light_energy = 3.2
@@ -187,16 +189,16 @@ func _build_reward_list(opener: Node3D) -> Array:
 		{"kind": "item", "item_id": "fury_elixir", "qty": 1},
 	]
 
-	# Guaranteed Boss Legendary/Epic Gear across weapons, armor, rings, necklaces, bracelets & relics
+	# Guaranteed Boss Legendary/Epic Gear across all expanded weapons, armor, rings, necklaces, bracelets & relics
 	var boss_pool: Array = [
-		"obsidian_reaver", "obsidian_waraxe", "voidglass_twinblade",
-		"astral_warbow", "voidlord_archstaff", "elder_rift_wand",
 		"warden_aegis", "prismatic_mantle",
 		"azaroth_void_band", "elemental_ward_ring",
 		"astral_pendant", "soulfire_locket",
 		"celestial_manacles", "berserker_armband",
 		"warden_crown", "arachna_charm", "marrow_sigil",
 	]
+	boss_pool.append_array(InventoryComponent.get_weapons_by_rarity("epic"))
+	boss_pool.append_array(InventoryComponent.get_weapons_by_rarity("legendary"))
 	boss_pool.shuffle()
 	var inv = opener.get_node_or_null("InventoryComponent")
 	var chosen_boss_gear: String = boss_pool[0]
@@ -210,12 +212,11 @@ func _build_reward_list(opener: Node3D) -> Array:
 	# Optional second bonus gear drop (35% chance to keep loot scarce & rewarding)
 	if randf() <= 0.35:
 		var bonus_pool: Array = [
-			"crimson_fang", "frostbone_battleaxe", "venomfang_daggers",
-			"serpentwood_longbow", "pyre_conduit_staff", "glacier_wand",
 			"ember_cuirass", "knight_plate", "ember_signet", "stormcoil_ring",
 			"venomloop_ring", "serpent_torc", "hearthstone_amulet",
 			"storm_cuffs", "venom_bangle", "guardian_charm",
 		]
+		bonus_pool.append_array(InventoryComponent.get_weapons_by_rarity("rare"))
 		bonus_pool.shuffle()
 		var bonus_id: String = bonus_pool[0]
 		if inv is InventoryComponent:

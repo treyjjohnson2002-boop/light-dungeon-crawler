@@ -267,6 +267,10 @@ func _update_walk_motion(delta: float) -> void:
 	var base_scale: float = 0.86 if is_broodling else 1.0
 	if horiz_speed > 0.25:
 		_walk_phase += delta * clampf(horiz_speed * 3.6, 10.0, 22.0)
+		var step_idx: int = int(floor(_walk_phase / (PI * 1.5)))
+		if step_idx != _prev_enemy_step_idx and is_on_floor():
+			_prev_enemy_step_idx = step_idx
+			SoundManager.play_enemy_step("chitin", global_position, false)
 		visual.position.y = lerpf(visual.position.y, absf(sin(_walk_phase)) * 0.04, 16.0 * delta)
 		for i in range(_leg_pivots_l.size()):
 			var phase_l: float = _walk_phase + float(i) * 1.45
@@ -367,14 +371,17 @@ func _start_windup(dir: Vector3) -> void:
 	_state = State.WINDUP
 	_state_timer = windup_duration
 	_lunge_dir = dir
+	SoundManager.play_enemy_voice("chitin", global_position, false, 0.92)
 
 
 func _start_lunge() -> void:
 	_state = State.LUNGE
 	_state_timer = lunge_duration
 	if bite_mesh:
-		bite_mesh.visible = true
+		bite_mesh.visible = false
 	attack_hitbox.activate()
+	SoundManager.play_sfx_at("enemy_bite_snap", global_position, 0.78, 1.10, 0.08)
+	SoundManager.play_sfx_at("dash_whoosh", global_position, 0.50, 1.18, 0.07)
 	_refresh_status_visual()
 
 

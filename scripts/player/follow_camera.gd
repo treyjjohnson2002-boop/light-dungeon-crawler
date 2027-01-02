@@ -124,6 +124,14 @@ func _process(delta: float) -> void:
 			randf_range(-amp, amp)
 		)
 
+	var fov_boost: float = 0.0
+	var primary_player: Node = active_players[0]
+	if primary_player.has_method("is_dashing") and primary_player.is_dashing():
+		fov_boost = 8.5 if GameState.first_person_camera else 3.8
+	elif primary_player.has_method("is_sprinting") and primary_player.is_sprinting():
+		fov_boost = 5.5 if GameState.first_person_camera else 2.2
+	var target_fov_now: float = clampf(_get_target_fov() + fov_boost, 42.0, 136.0)
+
 	if GameState.first_person_camera:
 		if GameState.mobile_fp_look_delta.length_squared() > 0.0001:
 			var eff_touch_sens: float = touch_look_sensitivity * GameState.camera_touch_sensitivity
@@ -141,14 +149,14 @@ func _process(delta: float) -> void:
 			_fp_pitch = clampf(_fp_pitch - pitch_step, deg_to_rad(-38.0), deg_to_rad(54.0))
 			GameState.mobile_fp_look_delta = Vector2.ZERO
 		var local_player: Node3D = active_players[0]
-		fov = lerpf(fov, _get_target_fov(), 10.0 * delta)
+		fov = lerpf(fov, target_fov_now, 10.0 * delta)
 		near = 0.14
 		global_position = local_player.global_position + Vector3(0.0, fp_eye_height, 0.0) + shake_offset
 		rotation = Vector3(_fp_pitch, _fp_yaw, 0.0)
 		DungeonTextures.update_cutout_focus(global_position, global_position, false)
 		return
 
-	fov = lerpf(fov, _get_target_fov(), 10.0 * delta)
+	fov = lerpf(fov, target_fov_now, 10.0 * delta)
 	near = 0.08
 	var focus: Vector3 = Vector3.ZERO
 	for player in active_players:

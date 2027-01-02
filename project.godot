@@ -15,8 +15,8 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 [application]
 
 config/name="Tiny Dungeon"
-run/main_scene="res://scenes/main_menu.tscn"
-config/features=PackedStringArray("4.6", "GL Compatibility")
+run/main_scene="res://scenes/title_screen.tscn"
+config/features=PackedStringArray("4.6", "Forward Plus")
 config/icon="res://assets/mobile/icon-512.png"
 
 [autoload]
@@ -26,8 +26,8 @@ SoundManager="*res://scripts/autoload/sound_manager.gd"
 
 [display]
 
-window/size/viewport_width=1280
-window/size/viewport_height=720
+window/size/viewport_width=1920
+window/size/viewport_height=1080
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
@@ -127,10 +127,28 @@ toggle_camera={
 
 [rendering]
 
-renderer/rendering_method="gl_compatibility"
-renderer/rendering_method.mobile="gl_compatibility"
+renderer/rendering_method="forward_plus"
+renderer/rendering_method.mobile="mobile"
+renderer/rendering_method.web="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
-lights_and_shadows/directional_shadow/size=2048
-lights_and_shadows/directional_shadow/soft_shadow_filter_quality=1
-lights_and_shadows/positional_shadow/soft_shadow_filter_quality=1
-anti_aliasing/quality/msaa_3d=1
+textures/default_filters/anisotropic_filtering_level=16
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=4
+lights_and_shadows/positional_shadow/atlas_size=4096
+lights_and_shadows/positional_shadow/soft_shadow_filter_quality=4
+anti_aliasing/quality/msaa_3d=2
+anti_aliasing/quality/msaa_3d.web=0
+anti_aliasing/quality/screen_space_aa=1
+anti_aliasing/quality/screen_space_aa.web=0
+environment/ssao/quality=2
+environment/ssao/half_size=false
+environment/ssil/quality=2
+environment/ssil/half_size=false
+environment/subsurface_scattering/subsurface_scattering_quality=2
+environment/volumetric_fog/volume_size=64
+environment/volumetric_fog/volume_depth=128
+environment/volumetric_fog/use_filter=1
+reflections/sky_reflections/roughness_layers=8
+reflections/sky_reflections/texture_array_reflections=true
+reflections/reflection_atlas/reflection_size=512
+lights_and_shadows/mesh_lod/lod_change/threshold_pixels=0.5

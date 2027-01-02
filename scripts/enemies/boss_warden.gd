@@ -177,7 +177,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 			if _state_timer <= 0.0:
 				_state = State.CLEAVE_STRIKE
 				_state_timer = 0.24
-				cleave_mesh.visible = true
+				cleave_mesh.visible = false
 				cleave_hitbox.activate()
 				SoundManager.play_sfx_at("swing_heavy", global_position, 1.0, 0.78, 0.05)
 
@@ -219,7 +219,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 				_state = State.SLAM_STRIKE
 				_state_timer = 0.2
 				telegraph_ring.visible = false
-				shockwave_mesh.visible = true
+				shockwave_mesh.visible = false
 				shockwave_mesh.scale = Vector3(0.45, 1.0, 0.45)
 				slam_hitbox.activate()
 				GameState.request_camera_shake(0.5, 0.32)
@@ -281,14 +281,14 @@ func _pick_next_attack(dist: float, dir: Vector3) -> void:
 func _start_slam_windup() -> void:
 	_state = State.SLAM_WINDUP
 	_state_timer = 0.92
-	telegraph_ring.visible = true
+	telegraph_ring.visible = false
 	telegraph_ring.scale = Vector3(0.3, 1.0, 0.3)
 
 
 func _start_nova_charge() -> void:
 	_state = State.NOVA_CHARGE
 	_state_timer = 0.72
-	telegraph_ring.visible = true
+	telegraph_ring.visible = false
 	telegraph_ring.scale = Vector3(0.25, 1.0, 0.25)
 
 

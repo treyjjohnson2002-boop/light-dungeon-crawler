@@ -287,7 +287,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 				health.external_invulnerable = false
 				_state = State.NOVA_CHARGE
 				_state_timer = 0.72
-				_telegraph_ring.visible = true
+				_telegraph_ring.visible = false
 		State.CHASE:
 			var steer: Vector3 = compute_avoidance_direction(dir, delta, 3.0, 0.88)
 			_face_direction(steer, delta)
@@ -299,14 +299,14 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 				if dist < 4.8 and _attack_counter % 2 == 0:
 					_state = State.SLAM_WINDUP
 					_state_timer = 0.88
-					_telegraph_ring.visible = true
+					_telegraph_ring.visible = false
 				elif _spawned_pods.size() < 2 and _attack_counter % 4 == 2:
 					_state = State.SUMMON_POD
 					_state_timer = 0.75
 				elif phase >= 2 and _attack_counter % 3 == 0:
 					_state = State.NOVA_CHARGE
 					_state_timer = 0.68
-					_telegraph_ring.visible = true
+					_telegraph_ring.visible = false
 				else:
 					_state = State.THORN_CHARGE
 					_state_timer = 0.56
@@ -335,7 +335,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 				_state = State.SLAM_STRIKE
 				_state_timer = 0.22
 				_telegraph_ring.visible = false
-				_shockwave_mesh.visible = true
+				_shockwave_mesh.visible = false
 				_shockwave_mesh.scale = Vector3(0.4, 1.0, 0.4)
 				_slam_hitbox.activate()
 				GameState.request_camera_shake(0.50, 0.30)

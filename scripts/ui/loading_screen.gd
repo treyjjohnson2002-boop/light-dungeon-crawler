@@ -14,7 +14,7 @@ const DUNGEON_TIPS: Array = [
 	"Tip: Hold LMB with a Bow to draw heavier, faster, higher-damage arrows — RMB always fires your Volley!",
 	"Tip: Equip a Spell Ring with melee for RMB Spells, or with a Bow to blend a dual-element visual mixture & bonus DMG.",
 	"Tip: Hold cast to charge spells like a bow — tap for cheap quick bolts or hold to channel more Mana for heavier hits (M = Mana Potion).",
-	"Tip: Dash (Shift) grants brief invulnerability frames to dodge boss shockwaves and projectiles.",
+	"Tip: Hold Shift to Sprint, or double-tap Shift to Dash with brief invulnerability frames to dodge boss attacks.",
 ]
 
 var _emblem_ctrl: Control = null
@@ -88,7 +88,7 @@ func _build_ui() -> void:
 	vbox.add_child(sigil_spacer)
 
 	_title_label = Label.new()
-	_title_label.text = "DESCENDING INTO THE DUNGEON"
+	_title_label.text = "ENTERING PROVING GROUNDS" if GameState.training_grounds_active else "DESCENDING INTO THE DUNGEON"
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title_label.add_theme_font_size_override("font_size", 22)
 	_title_label.add_theme_color_override("font_color", Color(1.0, 0.90, 0.62, 1.0))
@@ -98,7 +98,10 @@ func _build_ui() -> void:
 	var d_info: Dictionary = GameState.get_selected_dungeon_def()
 	var diff_col: Color = diff_info.get("color", Color(0.55, 0.92, 1.0, 1.0))
 	_diff_badge = Label.new()
-	_diff_badge.text = "%s (%d Rooms)   •   %s Difficulty" % [str(d_info.get("name", "Whispering Depths")), int(d_info.get("rooms", 13)), str(diff_info.get("name", "Adventurer"))]
+	if GameState.training_grounds_active:
+		_diff_badge.text = "Weapon & Element Testing Yard   •   Free Loadout Swapping"
+	else:
+		_diff_badge.text = "%s (%d Rooms)   •   %s Difficulty" % [str(d_info.get("name", "Whispering Depths")), int(d_info.get("rooms", 13)), str(diff_info.get("name", "Adventurer"))]
 	_diff_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_diff_badge.add_theme_font_size_override("font_size", 13)
 	_diff_badge.add_theme_color_override("font_color", diff_col.lerp(Color.WHITE, 0.25))

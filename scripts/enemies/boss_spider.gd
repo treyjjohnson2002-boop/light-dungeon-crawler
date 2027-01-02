@@ -293,6 +293,10 @@ func _update_walk_motion(delta: float) -> void:
 	var horiz_speed: float = Vector2(velocity.x, velocity.z).length()
 	if horiz_speed > 0.25:
 		_walk_phase += delta * clampf(horiz_speed * 2.4, 7.0, 15.0)
+		var step_idx: int = int(floor(_walk_phase / (PI * 1.35)))
+		if step_idx != _prev_enemy_step_idx and is_on_floor():
+			_prev_enemy_step_idx = step_idx
+			SoundManager.play_enemy_step("chitin", global_position, true)
 		visual.position.y = lerpf(visual.position.y, absf(sin(_walk_phase)) * 0.08, 12.0 * delta)
 		for i in range(_leg_pivots_l.size()):
 			var phase_l: float = _walk_phase + float(i) * 1.45
@@ -367,8 +371,10 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 				visual.scale = Vector3.ONE
 				_state = State.POUNCE_LUNGE
 				_state_timer = 0.28
-				bite_mesh.visible = true
+				bite_mesh.visible = false
 				bite_hitbox.activate()
+				SoundManager.play_sfx_at("enemy_bite_snap", global_position, 0.95, 0.78, 0.06)
+				SoundManager.play_sfx_at("dash_whoosh", global_position, 0.78, 0.92, 0.06)
 
 		State.POUNCE_LUNGE:
 			_state_timer -= delta
@@ -406,7 +412,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 				_state = State.SLAM_STRIKE
 				_state_timer = 0.22
 				telegraph_ring.visible = false
-				shockwave_mesh.visible = true
+				shockwave_mesh.visible = false
 				shockwave_mesh.scale = Vector3(0.45, 1.0, 0.45)
 				slam_hitbox.activate()
 				GameState.request_camera_shake(0.52, 0.32)
@@ -432,6 +438,7 @@ func _tick_ai(delta: float, target: Node3D) -> void:
 			visual.scale = Vector3.ONE * (1.0 + sin(_state_timer * 18.0) * 0.07)
 			if _state_timer <= 0.0:
 				visual.scale = Vector3.ONE
+				SoundManager.play_enemy_voice("chitin", global_position, true, 1.15)
 				_spawn_brood_wave()
 				_start_recover(0.75)
 
@@ -473,7 +480,7 @@ func _pick_next_attack(dist: float, dir: Vector3) -> void:
 func _start_slam_windup() -> void:
 	_state = State.SLAM_WINDUP
 	_state_timer = 0.85
-	telegraph_ring.visible = true
+	telegraph_ring.visible = false
 	telegraph_ring.scale = Vector3(0.3, 1.0, 0.3)
 
 

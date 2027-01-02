@@ -371,6 +371,7 @@ func _summon_minion() -> void:
 	var scene_root: Node = get_tree().current_scene
 	if scene_root:
 		ElementalVFX.spawn_impact_burst(scene_root, spawn_pos + Vector3(0.0, 0.8, 0.0), "lightning", 0.9)
+	SoundManager.play_sfx_at("cast_void", global_position, 0.78, 0.92, 0.06)
 
 	_update_label()
 	GameState.log_event("%s summoned a %s!" % [spawner_name, minion.enemy_name])
@@ -418,6 +419,8 @@ func _on_damaged(amount: int, _knockback: Vector3, _source_id: int) -> void:
 	_hit_flash_timer = 0.14
 	_refresh_visual_state()
 	DamageNumber.spawn(self, amount, 2.6)
+	if not health.is_dead:
+		SoundManager.play_enemy_hurt("stone", global_position, false)
 	GameState.log_event("Hit %s for %d damage" % [spawner_name, amount])
 
 
@@ -440,6 +443,8 @@ func _on_died(_source_id: int) -> void:
 	var scene_root: Node = get_tree().current_scene
 	if scene_root:
 		ElementalVFX.spawn_impact_burst(scene_root, global_position + Vector3(0.0, 1.3, 0.0), "lightning", 1.35)
+	SoundManager.play_enemy_death("stone", global_position, false)
+	SoundManager.play_sfx_at("enemy_death_void", global_position, 0.76, 0.96, 0.05)
 	GameState.request_camera_shake(0.30, 0.22)
 	GameState.grant_xp(xp_reward)
 	GameState.record_kill("spawner")
